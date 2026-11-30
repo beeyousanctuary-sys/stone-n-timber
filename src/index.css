@@ -1,0 +1,38 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+  background: #0B0C0E;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  background: #0B0C0E;
+}
+
+body {
+  margin: 0;
+}
+
+@keyframes gentle-spin {
+  from { transform: rotateY(0deg); }
+  to { transform: rotateY(360deg); }
+}
+
+@keyframes brand-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+.brand-spinner {
+  animation: gentle-spin 4.8s ease-in-out infinite;
+  transform-style: preserve-3d;
+}
+
+.brand-loading-copy {
+  animation: brand-pulse 2.4s ease-in-out infinite;
+}

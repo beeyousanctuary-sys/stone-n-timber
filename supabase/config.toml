@@ -1,0 +1,2 @@
+[functions.gemini-transform]
+verify_jwt = false
