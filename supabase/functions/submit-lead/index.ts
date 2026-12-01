@@ -1,0 +1,257 @@
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
+};
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+
+function stripDataUrl(input: string): { bytes: Uint8Array; contentType: string } {
+  const match = input.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+  const contentType = match?.[1] ?? "image/jpeg";
+  const b64 = match?.[2] ?? input.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, "");
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return { bytes, contentType };
+}
+
+function extFor(contentType: string): string {
+  if (contentType.includes("png")) return "png";
+  if (contentType.includes("webp")) return "webp";
+  return "jpg";
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 200, headers: corsHeaders });
+  }
+  if (req.method !== "POST") {
+    return json({ error: "Method not allowed" }, 405);
+  }
+
+  const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  if (!supabaseUrl || !serviceKey) {
+    return json({ error: "Server is not configured" }, 500);
+  }
+
+  try {
+    const body = await req.json();
+    const name = String(body.name ?? "").trim();
+    const email = String(body.email ?? "").trim();
+    const phone = body.phone ? String(body.phone).trim() : "";
+    const location = String(body.location ?? "").trim();
+    const craft = String(body.craft ?? "").trim();
+    const jobs = Array.isArray(body.jobs) ? body.jobs.map((j: unknown) => String(j)) : [];
+    const budgetTier = String(body.budgetTier ?? "").trim();
+    const notes = String(body.notes ?? "").trim();
+    const materialPrefs = body.materialPrefs ?? {};
+    const estimateLowCents = Number.isFinite(body.estimateLowCents) ? Math.round(body.estimateLowCents) : null;
+    const estimateHighCents = Number.isFinite(body.estimateHighCents) ? Math.round(body.estimateHighCents) : null;
+    const brief = body.brief ?? {};
+    const beforeImageBase64 = String(body.beforeImageBase64 ?? "");
+    const conceptImageBase64 = String(body.conceptImageBase64 ?? "");
+
+    if (name.length < 2) return json({ error: "Please enter your full name." }, 400);
+    if (!/^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$/.test(email)) {
+      return json({ error: "Please enter a valid email address." }, 400);
+    }
+    if (!beforeImageBase64) {
+      return json({ error: "A photo of your space is required." }, 400);
+    }
+    if (jobs.length < 1) return json({ error: "Select at least one job." }, 400);
+
+    const leadId = crypto.randomUUID();
+    const before = stripDataUrl(beforeImageBase64);
+    if (before.bytes.byteLength < 100 || before.bytes.byteLength > 10_000_000) {
+      return json({ error: "The space photo could not be read. Try a smaller JPG or PNG." }, 400);
+    }
+
+    const beforePath = `${leadId}/before.${extFor(before.contentType)}`;
+    const photoPaths = [beforePath];
+    let conceptPath: string | null = null;
+
+    const upload = async (path: string, bytes: Uint8Array, contentType: string) => {
+      const res = await fetch(`${supabaseUrl}/storage/v1/object/lead-photos/${path}`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${serviceKey}`,
+          apikey: serviceKey,
+          "Content-Type": contentType,
+          "x-upsert": "true",
+        },
+        body: bytes,
+      });
+      if (!res.ok) {
+        const detail = await res.text();
+        throw new Error(`Photo upload failed (${res.status}): ${detail.slice(0, 200)}`);
+      }
+    };
+
+    await upload(beforePath, before.bytes, before.contentType);
+
+    if (conceptImageBase64) {
+      const concept = stripDataUrl(conceptImageBase64);
+      if (concept.bytes.byteLength >= 100 && concept.bytes.byteLength <= 10_000_000) {
+        conceptPath = `${leadId}/concept.${extFor(concept.contentType)}`;
+        await upload(conceptPath, concept.bytes, concept.contentType);
+        photoPaths.push(conceptPath);
+      }
+    }
+
+    const rpcRes = await fetch(`${supabaseUrl}/rest/v1/rpc/submit_lead`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${serviceKey}`,
+        apikey: serviceKey,
+        "Content-Type": "application/json",
+        Prefer: "return=representation",
+      },
+      body: JSON.stringify({
+        p_name: name,
+        p_email: email,
+        p_phone: phone || null,
+        p_location: location || null,
+        p_craft: craft || null,
+        p_jobs: jobs,
+        p_budget_tier: budgetTier || null,
+        p_notes: notes || null,
+        p_material_prefs: materialPrefs,
+        p_photo_paths: photoPaths,
+        p_concept_image_path: conceptPath,
+        p_estimate_low_cents: estimateLowCents,
+        p_estimate_high_cents: estimateHighCents,
+        p_brief: { ...brief, storageLeadId: leadId },
+        p_id: leadId,
+      }),
+    });
+
+    const rpcText = await rpcRes.text();
+    if (!rpcRes.ok) {
+      let message = "Could not save your brief. Please try again.";
+      try {
+        const err = JSON.parse(rpcText);
+        message = err.message || err.hint || message;
+      } catch {
+        /* keep default */
+      }
+      return json({ error: message }, rpcRes.status === 409 || rpcText.includes("Too many") ? 429 : 400);
+    }
+
+    const saved = JSON.parse(rpcText) as { id: string; accessToken: string; status: string };
+
+    const signPath = async (path: string) => {
+      const res = await fetch(`${supabaseUrl}/storage/v1/object/sign/lead-photos/${path}`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${serviceKey}`,
+          apikey: serviceKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ expiresIn: 60 * 60 * 24 * 7 }),
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const signed = data.signedURL || data.signedUrl;
+      if (!signed) return null;
+      return signed.startsWith("http") ? signed : `${supabaseUrl}/storage/v1${signed}`;
+    };
+
+    const beforeUrl = await signPath(beforePath);
+    const conceptUrl = conceptPath ? await signPath(conceptPath) : null;
+
+    const notifyEmail = Deno.env.get("LEAD_NOTIFY_EMAIL") || "rockstarmasonryltd@gmail.com";
+    const resendKey = Deno.env.get("RESEND_API_KEY");
+    let emailSent = false;
+    let emailError: string | undefined;
+
+    const formatDollars = (cents: number | null) =>
+      cents == null ? "—" : `$${(cents / 100).toLocaleString("en-CA", { minimumFractionDigits: 0 })}`;
+
+    const prefRows = Object.entries(materialPrefs as Record<string, unknown>)
+      .filter(([, v]) => v != null && String(v).length > 0)
+      .map(([k, v]) => `<li><strong>${escapeHtml(k)}:</strong> ${escapeHtml(String(v))}</li>`)
+      .join("");
+
+    const html = `
+      <h2>New Stone &amp; Timber lead</h2>
+      <p>A homeowner submitted a design brief. The original space photo is the reference — keep it with the file.</p>
+      <ul>
+        <li><strong>Name:</strong> ${escapeHtml(name)}</li>
+        <li><strong>Email:</strong> ${escapeHtml(email)}</li>
+        <li><strong>Phone:</strong> ${escapeHtml(phone || "Not provided (optional until deposit)")}</li>
+        <li><strong>Location:</strong> ${escapeHtml(location || "—")}</li>
+        <li><strong>Craft:</strong> ${escapeHtml(craft || "—")}</li>
+        <li><strong>Jobs:</strong> ${escapeHtml(jobs.join(", "))}</li>
+        <li><strong>Budget tier:</strong> ${escapeHtml(budgetTier || "—")}</li>
+        <li><strong>Estimated range:</strong> ${formatDollars(estimateLowCents)} – ${formatDollars(estimateHighCents)}</li>
+        <li><strong>Lead ID:</strong> ${escapeHtml(saved.id)}</li>
+      </ul>
+      ${notes ? `<p><strong>Notes:</strong><br/>${escapeHtml(notes).replaceAll("\n", "<br/>")}</p>` : ""}
+      ${prefRows ? `<p><strong>Material preferences</strong></p><ul>${prefRows}</ul>` : ""}
+      <p>
+        <strong>Before photo (homeowner's space — reference):</strong>
+        ${beforeUrl ? `<a href="${beforeUrl}">Open signed link (7 days)</a>` : "stored, link unavailable"}
+      </p>
+      <p>
+        <strong>Concept / after render:</strong>
+        ${conceptUrl ? `<a href="${conceptUrl}">Open signed link (7 days)</a>` : "not provided"}
+      </p>
+      ${beforeUrl ? `<p><img src="${beforeUrl}" alt="Before photo of the space" width="480" /></p>` : ""}
+      ${conceptUrl ? `<p><img src="${conceptUrl}" alt="Concept render" width="480" /></p>` : ""}
+    `;
+
+    if (!resendKey) {
+      emailError = "RESEND_API_KEY is not set";
+    } else {
+      try {
+        const mailRes = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${resendKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from: "Stone & Timber <onboarding@resend.dev>",
+            to: [notifyEmail],
+            reply_to: email,
+            subject: `New lead: ${name} — ${jobs.join(", ") || "project"} (${location || "Island"})`,
+            html,
+          }),
+        });
+        if (!mailRes.ok) {
+          const detail = await mailRes.text();
+          emailError = `Resend ${mailRes.status}: ${detail.slice(0, 240)}`;
+        } else {
+          emailSent = true;
+        }
+      } catch (err) {
+        emailError = err instanceof Error ? err.message : "Email send failed";
+      }
+    }
+
+    return json({
+      id: saved.id,
+      accessToken: saved.accessToken,
+      status: saved.status,
+      emailSent,
+      emailError: emailSent ? undefined : emailError,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Unknown error";
+    return json({ error: message }, 500);
+  }
+});

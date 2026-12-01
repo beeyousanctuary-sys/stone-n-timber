@@ -1,2 +1,5 @@
 [functions.gemini-transform]
-verify_jwt = false
+verify_jwt = true
+
+[functions.submit-lead]
+verify_jwt = true
