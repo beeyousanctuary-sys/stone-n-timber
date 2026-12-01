@@ -12,3 +12,7 @@ These files are ready to apply. This MCP cannot reach the Bolt database, so do t
    `select public.grant_staff_role('rockstarmasonryltd@gmail.com', 'admin');`
    then sign out and back in so the JWT picks up `app_metadata.role`.
 8. Keep `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in Bolt’s `.env`. Do not put Gemini or Resend keys in `VITE_` variables.
+
+## Redeploy after the pricing and scope update
+
+Redeploy the `gemini-transform` edge function. It now builds the design prompt from the square footage, timber accents, estimate range, and the homeowner's notes. Until that function is redeployed, a design can still be prepared from the prompt the app sends, but the live function is the one that should own the wording. No database migration is required for this change. The 6% client and 6% partner fees are unchanged.
