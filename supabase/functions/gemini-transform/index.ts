@@ -1,3 +1,27 @@
+
+// In-memory per-IP rate limit. This map lives on a single isolate and resets
+// on cold start, so it blunts casual abuse but is not a shared store.
+const RATE_LIMIT_MAX = 8;
+const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
+const geminiHits = new Map<string, { count: number; windowStart: number }>();
+
+function clientIp(req: Request): string {
+  const forwarded = req.headers.get("x-forwarded-for");
+  if (forwarded) return forwarded.split(",")[0].trim();
+  return req.headers.get("cf-connecting-ip") ?? req.headers.get("x-real-ip") ?? "unknown";
+}
+
+function isRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const rec = geminiHits.get(ip);
+  if (!rec || now - rec.windowStart >= RATE_LIMIT_WINDOW_MS) {
+    geminiHits.set(ip, { count: 1, windowStart: now });
+    return false;
+  }
+  rec.count += 1;
+  return rec.count > RATE_LIMIT_MAX;
+}
+
 Deno.serve(async (req: Request) => {
   const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -7,6 +31,13 @@ Deno.serve(async (req: Request) => {
 
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 200, headers: corsHeaders });
+  }
+
+  if (isRateLimited(clientIp(req))) {
+    return new Response(
+      JSON.stringify({ error: "Too many design requests. Please try again later." }),
+      { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+    );
   }
 
   try {
