@@ -95,7 +95,7 @@ function jobPromptFragment(job: JobType, params: TransformParams): string {
 }
 
 export function buildContextualPrompt(params: TransformParams): string {
-  const { designMode, craftMode, selectedJobs, stoneType, timberType, colorPalette, stoneProfile, timberTone, budgetTier, notes } = params;
+  const { designMode, craftMode, selectedJobs, colorPalette, stoneProfile, timberTone, budgetTier, notes } = params;
 
   const autoPrefix = designMode === 'auto'
     ? `AUTOMATIC DESIGN MODE: The user selected "${craftMode === 'stone' ? 'Just Stone' : craftMode === 'timber' ? 'Just Timber' : 'Harmonized Mix'}" at "${budgetTier === 'tier1' ? 'Essential Refresh' : budgetTier === 'tier2' ? 'Signature Transformation' : 'Luxury Estate Build'}" tier. Analyze the photo, identify whether this is an indoor living room or outdoor yard/patio, and select the most appropriate project type automatically. `

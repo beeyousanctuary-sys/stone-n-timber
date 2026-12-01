@@ -1,3 +1,5 @@
+import { computeCommission, dollarsToCents, centsToDollars, STONE_TIMBER_FEE } from './commissionMath';
+
 // ============================================================ //
 // CORE CRAFT & PROJECT TYPE SYSTEM                            //
 // ============================================================ //
@@ -13,7 +15,7 @@ export type CraftBalance = 'pure_stone' | 'pure_timber' | 'harmony';
 export type Craft = 'stone' | 'timber';
 
 // Unified job types — multi-select capable
-export type JobType = 'fireplace' | 'patio' | 'outdoor_kitchen' | 'pergola' | 'retaining_wall';
+export type JobType = 'fireplace' | 'patio' | 'outdoor_kitchen' | 'pergola' | 'retaining_wall' | 'garden_beds';
 export type StoneProjectType = 'fireplace' | 'patio' | 'outdoor_kitchen' | 'retaining_wall';
 export type TimberProjectType = 'pergola' | 'gazebo' | 'deck' | 'portico';
 export type ProjectType = StoneProjectType | TimberProjectType;
@@ -54,6 +56,7 @@ const JOB_BASELINE_RANGES: Record<JobType, [number, number]> = {
   outdoor_kitchen: [6500, 12000],
   pergola: [7000, 14000],
   retaining_wall: [3500, 6000],
+  garden_beds: [3500, 6000],
 };
 
 export function getDynamicBudgetTiers(selectedJobs: JobType[]): BudgetTierInfo[] {
@@ -89,7 +92,7 @@ export type CrossCraftAddOn = 'none' | 'timber_mantel' | 'timber_pergola' | 'sto
 
 // Legacy compat
 export type Category = Craft;
-export type LeadStatus = 'pending_mason' | 'approved_by_mason' | 'accepted_by_client';
+export type LeadStatus = 'pending_mason' | 'approved_by_mason' | 'accepted_by_client' | 'deposit_paid';
 
 // ============================================================ //
 // JOB TYPE CONFIG (multi-select)                              //
@@ -101,6 +104,7 @@ export const JOB_TYPES: { id: JobType; label: string; icon: string; craft: 'ston
   { id: 'outdoor_kitchen', label: 'BBQ Kitchen', icon: 'kitchen', craft: 'stone' },
   { id: 'pergola', label: 'Timber Pergola', icon: 'pergola', craft: 'timber' },
   { id: 'retaining_wall', label: 'Curved Stone Seat-Wall / Retaining Wall', icon: 'wall', craft: 'stone' },
+  { id: 'garden_beds', label: 'Raised Garden Beds', icon: 'beds', craft: 'stone' },
 ];
 
 export const STONE_PROJECT_TYPES: { id: StoneProjectType; label: string; icon: string }[] = [
@@ -217,8 +221,11 @@ export interface VerificationResult {
 export interface Lead {
   id: string;
   clientName: string;
+  email: string;
   phone: string;
   location: string;
+  serverId?: string;
+  accessToken?: string;
   designMode: DesignMode;
   craftMode: CraftMode;
   craftBalance: CraftBalance;
@@ -247,7 +254,7 @@ export interface Lead {
   claimingMason?: {
     name: string;
     company: string;
-    phone: string;
+    phone?: string;
   };
   masonBid?: MasonBid;
 }
@@ -256,7 +263,8 @@ export interface Lead {
 // MASON BID — Pre-filled interactive estimating desk           //
 // ============================================================ //
 
-export const SUCCESS_FEE_RATE = 0.08;
+/** @deprecated use STONE_TIMBER_FEE / computeCommission — kept as 0.06 for any remaining callers. */
+export const SUCCESS_FEE_RATE = STONE_TIMBER_FEE.clientBps / 10_000;
 
 export interface BidLineItem {
   id: string;
@@ -279,7 +287,11 @@ export interface MasonBid {
 
 export function calculateClientTotal(contractorNet: number): number {
   if (contractorNet <= 0) return 0;
-  return Math.round(contractorNet * (1 + SUCCESS_FEE_RATE));
+  return centsToDollars(computeCommission(dollarsToCents(contractorNet)).clientTotalCents);
+}
+
+export function commissionForQuote(contractorNet: number) {
+  return computeCommission(dollarsToCents(Math.max(0, contractorNet)));
 }
 
 export function defaultBidLineItems(vr: VerificationResult | undefined, fallback: Estimate): BidLineItem[] {
@@ -319,7 +331,7 @@ const MANTEL_FLAT = 950;
 const HEARTH_FLAT = 1250;
 const STONE_POST_WRAP_PER_BASE = 450;
 
-const PAVING_RATE_PER_SQFT: Record<PavingType, number> = {
+export const PAVING_RATE_PER_SQFT: Record<PavingType, number> = {
   'Charcoal Riven Slate': 42,
   'Golden Harvest Flagstone': 42,
   'Blue Mountain Basalt Pavers': 48,
@@ -368,7 +380,7 @@ function fireplaceScopeForTier(tier: BudgetTier): FireplaceScope {
   }
 }
 
-const TIMBER_BASE_PRICE: Record<TimberProjectType, Record<BudgetTier, number>> = {
+export const TIMBER_BASE_PRICE: Record<TimberProjectType, Record<BudgetTier, number>> = {
   pergola: { tier1: 4800, tier2: 6800, tier3: 9500 },
   gazebo: { tier1: 6500, tier2: 8800, tier3: 13500 },
   deck: { tier1: 3500, tier2: 5800, tier3: 9200 },
@@ -398,7 +410,6 @@ export interface AutoSelection {
 
 export function autoSelectMaterials(mode: CraftMode, tier: BudgetTier, detectedProjectType: ProjectType): AutoSelection {
   const isHarmony = mode === 'harmony';
-  const isPureStone = mode === 'stone';
   const isPureTimber = mode === 'timber';
 
   const base: AutoSelection = {
@@ -616,6 +627,7 @@ export function calculateEstimate(input: EstimateInput): Estimate {
       case 'patio': result = calcPatio(input); break;
       case 'outdoor_kitchen': result = calcOutdoorKitchen(input); break;
       case 'retaining_wall': result = calcRetainingWall(input); break;
+      case 'garden_beds': result = calcGardenBeds(input); break;
       case 'pergola': result = calcPergola(input); break;
       default: continue;
     }
