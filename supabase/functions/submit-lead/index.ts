@@ -207,11 +207,11 @@ Deno.serve(async (req: Request) => {
         ${beforeUrl ? `<a href="${beforeUrl}">Open signed link (7 days)</a>` : "stored, link unavailable"}
       </p>
       <p>
-        <strong>Concept / after render:</strong>
+        <strong>Design concept:</strong>
         ${conceptUrl ? `<a href="${conceptUrl}">Open signed link (7 days)</a>` : "not provided"}
       </p>
       ${beforeUrl ? `<p><img src="${beforeUrl}" alt="Before photo of the space" width="480" /></p>` : ""}
-      ${conceptUrl ? `<p><img src="${conceptUrl}" alt="Concept render" width="480" /></p>` : ""}
+      ${conceptUrl ? `<p><img src="${conceptUrl}" alt="Design concept" width="480" /></p>` : ""}
     `;
 
     if (!resendKey) {

@@ -1,5 +1,6 @@
 import { requireSupabase, isSupabaseConfigured } from '@/lib/supabase';
-import type { Lead, LeadStatus, MasonBid, JobType, CraftMode, BudgetTier, DesignMode } from '@/lib/pricing';
+import type { Lead, LeadStatus, MasonBid, JobType, CraftMode, BudgetTier, DesignMode, TimberAccent, Estimate } from '@/lib/pricing';
+import { isTimberAccent } from '@/lib/pricing';
 
 interface LeadRow {
   id: string;
@@ -33,6 +34,13 @@ function asLead(row: LeadRow, beforeUrl: string, conceptUrl: string): Lead {
   const prefs = row.material_prefs ?? {};
   const brief = row.brief ?? {};
   const jobs = (row.jobs ?? []) as JobType[];
+  const stored = brief.estimate as Estimate | undefined;
+  const timberAccents = Array.isArray(brief.timberAccents)
+    ? brief.timberAccents as TimberAccent[]
+    : jobs.filter((job): job is TimberAccent => isTimberAccent(job));
+  const low = stored?.low ?? ((row.estimate_low_cents ?? 0) / 100);
+  const high = stored?.high ?? ((row.estimate_high_cents ?? 0) / 100);
+  const projectSqft = Number(brief.projectSqft ?? stored?.sqft ?? 0);
   return {
     id: row.id,
     serverId: row.id,
@@ -46,13 +54,17 @@ function asLead(row: LeadRow, beforeUrl: string, conceptUrl: string): Lead {
     craft: (brief.craft as Lead['craft']) ?? 'stone',
     projectType: (brief.projectType as Lead['projectType']) ?? (jobs[0] as Lead['projectType']) ?? 'patio',
     selectedJobs: jobs,
-    stoneStyle: (prefs.stoneStyle as Lead['stoneStyle']) ?? 'Modern Basalt Ledgestone',
-    pavingType: (prefs.pavingType as Lead['pavingType']) ?? 'Charcoal Riven Slate',
+    projectSqft,
+    timberAccents,
+    privacyScreenLf: Number(brief.privacyScreenLf ?? 16),
+    timberStepCount: Number(brief.timberStepCount ?? 4),
+    stoneStyle: (prefs.stoneStyle as Lead['stoneStyle']) ?? 'BC Basalt',
+    pavingType: (prefs.pavingType as Lead['pavingType']) ?? 'BC Basalt',
     kitchenLayout: (prefs.kitchenLayout as Lead['kitchenLayout']) ?? '8ft Straight Stone Island with Built-in Grill',
     countertopType: (prefs.countertopType as Lead['countertopType']) ?? 'Flamed Black Granite',
     mantelType: (prefs.mantelType as Lead['mantelType']) ?? 'Rough-Sawn Douglas Fir (6x8)',
     hearthType: (prefs.hearthType as Lead['hearthType']) ?? 'Flamed Black Basalt Slab',
-    timberType: (prefs.timberType as Lead['timberType']) ?? 'Rough-Sawn Douglas Fir',
+    timberType: (prefs.timberType as Lead['timberType']) ?? 'Live-Edge Western Red Cedar',
     colorProfile: (prefs.colorProfile as Lead['colorProfile']) ?? 'Coastal Charcoal / Basalt',
     stoneProfile: (prefs.stoneProfile as Lead['stoneProfile']) ?? 'Open to Trades Recommendation',
     timberTone: (prefs.timberTone as Lead['timberTone']) ?? 'Natural Cedar',
@@ -60,10 +72,18 @@ function asLead(row: LeadRow, beforeUrl: string, conceptUrl: string): Lead {
     crossCraftAddOn: (prefs.crossCraftAddOn as Lead['crossCraftAddOn']) ?? 'none',
     photo: beforeUrl,
     transformedImageBase64: conceptUrl,
-    estimate: (brief.estimate as Lead['estimate']) ?? {
-      lineItems: [], materials: 0, labor: 0, prep: 0,
-      total: (row.estimate_low_cents ?? 0) / 100,
-      sqft: 0, cornerLinearFt: 0, addOnTotal: 0,
+    estimate: {
+      lineItems: stored?.lineItems ?? [],
+      materials: stored?.materials ?? 0,
+      labor: stored?.labor ?? 0,
+      prep: stored?.prep ?? 0,
+      total: stored?.total ?? Math.round(((low || 0) + (high || 0)) / 2),
+      low,
+      high,
+      sqft: projectSqft,
+      cornerLinearFt: stored?.cornerLinearFt ?? 0,
+      addOnTotal: stored?.addOnTotal ?? 0,
+      audited: stored?.audited,
     },
     verification: (brief.verification as Lead['verification']) ?? undefined,
     notes: row.notes ?? '',

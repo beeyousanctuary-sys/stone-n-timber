@@ -1,41 +1,70 @@
-import { computeCommission, dollarsToCents, centsToDollars, STONE_TIMBER_FEE } from './commissionMath';
+import { computeCommission, dollarsToCents, centsToDollars, STONE_TIMBER_FEE } from './commissionMath.ts';
 
 // ============================================================ //
-// CORE CRAFT & PROJECT TYPE SYSTEM                            //
+// CRAFT, JOBS, AND STONE                                      //
 // ============================================================ //
 
-// Unified craft mode — replaces separate Craft + CraftBalance
-export type CraftMode = 'stone' | 'timber' | 'harmony';
-
-// Flow mode: automatic (Design For Me) or manual (Design Myself)
+/** Timber-only stays in the type so older leads still load. The form does not offer it. */
+export type CraftMode = 'stone' | 'harmony' | 'timber';
 export type DesignMode = 'auto' | 'custom';
-
-// Legacy compat for CraftBalance mapping
 export type CraftBalance = 'pure_stone' | 'pure_timber' | 'harmony';
 export type Craft = 'stone' | 'timber';
 
-// Unified job types — multi-select capable
-export type JobType = 'fireplace' | 'patio' | 'outdoor_kitchen' | 'pergola' | 'retaining_wall' | 'garden_beds';
-export type StoneProjectType = 'fireplace' | 'patio' | 'outdoor_kitchen' | 'retaining_wall';
+export type StoneJob =
+  | 'patio'
+  | 'pathway'
+  | 'retaining_wall'
+  | 'stone_steps'
+  | 'firepit'
+  | 'garden_beds'
+  | 'outdoor_kitchen'
+  | 'fireplace';
+
+export type TimberAccent =
+  | 'pergola'
+  | 'gazebo'
+  | 'privacy_screen'
+  | 'timber_steps'
+  | 'timber_bench';
+
+export type JobType = StoneJob | TimberAccent;
+
+export type StoneProjectType = StoneJob;
 export type TimberProjectType = 'pergola' | 'gazebo' | 'deck' | 'portico';
-export type ProjectType = StoneProjectType | TimberProjectType;
+export type ProjectType = StoneJob | TimberProjectType | 'privacy_screen' | 'timber_steps' | 'timber_bench';
 
-// Stone types for vertical wall veneer
-export type StoneType = 'Modern Basalt Ledgestone' | 'Rustic Island Fieldstone' | 'Fluted Porcelain Slab' | 'Cultured Split-Face';
+export type StoneType =
+  | 'BC Basalt'
+  | 'Haddington Island Andesite'
+  | 'Coastal BC Granite'
+  | 'BC Fieldstone & River Rock'
+  | 'Rundle Flagstone'
+  | 'Natural Slate'
+  | 'Cultured Stone Veneer';
 
-// Paving stone types for horizontal patio surfaces
-export type PavingType = 'Charcoal Riven Slate' | 'Golden Harvest Flagstone' | 'Blue Mountain Basalt Pavers' | 'Granite Cobblestone Borders';
+export type PavingType = StoneType;
 
-export type KitchenLayout = '6ft Straight Stone Island with Built-in Grill' | '8ft Straight Stone Island with Built-in Grill' | 'L-Shaped Kitchen with Bar Seating & Stone Veneer';
+export type KitchenLayout =
+  | '6ft Straight Stone Island with Built-in Grill'
+  | '8ft Straight Stone Island with Built-in Grill'
+  | 'L-Shaped Kitchen with Bar Seating & Stone Veneer';
 export type CountertopType = 'Flamed Black Granite' | 'Poured Concrete Counter';
-export type MantelType = 'Rough-Sawn Douglas Fir (6x8)' | 'Live-Edge Western Red Cedar' | 'Modern Boxed White Oak' | 'Full Stone / No Mantel';
+export type MantelType =
+  | 'Rough-Sawn Douglas Fir (6x8)'
+  | 'Live-Edge Western Red Cedar'
+  | 'Modern Boxed White Oak'
+  | 'Full Stone / No Mantel';
 export type HearthType = 'Flamed Black Basalt Slab' | 'Raised Slate Ledger' | 'None / Flush Floor';
 export type TimberType = 'Rough-Sawn Douglas Fir' | 'Live-Edge Western Red Cedar' | 'Modern Boxed White Oak';
-export type ColorProfile = 'Coastal Charcoal / Basalt' | 'Warm Island Amber & Earth' | 'Glacier White & Mist' | 'Natural Pacific Driftwood';
-export type StoneProfilePreference = 'Charcoal Riven Slate (Dark Charcoal / Black)' | 'Vancouver Island Basalt (Deep Grey with Earth Tones)' | 'Warm Sandstone / Buff Quartzite (Gold, Tan & Cream)' | 'Blue-Grey Granite Ledgestone' | 'Open to Trades Recommendation';
+export type ColorProfile =
+  | 'Coastal Charcoal / Basalt'
+  | 'Warm Island Amber & Earth'
+  | 'Glacier White & Mist'
+  | 'Natural Pacific Driftwood';
+export type StoneProfilePreference = StoneType | 'Open to Trades Recommendation';
 export type TimberTone = 'Natural Cedar' | 'Deep Espresso Fir' | 'Weathered Driftwood Grey' | 'Clear Coat Douglas Fir';
 
-export type BudgetTier = 'tier1' | 'tier2' | 'tier3';
+export type BudgetTier = 'tier1' | 'tier2' | 'tier3' | 'tier4' | 'custom';
 
 export interface BudgetTierInfo {
   id: BudgetTier;
@@ -44,100 +73,118 @@ export interface BudgetTierInfo {
   blurb: string;
 }
 
-export const BUDGET_TIERS: BudgetTierInfo[] = [
-  { id: 'tier1', label: 'Foundation Craft', range: '$3.5k - $7k', blurb: 'One focused feature with quality materials and careful detailing' },
-  { id: 'tier2', label: 'Signature', range: '$7k - $14k', blurb: 'A complete feature build with premium materials and detailing' },
-  { id: 'tier3', label: 'Luxury Estate Build', range: '$16k - $28k+', blurb: 'A fully integrated estate transformation with multiple features' },
+export const OFFERED_CRAFT_MODES: { id: Exclude<CraftMode, 'timber'>; label: string; blurb: string }[] = [
+  { id: 'stone', label: 'Stone only', blurb: 'Patios, walls, steps, and other stone work' },
+  { id: 'harmony', label: 'Harmonized mix', blurb: 'A stone project plus timber accents' },
 ];
 
-const JOB_BASELINE_RANGES: Record<JobType, [number, number]> = {
-  fireplace: [7000, 14000],
-  patio: [6000, 11000],
-  outdoor_kitchen: [6500, 12000],
-  pergola: [7000, 14000],
-  retaining_wall: [3500, 6000],
-  garden_beds: [3500, 6000],
-};
-
-export function getDynamicBudgetTiers(selectedJobs: JobType[]): BudgetTierInfo[] {
-  if (selectedJobs.length >= 3) {
-    return [{ id: 'tier3', label: 'Full Architectural Estate', range: '$25k - $45k+', blurb: 'A complete multi-feature architectural estate package' }];
-  }
-  if (selectedJobs.length === 2) {
-    return [
-      { id: 'tier2', label: 'Signature Build', range: '$12k - $18k', blurb: 'A coordinated two-feature build with realistic trade scope' },
-      { id: 'tier3', label: 'Luxury Estate Package', range: '$18k - $30k+', blurb: 'Two premium features with upgraded materials and detailing' },
-    ];
-  }
-  const job = selectedJobs[0];
-  const baseline = job ? JOB_BASELINE_RANGES[job] : JOB_BASELINE_RANGES.patio;
-  return [
-    { ...BUDGET_TIERS[0], range: `${Math.round(baseline[0] / 1000 * 2) / 2}k - $7k` },
-    BUDGET_TIERS[1],
-  ];
+export interface StoneJobInfo {
+  id: StoneJob;
+  label: string;
+  sizeLabel: string;
+  sizeHint: string;
+  defaultSqft: number;
 }
 
-export function normalizeBudgetTier(tier: BudgetTier, selectedJobs: JobType[]): BudgetTier {
-  const available = getDynamicBudgetTiers(selectedJobs);
-  return available.some((option) => option.id === tier) ? tier : available[0].id;
-}
-
-export function dynamicBudgetRange(tier: BudgetTier, selectedJobs: JobType[]): [number, number] {
-  if (selectedJobs.length >= 3) return [25000, 45000];
-  if (selectedJobs.length === 2) return tier === 'tier3' ? [18000, 30000] : [12000, 18000];
-  return tier === 'tier1' ? [3500, 7000] : [7000, 14000];
-}
-
-export type CrossCraftAddOn = 'none' | 'timber_mantel' | 'timber_pergola' | 'stone_wraps';
-
-// Legacy compat
-export type Category = Craft;
-export type LeadStatus = 'pending_mason' | 'approved_by_mason' | 'accepted_by_client' | 'deposit_paid';
-
-// ============================================================ //
-// JOB TYPE CONFIG (multi-select)                              //
-// ============================================================ //
-
-export const JOB_TYPES: { id: JobType; label: string; icon: string; craft: 'stone' | 'timber' | 'both' }[] = [
-  { id: 'fireplace', label: 'Fireplace', icon: 'flame', craft: 'stone' },
-  { id: 'patio', label: 'Slate Patio', icon: 'patio', craft: 'stone' },
-  { id: 'outdoor_kitchen', label: 'BBQ Kitchen', icon: 'kitchen', craft: 'stone' },
-  { id: 'pergola', label: 'Timber Pergola', icon: 'pergola', craft: 'timber' },
-  { id: 'retaining_wall', label: 'Curved Stone Seat-Wall / Retaining Wall', icon: 'wall', craft: 'stone' },
-  { id: 'garden_beds', label: 'Raised Garden Beds', icon: 'beds', craft: 'stone' },
+export const STONE_JOBS: StoneJobInfo[] = [
+  { id: 'patio', label: 'Patio', sizeLabel: 'Patio area', sizeHint: 'The stone patio only. A modest Victoria patio is about 200–300 sq ft. The rest of the yard stays as it is.', defaultSqft: 250 },
+  { id: 'pathway', label: 'Pathway', sizeLabel: 'Path area', sizeHint: 'Walking surface only, about 3–5 ft wide. Not the whole yard.', defaultSqft: 80 },
+  { id: 'retaining_wall', label: 'Retaining wall', sizeLabel: 'Wall face', sizeHint: 'Visible face. A 20 ft wall about 4 ft tall is 80 sq ft. Walls over 4 ft need an engineer, which is not in this estimate.', defaultSqft: 80 },
+  { id: 'stone_steps', label: 'Stone steps', sizeLabel: 'Tread area', sizeHint: 'Treads and risers. A short run of about four steps is 40 sq ft.', defaultSqft: 40 },
+  { id: 'firepit', label: 'Fire pit', sizeLabel: 'Stone apron', sizeHint: 'Paved area around the pit. The masonry pit is included. 80 sq ft is a small gathering pad.', defaultSqft: 80 },
+  { id: 'garden_beds', label: 'Garden beds', sizeLabel: 'Bed wall face', sizeHint: 'Stone face of the beds, not the planting soil.', defaultSqft: 48 },
+  { id: 'outdoor_kitchen', label: 'Outdoor kitchen', sizeLabel: 'Stone veneer', sizeHint: 'Stone on the island. The grill, frame, and counter are included.', defaultSqft: 45 },
+  { id: 'fireplace', label: 'Fireplace', sizeLabel: 'Stone face', sizeHint: 'Stone on the fireplace. The firebox is included. 60 sq ft is one fireplace, not a whole wall.', defaultSqft: 60 },
 ];
 
-export const STONE_PROJECT_TYPES: { id: StoneProjectType; label: string; icon: string }[] = [
-  { id: 'fireplace', label: 'Fireplace & Wall Veneer', icon: 'flame' },
-  { id: 'patio', label: 'Flagstone / Slate Patio', icon: 'trees' },
-  { id: 'outdoor_kitchen', label: 'Outdoor Stone Kitchen', icon: 'flame' },
-  { id: 'retaining_wall', label: 'Natural Retaining Wall', icon: 'hammer' },
+export interface TimberAccentInfo {
+  id: TimberAccent;
+  label: string;
+  blurb: string;
+}
+
+export const TIMBER_ACCENTS: TimberAccentInfo[] = [
+  { id: 'pergola', label: 'Pergola', blurb: 'Cedar post-and-beam shade over part of the stone' },
+  { id: 'gazebo', label: 'Gazebo', blurb: 'A modest cedar pavilion with a solid roof' },
+  { id: 'privacy_screen', label: 'Cedar privacy screen', blurb: 'A screen along one edge, not a new fence around the yard' },
+  { id: 'timber_steps', label: 'Timber steps', blurb: 'A short cedar stair run' },
+  { id: 'timber_bench', label: 'Timber bench', blurb: 'A built-in cedar bench at the stone' },
 ];
+
+const STONE_JOB_SET = new Set<string>(STONE_JOBS.map((job) => job.id));
+const ACCENT_SET = new Set<string>(TIMBER_ACCENTS.map((accent) => accent.id));
+
+export function isStoneJob(value: string): value is StoneJob {
+  return STONE_JOB_SET.has(value);
+}
+
+export function isTimberAccent(value: string): value is TimberAccent {
+  return ACCENT_SET.has(value);
+}
+
+export function defaultSqftFor(job: StoneJob): number {
+  return STONE_JOBS.find((item) => item.id === job)?.defaultSqft ?? 250;
+}
+
+export interface StoneRate {
+  id: StoneType;
+  thumbnail: string;
+  note: string;
+  /** Installed patio / path / apron, materials + labour + base. */
+  pavingLow: number;
+  pavingHigh: number;
+  /** Installed wall or veneer face, including a drainage / footing allowance. */
+  wallLow: number;
+  wallHigh: number;
+  /** Tread and riser area. */
+  stepLow: number;
+  stepHigh: number;
+  paving: boolean;
+  structural: boolean;
+}
+
+// Rates are CAD per sq ft, Greater Victoria and Metro Vancouver, 2026.
+// Sources and the reasoning for each band are in docs/pricing.md.
+export const STONE_RATES: StoneRate[] = [
+  { id: 'BC Basalt', thumbnail: '/stone-basalt.webp', note: 'Squamish-corridor basalt. Stocked as flagstone, steps, and boulders.', pavingLow: 58, pavingHigh: 82, wallLow: 68, wallHigh: 112, stepLow: 90, stepHigh: 135, paving: true, structural: true },
+  { id: 'Haddington Island Andesite', thumbnail: '/stone-porcelain.webp', note: 'North Island andesite. Specialty order through Adera in Burnaby, not a big-box pallet.', pavingLow: 78, pavingHigh: 115, wallLow: 98, wallHigh: 160, stepLow: 120, stepHigh: 180, paving: true, structural: true },
+  { id: 'Coastal BC Granite', thumbnail: '/stone-cultured.webp', note: 'Hardy Island granite and local granite boulders.', pavingLow: 62, pavingHigh: 92, wallLow: 75, wallHigh: 125, stepLow: 95, stepHigh: 145, paving: true, structural: true },
+  { id: 'BC Fieldstone & River Rock', thumbnail: '/stone-fieldstone.webp', note: 'South-coast river rock and Island fieldstone.', pavingLow: 45, pavingHigh: 70, wallLow: 55, wallHigh: 95, stepLow: 75, stepHigh: 120, paving: true, structural: true },
+  { id: 'Rundle Flagstone', thumbnail: '/stone-fieldstone.webp', note: 'Canmore sandstone, the usual buff flagstone on BC patios.', pavingLow: 48, pavingHigh: 74, wallLow: 64, wallHigh: 108, stepLow: 80, stepHigh: 125, paving: true, structural: true },
+  { id: 'Natural Slate', thumbnail: '/stone-basalt.webp', note: 'Includes Canadian San Juan slate and other slate yards keep in stock.', pavingLow: 52, pavingHigh: 80, wallLow: 66, wallHigh: 112, stepLow: 85, stepHigh: 130, paving: true, structural: true },
+  { id: 'Cultured Stone Veneer', thumbnail: '/stone-cultured.webp', note: 'Manufactured veneer from building suppliers. Not for paving or a structural wall.', pavingLow: 0, pavingHigh: 0, wallLow: 36, wallHigh: 58, stepLow: 0, stepHigh: 0, paving: false, structural: false },
+];
+
+const VENEER_JOBS = new Set<StoneJob>(['fireplace', 'outdoor_kitchen', 'garden_beds']);
+
+export function stonesForJob(job: StoneJob): StoneRate[] {
+  if (VENEER_JOBS.has(job)) return STONE_RATES;
+  return STONE_RATES.filter((stone) => stone.paving && stone.structural);
+}
+
+export function stoneRate(id: StoneType): StoneRate {
+  return STONE_RATES.find((stone) => stone.id === id) ?? STONE_RATES[0];
+}
+
+export const STONE_OPTIONS: { label: StoneType; thumbnail: string }[] = STONE_RATES.map((stone) => ({
+  label: stone.id,
+  thumbnail: stone.thumbnail,
+}));
+
+export const PAVING_OPTIONS = STONE_OPTIONS;
+
+export const JOB_TYPES: { id: JobType; label: string; icon: string; craft: 'stone' | 'timber' }[] = [
+  ...STONE_JOBS.map((job) => ({ id: job.id as JobType, label: job.label, icon: job.id, craft: 'stone' as const })),
+  ...TIMBER_ACCENTS.map((accent) => ({ id: accent.id as JobType, label: accent.label, icon: accent.id, craft: 'timber' as const })),
+];
+
+export const STONE_PROJECT_TYPES = STONE_JOBS.map((job) => ({ id: job.id, label: job.label, icon: job.id }));
 
 export const TIMBER_PROJECT_TYPES: { id: TimberProjectType; label: string; icon: string }[] = [
-  { id: 'pergola', label: 'Cedar / Fir Pergola', icon: 'trees' },
-  { id: 'gazebo', label: 'Heavy Timber Gazebo / Pavilion', icon: 'trees' },
-  { id: 'deck', label: 'Floating Architectural Deck', icon: 'trees' },
-  { id: 'portico', label: 'Timber Portico / Entryway', icon: 'trees' },
-];
-
-export const STONE_OPTIONS: { label: StoneType; thumbnail: string }[] = [
-  { label: 'Modern Basalt Ledgestone', thumbnail: '/stone-basalt.webp' },
-  { label: 'Rustic Island Fieldstone', thumbnail: '/stone-fieldstone.webp' },
-  { label: 'Fluted Porcelain Slab', thumbnail: '/stone-porcelain.webp' },
-  { label: 'Cultured Split-Face', thumbnail: '/stone-cultured.webp' },
-];
-
-export const PAVING_OPTIONS: { label: PavingType; thumbnail: string }[] = [
-  { label: 'Charcoal Riven Slate', thumbnail: '/stone-basalt.webp' },
-  { label: 'Golden Harvest Flagstone', thumbnail: '/stone-fieldstone.webp' },
-  { label: 'Blue Mountain Basalt Pavers', thumbnail: '/stone-porcelain.webp' },
-  { label: 'Granite Cobblestone Borders', thumbnail: '/stone-cultured.webp' },
-];
-
-export const KITCHEN_STONE_OPTIONS: { label: StoneType; thumbnail: string }[] = [
-  { label: 'Modern Basalt Ledgestone', thumbnail: '/stone-basalt.webp' },
-  { label: 'Rustic Island Fieldstone', thumbnail: '/stone-fieldstone.webp' },
+  { id: 'pergola', label: 'Cedar / Fir Pergola', icon: 'pergola' },
+  { id: 'gazebo', label: 'Cedar Gazebo', icon: 'gazebo' },
+  { id: 'deck', label: 'Deck', icon: 'deck' },
+  { id: 'portico', label: 'Timber Portico', icon: 'portico' },
 ];
 
 export const KITCHEN_LAYOUT_OPTIONS: { label: KitchenLayout }[] = [
@@ -177,14 +224,59 @@ export const COLOR_PROFILES: { label: ColorProfile; swatch: string; swatch2: str
   { label: 'Natural Pacific Driftwood', swatch: '#A88A6B', swatch2: '#7A5E42' },
 ];
 
+export const KITCHEN_STONE_OPTIONS = STONE_OPTIONS;
+
+// Fixed allowances. See docs/pricing.md.
+const FIREPIT_LOW = 3200;
+const FIREPIT_HIGH = 6400;
+const KITCHEN_LOW = 8500;
+const KITCHEN_HIGH = 15500;
+const KITCHEN_L_LOW = 2000;
+const KITCHEN_L_HIGH = 3500;
+const FIREPLACE_LOW = 6500;
+const FIREPLACE_HIGH = 12000;
+const MANTEL_LOW = 900;
+const MANTEL_HIGH = 1600;
+const HEARTH_LOW = 1100;
+const HEARTH_HIGH = 1800;
+const PERGOLA_LOW = 7500;
+const PERGOLA_HIGH = 14000;
+const GAZEBO_LOW = 12000;
+const GAZEBO_HIGH = 25000;
+const SCREEN_LOW_PER_LF = 95;
+const SCREEN_HIGH_PER_LF = 145;
+const TIMBER_STEP_LOW = 400;
+const TIMBER_STEP_HIGH = 750;
+const BENCH_LOW = 1400;
+const BENCH_HIGH = 2800;
+const MOBILIZATION_LOW = 1800;
+const MOBILIZATION_HIGH = 2800;
+const GARDEN_FACTOR = 0.75;
+
+const NO_MANTEL: MantelType = 'Full Stone / No Mantel';
+const NO_HEARTH: HearthType = 'None / Flush Floor';
+const L_KITCHEN: KitchenLayout = 'L-Shaped Kitchen with Bar Seating & Stone Veneer';
+
+function round50(value: number): number {
+  return Math.round(value / 50) * 50;
+}
+
+function band(low: number, high: number): [number, number] {
+  const roundedLow = round50(low);
+  const roundedHigh = round50(Math.max(high, low));
+  return [roundedLow, Math.max(roundedHigh, roundedLow)];
+}
+
 // ============================================================ //
-// ESTIMATE TYPES (with audit support)                         //
+// ESTIMATE                                                     //
 // ============================================================ //
 
 export interface EstimateLineItem {
   label: string;
   detail: string;
   amount: number;
+  low?: number;
+  high?: number;
 }
 
 export interface Estimate {
@@ -193,20 +285,20 @@ export interface Estimate {
   labor: number;
   prep: number;
   total: number;
+  low: number;
+  high: number;
   sqft: number;
   cornerLinearFt: number;
   addOnTotal: number;
   audited?: boolean;
 }
 
-// Image-audited line item from Gemini Vision quantity surveyor
 export interface AuditedLineItem {
   description: string;
   quantity: string;
   cost: number;
 }
 
-// Result from the Actor-Critic verification loop
 export interface VerificationResult {
   passed: boolean;
   critique: string;
@@ -217,6 +309,10 @@ export interface VerificationResult {
   prepTotal: number;
   grandTotal: number;
 }
+
+export type CrossCraftAddOn = 'none' | 'timber_mantel' | 'timber_pergola' | 'stone_wraps';
+export type Category = Craft;
+export type LeadStatus = 'pending_mason' | 'approved_by_mason' | 'accepted_by_client' | 'deposit_paid';
 
 export interface Lead {
   id: string;
@@ -232,6 +328,10 @@ export interface Lead {
   craft: Craft;
   projectType: ProjectType;
   selectedJobs: JobType[];
+  projectSqft: number;
+  timberAccents: TimberAccent[];
+  privacyScreenLf: number;
+  timberStepCount: number;
   stoneStyle: StoneType;
   pavingType: PavingType;
   kitchenLayout: KitchenLayout;
@@ -251,19 +351,11 @@ export interface Lead {
   notes: string;
   status: LeadStatus;
   submittedAt: number;
-  claimingMason?: {
-    name: string;
-    company: string;
-    phone?: string;
-  };
+  claimingMason?: { name: string; company: string; phone?: string };
   masonBid?: MasonBid;
 }
 
-// ============================================================ //
-// MASON BID — Pre-filled interactive estimating desk           //
-// ============================================================ //
-
-/** @deprecated use STONE_TIMBER_FEE / computeCommission — kept as 0.06 for any remaining callers. */
+/** @deprecated use STONE_TIMBER_FEE / computeCommission. */
 export const SUCCESS_FEE_RATE = STONE_TIMBER_FEE.clientBps / 10_000;
 
 export interface BidLineItem {
@@ -294,105 +386,225 @@ export function commissionForQuote(contractorNet: number) {
   return computeCommission(dollarsToCents(Math.max(0, contractorNet)));
 }
 
-export function defaultBidLineItems(vr: VerificationResult | undefined, fallback: Estimate): BidLineItem[] {
-  if (vr && vr.lineItems.length > 0) {
-    return vr.lineItems.map((li, i) => ({
-      id: `bid-${i}`,
-      label: li.description,
-      detail: li.quantity,
-      amount: li.cost,
-    }));
+export interface EstimateInput {
+  craft: Craft;
+  projectType: ProjectType;
+  selectedJobs: JobType[];
+  stone: StoneType;
+  pavingType: PavingType;
+  kitchenLayout: KitchenLayout;
+  countertopType: CountertopType;
+  mantel: MantelType;
+  hearth: HearthType;
+  timberType: TimberType;
+  budget: BudgetTier;
+  crossCraftAddOn: CrossCraftAddOn;
+  projectSqft: number;
+  timberAccents: TimberAccent[];
+  privacyScreenLf: number;
+  timberStepCount: number;
+}
+
+interface RangeLine {
+  label: string;
+  detail: string;
+  low: number;
+  high: number;
+}
+
+function areaBand(sqft: number, lowRate: number, highRate: number, floor: boolean): [number, number] {
+  const [low, high] = band(sqft * lowRate, sqft * highRate);
+  if (!floor) return [low, high];
+  return [Math.max(low, MOBILIZATION_LOW), Math.max(high, MOBILIZATION_HIGH)];
+}
+
+export function calculateEstimate(input: EstimateInput): Estimate {
+  const primary: StoneJob = isStoneJob(input.projectType)
+    ? input.projectType
+    : input.selectedJobs.find((job): job is StoneJob => isStoneJob(job)) ?? 'patio';
+  const sqft = Math.max(20, Math.round(input.projectSqft || defaultSqftFor(primary)));
+  const rate = stoneRate(input.stone);
+  const accents = input.timberAccents.length > 0
+    ? input.timberAccents
+    : input.selectedJobs.filter((job): job is TimberAccent => isTimberAccent(job));
+  const lines: RangeLine[] = [];
+  const jobLabel = STONE_JOBS.find((job) => job.id === primary)?.label ?? primary;
+
+  if (primary === 'patio' || primary === 'pathway') {
+    const [low, high] = areaBand(sqft, rate.pavingLow, rate.pavingHigh, true);
+    lines.push({
+      label: `${rate.id} ${jobLabel.toLowerCase()}`,
+      detail: `${sqft} sq ft installed, materials, labour, and base`,
+      low,
+      high,
+    });
+  } else if (primary === 'retaining_wall') {
+    const [low, high] = areaBand(sqft, rate.wallLow, rate.wallHigh, true);
+    lines.push({
+      label: `${rate.id} retaining wall`,
+      detail: `${sqft} sq ft of face, including drainage allowance. Engineering over 4 ft is extra.`,
+      low,
+      high,
+    });
+  } else if (primary === 'garden_beds') {
+    const [low, high] = areaBand(sqft, rate.wallLow * GARDEN_FACTOR, rate.wallHigh * GARDEN_FACTOR, true);
+    lines.push({
+      label: `${rate.id} garden beds`,
+      detail: `${sqft} sq ft of bed-wall face`,
+      low,
+      high,
+    });
+  } else if (primary === 'stone_steps') {
+    const [low, high] = areaBand(sqft, rate.stepLow || rate.pavingLow, rate.stepHigh || rate.pavingHigh, true);
+    lines.push({
+      label: `${rate.id} steps`,
+      detail: `${sqft} sq ft of treads and risers`,
+      low,
+      high,
+    });
+  } else if (primary === 'firepit') {
+    const [pitLow, pitHigh] = band(FIREPIT_LOW, FIREPIT_HIGH);
+    const [apronLow, apronHigh] = areaBand(sqft, rate.pavingLow, rate.pavingHigh, false);
+    lines.push({ label: 'Stone fire pit', detail: 'Masonry ring, cap, and base', low: pitLow, high: pitHigh });
+    lines.push({ label: `${rate.id} apron`, detail: `${sqft} sq ft around the pit`, low: apronLow, high: apronHigh });
+  } else if (primary === 'outdoor_kitchen') {
+    const [kitLow, kitHigh] = band(KITCHEN_LOW, KITCHEN_HIGH);
+    const [veneerLow, veneerHigh] = areaBand(sqft, rate.wallLow, rate.wallHigh, false);
+    lines.push({
+      label: 'Grill, frame, and counter',
+      detail: input.kitchenLayout,
+      low: kitLow,
+      high: kitHigh,
+    });
+    lines.push({ label: `${rate.id} veneer`, detail: `${sqft} sq ft on the island`, low: veneerLow, high: veneerHigh });
+    if (input.kitchenLayout === L_KITCHEN) {
+      const [extraLow, extraHigh] = band(KITCHEN_L_LOW, KITCHEN_L_HIGH);
+      lines.push({ label: 'L-shaped bar', detail: 'Extra counter and stone', low: extraLow, high: extraHigh });
+    }
+  } else if (primary === 'fireplace') {
+    const [boxLow, boxHigh] = band(FIREPLACE_LOW, FIREPLACE_HIGH);
+    const [veneerLow, veneerHigh] = areaBand(sqft, rate.wallLow, rate.wallHigh, false);
+    lines.push({ label: 'Firebox and structure', detail: 'One outdoor fireplace', low: boxLow, high: boxHigh });
+    lines.push({ label: `${rate.id} face`, detail: `${sqft} sq ft of stone`, low: veneerLow, high: veneerHigh });
+    if (input.mantel !== NO_MANTEL) {
+      const [mantelLow, mantelHigh] = band(MANTEL_LOW, MANTEL_HIGH);
+      lines.push({ label: `Mantel — ${input.mantel}`, detail: 'Beam and install', low: mantelLow, high: mantelHigh });
+    }
+    if (input.hearth !== NO_HEARTH) {
+      const [hearthLow, hearthHigh] = band(HEARTH_LOW, HEARTH_HIGH);
+      lines.push({ label: `Hearth — ${input.hearth}`, detail: 'Slab, cut, and set', low: hearthLow, high: hearthHigh });
+    }
   }
-  return fallback.lineItems.map((li, i) => ({
-    id: `bid-${i}`,
-    label: li.label,
-    detail: li.detail,
-    amount: li.amount,
+
+  let addOnTotal = 0;
+  if (input.craft !== 'timber') {
+    for (const accent of accents) {
+      if (accent === 'pergola') {
+        const [low, high] = band(PERGOLA_LOW, PERGOLA_HIGH);
+        lines.push({ label: `Cedar pergola — ${input.timberType}`, detail: 'About a 12×14 ft open structure, posts and footings', low, high });
+        addOnTotal += Math.round((low + high) / 2);
+      } else if (accent === 'gazebo') {
+        const [low, high] = band(GAZEBO_LOW, GAZEBO_HIGH);
+        lines.push({ label: `Cedar gazebo — ${input.timberType}`, detail: 'Modest solid-roof pavilion and footings', low, high });
+        addOnTotal += Math.round((low + high) / 2);
+      } else if (accent === 'privacy_screen') {
+        const length = Math.max(4, Math.round(input.privacyScreenLf || 16));
+        const [low, high] = band(length * SCREEN_LOW_PER_LF, length * SCREEN_HIGH_PER_LF);
+        lines.push({ label: 'Cedar privacy screen', detail: `${length} linear ft, about 6 ft tall`, low, high });
+        addOnTotal += Math.round((low + high) / 2);
+      } else if (accent === 'timber_steps') {
+        const steps = Math.max(1, Math.round(input.timberStepCount || 4));
+        const [low, high] = band(steps * TIMBER_STEP_LOW, steps * TIMBER_STEP_HIGH);
+        lines.push({ label: `Cedar steps — ${input.timberType}`, detail: `${steps} steps`, low, high });
+        addOnTotal += Math.round((low + high) / 2);
+      } else if (accent === 'timber_bench') {
+        const [low, high] = band(BENCH_LOW, BENCH_HIGH);
+        lines.push({ label: `Cedar bench — ${input.timberType}`, detail: 'Built-in bench at the stone', low, high });
+        addOnTotal += Math.round((low + high) / 2);
+      }
+    }
+  }
+
+  const low = lines.reduce((sum, line) => sum + line.low, 0);
+  const high = lines.reduce((sum, line) => sum + line.high, 0);
+  const lineItems: EstimateLineItem[] = lines.map((line) => ({
+    label: line.label,
+    detail: line.detail,
+    low: line.low,
+    high: line.high,
+    amount: Math.round((line.low + line.high) / 2),
   }));
+  const total = Math.round((low + high) / 2);
+  const materials = Math.round(total * 0.42);
+  const labor = total - materials;
+
+  return {
+    lineItems,
+    materials,
+    labor,
+    prep: 0,
+    total,
+    low,
+    high,
+    sqft,
+    cornerLinearFt: 0,
+    addOnTotal,
+  };
 }
 
-export function sumBidLineItems(items: BidLineItem[]): number {
-  return items.reduce((sum, item) => sum + item.amount, 0);
+export function budgetTierForRange(high: number): BudgetTier {
+  if (high >= 50000) return 'custom';
+  if (high >= 30000) return 'tier4';
+  if (high >= 15000) return 'tier3';
+  if (high >= 8000) return 'tier2';
+  return 'tier1';
 }
 
-// ============================================================ //
-// VANCOUVER ISLAND INSTALLED RATES (BC 2026)                  //
-// ============================================================ //
+export const BUDGET_TIERS: BudgetTierInfo[] = [
+  { id: 'tier1', label: 'Smaller project', range: 'Under $8k', blurb: 'A short path, a few steps, or a small bed' },
+  { id: 'tier2', label: 'Yard project', range: '$8k – $15k', blurb: 'A compact stone project' },
+  { id: 'tier3', label: 'Full feature', range: '$15k – $30k', blurb: 'A full patio, kitchen, or fireplace' },
+  { id: 'tier4', label: 'Large build', range: '$30k – $50k', blurb: 'A large stone area or several accents' },
+  { id: 'custom', label: 'Custom', range: '$50k+', blurb: 'Sized from the square footage. Confirmed on a site visit.' },
+];
 
-const STONE_RATE_PER_SQFT: Record<StoneType, number> = {
-  'Modern Basalt Ledgestone': 95,
-  'Rustic Island Fieldstone': 95,
-  'Fluted Porcelain Slab': 80,
-  'Cultured Split-Face': 70,
-};
-
-const CORNER_RATE_PER_LF = 50;
-const MANTEL_FLAT = 950;
-const HEARTH_FLAT = 1250;
-const STONE_POST_WRAP_PER_BASE = 450;
-
-export const PAVING_RATE_PER_SQFT: Record<PavingType, number> = {
-  'Charcoal Riven Slate': 42,
-  'Golden Harvest Flagstone': 42,
-  'Blue Mountain Basalt Pavers': 48,
-  'Granite Cobblestone Borders': 55,
-};
-
-const PATIO_EXCAVATION_PER_SQFT = 12;
-const PATIO_MATERIAL_PER_SQFT = 16;
-const PATIO_INSTALL_PER_SQFT = 14;
-
-const PATIO_TIER_SQFT: Record<BudgetTier, number> = { tier1: 140, tier2: 220, tier3: 280 };
-const PATIO_SITTING_WALL_LF: Record<BudgetTier, number> = { tier1: 0, tier2: 16, tier3: 16 };
-const SITTING_WALL_RATE_PER_LF = 145;
-
-const KITCHEN_FRAME_PREP: Record<BudgetTier, number> = { tier1: 1800, tier2: 2200, tier3: 2800 };
-const KITCHEN_STONE_SQFT: Record<BudgetTier, number> = { tier1: 30, tier2: 50, tier3: 65 };
-const KITCHEN_GRILL_PACKAGE: Record<BudgetTier, number> = { tier1: 2800, tier2: 3200, tier3: 3800 };
-const KITCHEN_GRANITE_COUNTER = 2400;
-const KITCHEN_CONCRETE_COUNTER = 1400;
-const KITCHEN_LSHAPE_UPCHARGE = 1800;
-
-const PERGOLA_PRICE: Record<BudgetTier, number> = { tier1: 4800, tier2: 6800, tier3: 9500 };
-
-// Raised garden bed pricing
-const GARDEN_BED_PRICE: Record<BudgetTier, number> = { tier1: 1200, tier2: 2800, tier3: 4800 };
-const GARDEN_BED_LINEAR_FT: Record<BudgetTier, number> = { tier1: 12, tier2: 24, tier3: 40 };
-const GARDEN_BED_RATE_PER_LF = 95;
-
-// Retaining wall tier sizing
-const RETAINING_WALL_SQFT: Record<BudgetTier, number> = { tier1: 45, tier2: 80, tier3: 140 };
-const RETAINING_WALL_LF: Record<BudgetTier, number> = { tier1: 10, tier2: 20, tier3: 35 };
-
-interface FireplaceScope {
-  sqft: number;
-  cornerLinearFt: number;
-  includesHearth: boolean;
-  includesMantel: boolean;
-  includesHearthBench: boolean;
+export function getDynamicBudgetTiers(selectedJobs: JobType[]): BudgetTierInfo[] {
+  if (selectedJobs.length >= 3) return BUDGET_TIERS.filter((tier) => tier.id === 'tier4' || tier.id === 'custom');
+  if (selectedJobs.length === 2) return BUDGET_TIERS.filter((tier) => tier.id === 'tier3' || tier.id === 'tier4');
+  return BUDGET_TIERS.filter((tier) => tier.id === 'tier1' || tier.id === 'tier2' || tier.id === 'tier3');
 }
 
-function fireplaceScopeForTier(tier: BudgetTier): FireplaceScope {
+export function normalizeBudgetTier(tier: BudgetTier, selectedJobs: JobType[]): BudgetTier {
+  const available = getDynamicBudgetTiers(selectedJobs);
+  return available.some((option) => option.id === tier) ? tier : available[0].id;
+}
+
+export function dynamicBudgetRange(tier: BudgetTier, _selectedJobs: JobType[] = []): [number, number] {
   switch (tier) {
-    case 'tier1': return { sqft: 30, cornerLinearFt: 0, includesHearth: false, includesMantel: true, includesHearthBench: false };
-    case 'tier2': return { sqft: 65, cornerLinearFt: 12, includesHearth: true, includesMantel: true, includesHearthBench: false };
-    case 'tier3': return { sqft: 120, cornerLinearFt: 24, includesHearth: true, includesMantel: true, includesHearthBench: true };
+    case 'tier1': return [3500, 8000];
+    case 'tier2': return [8000, 15000];
+    case 'tier3': return [15000, 30000];
+    case 'tier4': return [30000, 50000];
+    case 'custom': return [50000, 120000];
+    default: return [8000, 15000];
   }
 }
 
-export const TIMBER_BASE_PRICE: Record<TimberProjectType, Record<BudgetTier, number>> = {
-  pergola: { tier1: 4800, tier2: 6800, tier3: 9500 },
-  gazebo: { tier1: 6500, tier2: 8800, tier3: 13500 },
-  deck: { tier1: 3500, tier2: 5800, tier3: 9200 },
-  portico: { tier1: 2800, tier2: 4500, tier3: 7200 },
-};
+export function leadBudgetWindow(lead: { estimate?: Estimate; budget: BudgetTier; selectedJobs?: JobType[] }): [number, number] {
+  if (lead.estimate && lead.estimate.low > 0 && lead.estimate.high >= lead.estimate.low) {
+    return [lead.estimate.low, lead.estimate.high];
+  }
+  return dynamicBudgetRange(lead.budget, lead.selectedJobs ?? []);
+}
 
-const NO_MANTEL: MantelType = 'Full Stone / No Mantel';
-const NO_HEARTH: HearthType = 'None / Flush Floor';
+export function formatRange(low: number, high: number): string {
+  const money = (value: number) => `$${Math.round(value).toLocaleString('en-CA')}`;
+  if (high >= 50000) return `${money(low)} – ${money(high)}`;
+  return `${money(low)} – ${money(high)}`;
+}
 
-// ============================================================ //
-// AUTO-SELECT: AI-driven material matching for PNW            //
-// ============================================================ //
+export const ESTIMATE_DISCLAIMER =
+  'This is an estimate to plan the design. The final quote is confirmed after a site visit. It does not include GST, permits, or engineering for walls over 4 ft. A 6% design and reservation deposit is added when the bid is confirmed, and it is credited in full toward the project.';
 
 export interface AutoSelection {
   craft: Craft;
@@ -408,268 +620,40 @@ export interface AutoSelection {
   crossCraftAddOn: CrossCraftAddOn;
 }
 
-export function autoSelectMaterials(mode: CraftMode, tier: BudgetTier, detectedProjectType: ProjectType): AutoSelection {
-  const isHarmony = mode === 'harmony';
-  const isPureTimber = mode === 'timber';
-
-  const base: AutoSelection = {
-    craft: isPureTimber ? 'timber' : 'stone',
-    projectType: detectedProjectType,
-    stone: tier === 'tier1' ? 'Modern Basalt Ledgestone' : 'Rustic Island Fieldstone',
-    pavingType: tier === 'tier1' ? 'Charcoal Riven Slate' : 'Golden Harvest Flagstone',
-    kitchenLayout: tier === 'tier1' ? '6ft Straight Stone Island with Built-in Grill' : 'L-Shaped Kitchen with Bar Seating & Stone Veneer',
+export function autoSelectMaterials(mode: CraftMode, _tier: BudgetTier, detectedProjectType: ProjectType): AutoSelection {
+  const projectType: ProjectType = isStoneJob(detectedProjectType) ? detectedProjectType : 'patio';
+  return {
+    craft: 'stone',
+    projectType,
+    stone: 'BC Basalt',
+    pavingType: 'BC Basalt',
+    kitchenLayout: '8ft Straight Stone Island with Built-in Grill',
     countertopType: 'Flamed Black Granite',
-    mantel: tier === 'tier1' ? 'Rough-Sawn Douglas Fir (6x8)' : 'Live-Edge Western Red Cedar',
-    hearth: tier === 'tier1' ? 'None / Flush Floor' : 'Flamed Black Basalt Slab',
-    timberType: 'Rough-Sawn Douglas Fir',
+    mantel: 'Live-Edge Western Red Cedar',
+    hearth: 'Flamed Black Basalt Slab',
+    timberType: 'Live-Edge Western Red Cedar',
     colorProfile: 'Coastal Charcoal / Basalt',
-    crossCraftAddOn: 'none',
+    crossCraftAddOn: mode === 'harmony' && (projectType === 'patio' || projectType === 'outdoor_kitchen') ? 'timber_pergola' : 'none',
   };
-
-  if (isHarmony) {
-    base.craft = 'stone';
-    if (detectedProjectType === 'fireplace') {
-      base.crossCraftAddOn = 'timber_mantel';
-    } else if (detectedProjectType === 'patio' || detectedProjectType === 'outdoor_kitchen') {
-      base.crossCraftAddOn = tier === 'tier3' ? 'timber_pergola' : 'none';
-    }
-  }
-
-  if (isPureTimber) {
-    base.craft = 'timber';
-    base.projectType = detectedProjectType as TimberProjectType;
-    if (tier === 'tier3') base.crossCraftAddOn = 'stone_wraps';
-  }
-
-  return base;
 }
-
-// ============================================================ //
-// MULTI-JOB ESTIMATE CALCULATOR                                //
-// ============================================================ //
-
-export interface EstimateInput {
-  craft: Craft;
-  projectType: ProjectType;
-  selectedJobs: JobType[];
-  stone: StoneType;
-  pavingType: PavingType;
-  kitchenLayout: KitchenLayout;
-  countertopType: CountertopType;
-  mantel: MantelType;
-  hearth: HearthType;
-  timberType: TimberType;
-  budget: BudgetTier;
-  crossCraftAddOn: CrossCraftAddOn;
-}
-
-function calcFireplace(input: EstimateInput): { items: EstimateLineItem[]; mat: number; lab: number; prep: number; sqft: number; corners: number } {
-  const { stone, mantel, hearth, budget } = input;
-  const scope = fireplaceScopeForTier(budget);
-  const stoneRate = STONE_RATE_PER_SQFT[stone];
-  const faceStoneTotal = stoneRate * scope.sqft;
-  const cornerTotal = scope.cornerLinearFt * CORNER_RATE_PER_LF;
-  const items: EstimateLineItem[] = [{ label: stone, detail: `${scope.sqft} sq ft @ $${stoneRate}/sq ft installed`, amount: faceStoneTotal }];
-
-  if (scope.cornerLinearFt > 0) {
-    items.push({ label: 'Corner Pieces', detail: `${scope.cornerLinearFt} linear ft @ $${CORNER_RATE_PER_LF}/lf`, amount: cornerTotal });
-  }
-
-  const mantelCost = scope.includesMantel && mantel !== NO_MANTEL ? MANTEL_FLAT : 0;
-  const hearthCost = scope.includesHearth && hearth !== NO_HEARTH ? HEARTH_FLAT : 0;
-  if (mantelCost > 0) items.push({ label: `Mantel — ${mantel}`, detail: 'Beam, corbels & install', amount: mantelCost });
-  if (hearthCost > 0) items.push({ label: `Hearth — ${hearth}`, detail: 'Slab, cut & set', amount: hearthCost });
-
-  let mat = Math.round(faceStoneTotal * 0.45) + Math.round(cornerTotal * 0.4) + mantelCost + hearthCost;
-  let lab = Math.round(faceStoneTotal * 0.55) + Math.round(cornerTotal * 0.6);
-  const prep = Math.round(scope.sqft * 12 + (scope.sqft > 80 ? 800 : 400));
-  items.push({ label: 'Prep / Lath / Waterproofing', detail: scope.sqft > 80 ? 'Includes scaffolding' : 'Scratch coat & moisture barrier', amount: prep });
-
-  if (scope.includesHearthBench) {
-    const benchCost = 1800;
-    items.push({ label: 'Integrated Hearth Bench', detail: 'Stone bench with seating cushion area', amount: benchCost });
-    mat += Math.round(benchCost * 0.5);
-    lab += Math.round(benchCost * 0.5);
-  }
-
-  return { items, mat, lab, prep, sqft: scope.sqft, corners: scope.cornerLinearFt };
-}
-
-function calcPatio(input: EstimateInput): { items: EstimateLineItem[]; mat: number; lab: number; prep: number; sqft: number; corners: number } {
-  const { pavingType, budget, timberType, crossCraftAddOn } = input;
-  const patioSqft = PATIO_TIER_SQFT[budget];
-  const wallLf = PATIO_SITTING_WALL_LF[budget];
-  const excavation = PATIO_EXCAVATION_PER_SQFT * patioSqft;
-  const pavingMaterials = PATIO_MATERIAL_PER_SQFT * patioSqft;
-  const pavingInstall = PATIO_INSTALL_PER_SQFT * patioSqft;
-
-  const items: EstimateLineItem[] = [
-    { label: 'Excavation, Sub-base & Compaction', detail: `${patioSqft} sq ft @ $${PATIO_EXCAVATION_PER_SQFT}/sq ft`, amount: excavation },
-    { label: `${pavingType} Materials & Sand`, detail: `${patioSqft} sq ft @ $${PATIO_MATERIAL_PER_SQFT}/sq ft`, amount: pavingMaterials },
-    { label: 'Masonry Installation & Polymeric Jointing', detail: `${patioSqft} sq ft @ $${PATIO_INSTALL_PER_SQFT}/sq ft`, amount: pavingInstall },
-  ];
-
-  let mat = pavingMaterials;
-  let lab = pavingInstall;
-  const prep = excavation;
-
-  if (wallLf > 0) {
-    const wallCost = wallLf * SITTING_WALL_RATE_PER_LF;
-    items.push({ label: 'Curved Stone Sitting Wall', detail: `${wallLf} linear ft @ $${SITTING_WALL_RATE_PER_LF}/lf installed`, amount: wallCost });
-    mat += Math.round(wallCost * 0.45);
-    lab += Math.round(wallCost * 0.55);
-  }
-
-  if (crossCraftAddOn === 'timber_pergola') {
-    const pergolaCost = PERGOLA_PRICE[budget];
-    items.push({ label: `Heavy Timber Pergola — ${timberType}`, detail: 'Posts, beams, rafters & hardware', amount: pergolaCost });
-    mat += Math.round(pergolaCost * 0.5);
-    lab += Math.round(pergolaCost * 0.5);
-  }
-
-  return { items, mat, lab, prep, sqft: patioSqft, corners: 0 };
-}
-
-function calcOutdoorKitchen(input: EstimateInput): { items: EstimateLineItem[]; mat: number; lab: number; prep: number; sqft: number; corners: number } {
-  const { stone, kitchenLayout, countertopType, budget, timberType, crossCraftAddOn } = input;
-  const framePrep = KITCHEN_FRAME_PREP[budget];
-  const stoneSqft = KITCHEN_STONE_SQFT[budget];
-  const grillPkg = KITCHEN_GRILL_PACKAGE[budget];
-  const stoneRate = STONE_RATE_PER_SQFT[stone];
-  const stoneVeneerTotal = stoneRate * stoneSqft;
-  const counterCost = countertopType === 'Flamed Black Granite' ? KITCHEN_GRANITE_COUNTER : KITCHEN_CONCRETE_COUNTER;
-  const isLShape = kitchenLayout === 'L-Shaped Kitchen with Bar Seating & Stone Veneer';
-  const layoutUpcharge = isLShape ? KITCHEN_LSHAPE_UPCHARGE : 0;
-
-  const items: EstimateLineItem[] = [
-    { label: 'Modular Frame & Cement Board Prep', detail: kitchenLayout, amount: framePrep },
-    { label: `${stone} Veneer Wrap`, detail: `${stoneSqft} sq ft @ $${stoneRate}/sq ft`, amount: stoneVeneerTotal },
-    { label: 'Stainless BBQ Grill & Access Doors', detail: budget === 'tier3' ? '36" premium grill, smoke hood & drawers' : '32" grill, smoke hood & drawers', amount: grillPkg },
-    { label: `${countertopType} Countertop`, detail: 'Slab, cut, polish & install', amount: counterCost },
-  ];
-  if (layoutUpcharge > 0) items.push({ label: 'L-Shape Bar Seating Extension', detail: 'Additional counter & veneer', amount: layoutUpcharge });
-
-  let mat = Math.round(stoneVeneerTotal * 0.45) + grillPkg + counterCost + layoutUpcharge;
-  let lab = Math.round(stoneVeneerTotal * 0.55);
-
-  if (crossCraftAddOn === 'timber_pergola') {
-    const pergolaCost = PERGOLA_PRICE[budget];
-    items.push({ label: `Timber Pergola Pavilion — ${timberType}`, detail: 'Posts, beams, rafters & hardware', amount: pergolaCost });
-    mat += Math.round(pergolaCost * 0.5);
-    lab += Math.round(pergolaCost * 0.5);
-  }
-
-  return { items, mat, lab, prep: framePrep, sqft: stoneSqft, corners: 0 };
-}
-
-function calcRetainingWall(input: EstimateInput): { items: EstimateLineItem[]; mat: number; lab: number; prep: number; sqft: number; corners: number } {
-  const { stone, budget } = input;
-  const wallSqft = RETAINING_WALL_SQFT[budget];
-  const wallLf = RETAINING_WALL_LF[budget];
-  const stoneRate = STONE_RATE_PER_SQFT[stone];
-  const wallTotal = stoneRate * wallSqft;
-  const prep = Math.round(wallSqft * 10 + 600);
-
-  const items: EstimateLineItem[] = [
-    { label: `${stone} Retaining Wall`, detail: `${wallSqft} sq ft (${wallLf} lf) @ $${stoneRate}/sq ft installed`, amount: wallTotal },
-    { label: 'Excavation & Footing', detail: 'Trench, gravel base & drainage', amount: prep },
-  ];
-
-  return { items, mat: Math.round(wallTotal * 0.45), lab: Math.round(wallTotal * 0.55), prep, sqft: wallSqft, corners: 0 };
-}
-
-function calcGardenBeds(input: EstimateInput): { items: EstimateLineItem[]; mat: number; lab: number; prep: number; sqft: number; corners: number } {
-  const { stone, budget } = input;
-  const lf = GARDEN_BED_LINEAR_FT[budget];
-  const totalPrice = GARDEN_BED_PRICE[budget];
-
-  const items: EstimateLineItem[] = [
-    { label: `Raised Stone Garden Beds — ${stone}`, detail: `${lf} linear ft @ $${GARDEN_BED_RATE_PER_LF}/lf installed`, amount: totalPrice },
-  ];
-
-  return { items, mat: Math.round(totalPrice * 0.45), lab: Math.round(totalPrice * 0.55), prep: 0, sqft: 0, corners: 0 };
-}
-
-function calcPergola(input: EstimateInput): { items: EstimateLineItem[]; mat: number; lab: number; prep: number; sqft: number; corners: number } {
-  const { timberType, budget, stone, crossCraftAddOn } = input;
-  const base = PERGOLA_PRICE[budget];
-  const timberMat = Math.round(base * 0.5);
-  const timberLab = Math.round(base * 0.4);
-  const timberPrep = Math.round(base * 0.1);
-
-  const items: EstimateLineItem[] = [
-    { label: `Heavy Timber Pergola — ${timberType}`, detail: 'Posts, beams, rafters & hardware', amount: base },
-    { label: 'Site Prep & Footings', detail: 'Concrete pads, post brackets & leveling', amount: timberPrep },
-  ];
-
-  let mat = timberMat;
-  let lab = timberLab;
-
-  if (crossCraftAddOn === 'stone_wraps') {
-    const wrapCost = STONE_POST_WRAP_PER_BASE * 4;
-    items.push({ label: `Stone Post Wraps — ${stone}`, detail: `4 post bases @ $${STONE_POST_WRAP_PER_BASE}/base`, amount: wrapCost });
-    mat += Math.round(wrapCost * 0.45);
-    lab += Math.round(wrapCost * 0.55);
-  }
-
-  return { items, mat, lab, prep: timberPrep, sqft: 0, corners: 0 };
-}
-
-export function calculateEstimate(input: EstimateInput): Estimate {
-  const jobs = input.selectedJobs.length > 0 ? input.selectedJobs : [input.projectType as unknown as JobType];
-  const allItems: EstimateLineItem[] = [];
-  let materials = 0, labor = 0, prep = 0, sqft = 0, cornerLinearFt = 0, addOnTotal = 0;
-
-  for (const job of jobs) {
-    let result;
-    switch (job) {
-      case 'fireplace': result = calcFireplace(input); break;
-      case 'patio': result = calcPatio(input); break;
-      case 'outdoor_kitchen': result = calcOutdoorKitchen(input); break;
-      case 'retaining_wall': result = calcRetainingWall(input); break;
-      case 'garden_beds': result = calcGardenBeds(input); break;
-      case 'pergola': result = calcPergola(input); break;
-      default: continue;
-    }
-    allItems.push(...result.items);
-    materials += result.mat;
-    labor += result.lab;
-    prep += result.prep;
-    sqft += result.sqft;
-    cornerLinearFt += result.corners;
-  }
-
-  if (input.crossCraftAddOn === 'timber_mantel' && jobs.includes('fireplace')) {
-    addOnTotal += MANTEL_FLAT;
-  }
-  if (input.crossCraftAddOn === 'timber_pergola' && (jobs.includes('patio') || jobs.includes('outdoor_kitchen'))) {
-    addOnTotal += PERGOLA_PRICE[input.budget];
-  }
-  if (input.crossCraftAddOn === 'stone_wraps' && jobs.includes('pergola')) {
-    addOnTotal += STONE_POST_WRAP_PER_BASE * 4;
-  }
-
-  const total = materials + labor + prep;
-  return { lineItems: allItems, materials, labor, prep, total, sqft, cornerLinearFt, addOnTotal };
-}
-
-// ============================================================ //
-// IMAGE-AUDITED ESTIMATE BUILDER                               //
-// ============================================================ //
 
 export function buildAuditedEstimate(vr: VerificationResult): Estimate {
-  const lineItems: EstimateLineItem[] = vr.lineItems.map((li) => ({
-    label: li.description,
-    detail: li.quantity,
-    amount: li.cost,
+  const lineItems: EstimateLineItem[] = vr.lineItems.map((item) => ({
+    label: item.description,
+    detail: item.quantity,
+    amount: item.cost,
+    low: item.cost,
+    high: item.cost,
   }));
-
+  const total = vr.grandTotal || lineItems.reduce((sum, item) => sum + item.amount, 0);
   return {
     lineItems,
     materials: vr.materialsTotal,
     labor: vr.laborTotal,
     prep: vr.prepTotal,
-    total: vr.grandTotal,
+    total,
+    low: total,
+    high: total,
     sqft: 0,
     cornerLinearFt: 0,
     addOnTotal: 0,
@@ -677,44 +661,45 @@ export function buildAuditedEstimate(vr: VerificationResult): Estimate {
   };
 }
 
-export function constrainEstimateToBudget(estimate: Estimate, tier: BudgetTier, selectedJobs: JobType[]): Estimate {
-  const [minimum, maximum] = dynamicBudgetRange(tier, selectedJobs);
+export function constrainEstimateToBudget(estimate: Estimate, lowOrTier: number | BudgetTier, highOrJobs?: number | JobType[]): Estimate {
+  const [minimum, maximum] = typeof lowOrTier === 'number'
+    ? [lowOrTier, typeof highOrJobs === 'number' ? highOrJobs : estimate.high]
+    : dynamicBudgetRange(lowOrTier, Array.isArray(highOrJobs) ? highOrJobs : []);
+  if (estimate.low > 0 && estimate.high >= estimate.low && typeof lowOrTier !== 'number') {
+    return estimate;
+  }
   const total = Math.min(Math.max(estimate.total, minimum), maximum);
-  if (total === estimate.total || estimate.lineItems.length === 0) return { ...estimate, total };
-
+  if (total === estimate.total || estimate.lineItems.length === 0) return { ...estimate, total, low: estimate.low || minimum, high: estimate.high || maximum };
   const lineItems = [...estimate.lineItems];
-  const lastItem = lineItems.length - 1;
-  lineItems[lastItem] = { ...lineItems[lastItem], amount: Math.max(0, lineItems[lastItem].amount + total - estimate.total) };
-  return { ...estimate, lineItems, total };
+  const last = lineItems.length - 1;
+  lineItems[last] = { ...lineItems[last], amount: Math.max(0, lineItems[last].amount + total - estimate.total) };
+  return { ...estimate, lineItems, total, low: estimate.low || minimum, high: estimate.high || maximum };
 }
 
-// ============================================================ //
-// HELPERS                                                      //
-// ============================================================ //
-
 export function projectTypeLabel(pt: ProjectType): string {
-  const stone = STONE_PROJECT_TYPES.find((s) => s.id === pt);
+  const stone = STONE_JOBS.find((job) => job.id === pt);
   if (stone) return stone.label;
-  const timber = TIMBER_PROJECT_TYPES.find((t) => t.id === pt);
+  const accent = TIMBER_ACCENTS.find((item) => item.id === pt);
+  if (accent) return accent.label;
+  const timber = TIMBER_PROJECT_TYPES.find((item) => item.id === pt);
   if (timber) return timber.label;
   return pt;
 }
 
 export function jobTypeLabel(jt: JobType): string {
-  const job = JOB_TYPES.find((j) => j.id === jt);
-  return job ? job.label : jt;
+  return JOB_TYPES.find((job) => job.id === jt)?.label ?? jt;
 }
 
 export function budgetTierLabel(tier: BudgetTier): string {
-  const t = BUDGET_TIERS.find((b) => b.id === tier);
-  return t ? `${t.label} (${t.range})` : tier;
+  const match = BUDGET_TIERS.find((item) => item.id === tier);
+  return match ? `${match.label} (${match.range})` : tier;
 }
 
 export function craftModeLabel(mode: CraftMode): string {
   switch (mode) {
-    case 'stone': return 'Just Stone';
-    case 'timber': return 'Just Timber';
-    case 'harmony': return 'Harmonized Mix';
+    case 'stone': return 'Stone only';
+    case 'harmony': return 'Harmonized mix';
+    case 'timber': return 'Timber';
   }
 }
 
@@ -728,4 +713,25 @@ export function craftModeToBalance(mode: CraftMode): CraftBalance {
 
 export function craftModeToCraft(mode: CraftMode): Craft {
   return mode === 'timber' ? 'timber' : 'stone';
+}
+
+export function defaultBidLineItems(vr: VerificationResult | undefined, fallback: Estimate): BidLineItem[] {
+  if (vr && vr.lineItems.length > 0) {
+    return vr.lineItems.map((item, index) => ({
+      id: `bid-${index}`,
+      label: item.description,
+      detail: item.quantity,
+      amount: item.cost,
+    }));
+  }
+  return fallback.lineItems.map((item, index) => ({
+    id: `bid-${index}`,
+    label: item.label,
+    detail: item.detail,
+    amount: item.amount,
+  }));
+}
+
+export function sumBidLineItems(items: BidLineItem[]): number {
+  return items.reduce((sum, item) => sum + item.amount, 0);
 }

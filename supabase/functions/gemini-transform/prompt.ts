@@ -1,0 +1,153 @@
+// Server-built design prompt. The edge function owns this text.
+// The browser sends the same fields and may attach a copy for a function
+// that has not been redeployed yet.
+
+export type PromptCraftMode = "stone" | "harmony" | "timber";
+export type PromptDesignMode = "auto" | "custom";
+
+export interface ConceptPromptInput {
+  designMode: PromptDesignMode;
+  craftMode: PromptCraftMode;
+  projectLabel: string;
+  projectSqft: number;
+  stoneLabel: string;
+  timberAccents: string[];
+  timberType: string;
+  timberTone: string;
+  privacyScreenLf: number;
+  timberStepCount: number;
+  estimateLow: number;
+  estimateHigh: number;
+  notes: string;
+  extraMaterials?: string;
+}
+
+const ACCENT_LABEL: Record<string, string> = {
+  pergola: "pergola",
+  gazebo: "gazebo",
+  privacy_screen: "cedar privacy screen",
+  timber_steps: "timber steps",
+  timber_bench: "timber bench",
+};
+
+function dollars(n: number): string {
+  const rounded = Math.round(n).toString();
+  return `$${rounded.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`;
+}
+
+function footprintSentence(sqft: number): string {
+  const side = Math.max(4, Math.round(Math.sqrt(Math.max(sqft, 1))));
+  return `${sqft} square feet is about ${side} by ${side} feet, or a short run along the fence. That is a portion of the yard, not the whole enclosure.`;
+}
+
+function accentLines(input: ConceptPromptInput): string {
+  const wood = `${input.timberType || "Western red cedar"}, finished ${input.timberTone || "natural cedar"}`;
+  const lines: string[] = [];
+  for (const accent of input.timberAccents) {
+    if (accent === "pergola") {
+      lines.push(
+        `A ${wood} pergola with posts, beams, and open rafters, standing on the new stone only. It has to be obvious in the frame. Do not roof the whole yard.`,
+      );
+    } else if (accent === "gazebo") {
+      lines.push(
+        `A modest ${wood} gazebo with a solid roof, sited on the new stone. It has to be clearly visible, at a normal backyard size.`,
+      );
+    } else if (accent === "privacy_screen") {
+      lines.push(
+        `A ${wood} privacy screen about ${input.privacyScreenLf} feet long and about 6 feet tall, along one edge of the stone. It has to be clearly visible. Leave the existing fence in place unless the notes say to replace it.`,
+      );
+    } else if (accent === "timber_steps") {
+      lines.push(
+        `A short run of ${input.timberStepCount} ${wood} steps, clearly visible, connecting to the stone. Do not build a grand staircase.`,
+      );
+    } else if (accent === "timber_bench") {
+      lines.push(`A built-in ${wood} bench, clearly visible, at the edge of the stone.`);
+    } else {
+      lines.push(`A clearly visible ${ACCENT_LABEL[accent] ?? accent} in ${wood}, built with the stone.`);
+    }
+  }
+  return lines.map((line) => `- ${line}`).join("\n");
+}
+
+function placement(label: string): string {
+  const key = label.toLowerCase();
+  if (key.includes("pathway") || key.includes("path")) {
+    return "Lay a walkway about 3 to 5 feet wide, running to a door, gate, or the fence. Do not widen it into a patio.";
+  }
+  if (key.includes("wall")) {
+    return "Build one low stone wall along the slope or the fence. Keep it under about 4 feet tall. Do not terrace the whole yard.";
+  }
+  if (key.includes("step")) {
+    return "Build one short flight where the ground changes. Do not wrap a patio around it unless the notes ask for one.";
+  }
+  if (key.includes("fireplace")) {
+    return "Build one outdoor fireplace against the house or the fence. Do not clad an entire wall unless the square footage needs it.";
+  }
+  if (key.includes("fire")) {
+    return "Build one stone fire pit and a stone apron of the requested size. Leave the surrounding ground bare.";
+  }
+  if (key.includes("garden") || key.includes("bed")) {
+    return "Build stone-edged beds along the fence or the house. Do not pave the ground between them.";
+  }
+  if (key.includes("kitchen")) {
+    return "Build one outdoor kitchen against the house wall or the fence. Do not place it in the middle of the yard.";
+  }
+  return "Lay the stone as one pad. A good default is against the fence or the concrete edge, not wall-to-wall across the yard.";
+}
+
+export function buildConceptPrompt(input: ConceptPromptInput): string {
+  const sqft = Math.max(1, Math.round(input.projectSqft || 0));
+  const stoneOnly = input.craftMode !== "harmony" || input.timberAccents.length === 0;
+  const accentBlock = stoneOnly
+    ? "TIMBER: Do not add a pergola, gazebo, deck, cedar screen, timber stairs, or timber bench. This project is stone only."
+    : `TIMBER ACCENTS — each of these must be clearly visible, built with the stone, not instead of it:\n${accentLines(input)}`;
+
+  const layout = input.designMode === "custom"
+    ? "LAYOUT: The homeowner designed this themselves. Follow their written description literally. Do not invent a different arrangement, and do not add anything they did not describe."
+    : "LAYOUT: Propose one practical layout a mason would build in this yard. Keep it simple. Do not fill the yard.";
+
+  const notes = input.notes.trim()
+    ? `HOMEOWNER NOTES — follow these, including any smaller area they name: ${input.notes.trim()}`
+    : "HOMEOWNER NOTES: none.";
+
+  return [
+    "Edit this exact photograph. Produce a photorealistic design concept of the same camera view. Do not create a new scene, a new house, or a bird's-eye plan.",
+    "",
+    "SCALE: Judge size from objects already in the photo. A patio chair is about 2 feet wide. A fence panel is about 6 to 8 feet wide. A door is about 7 feet tall. A concrete slab edge is a hard line you can measure against. When this photo shows a wood fence, chairs, and a concrete edge, use those. Do not assume the stone covers every foot of ground you can see.",
+    "",
+    `SCOPE: Build only one ${input.projectLabel} of about ${sqft} square feet in ${input.stoneLabel}.`,
+    footprintSentence(sqft),
+    placement(input.projectLabel),
+    "Do not pave, gravel, or cover the rest of the yard.",
+    "Leave bare soil, leaves, grass, the fence, trees, the house, and any concrete outside the new work exactly as photographed.",
+    "Do not remove chairs or other objects unless they sit inside the new footprint. If one is in the way, move it to the edge of the new stone.",
+    "",
+    `BUDGET: This scope is estimated at ${dollars(input.estimateLow)} to ${dollars(input.estimateHigh)} CAD installed. Match that budget. Do not add extra patios, walls, kitchens, fireplaces, or structures beyond what is listed here.`,
+    "",
+    accentBlock,
+    "",
+    layout,
+    input.extraMaterials?.trim() ? `MATERIALS: ${input.extraMaterials.trim()}` : "",
+    notes,
+    "",
+    "Keep the same camera, season, lighting, and colour of the original photo. Stone should show real joints and thickness. Any timber should show grain, posts, and metal fasteners. The result must look like a build a mason could quote, not a full-yard renovation.",
+  ].filter((line) => line !== undefined).join("\n");
+}
+
+export function buildScopeCritiquePrompt(input: ConceptPromptInput): string {
+  const required = input.craftMode === "harmony" && input.timberAccents.length > 0
+    ? input.timberAccents.map((accent) => ACCENT_LABEL[accent] ?? accent).join(", ")
+    : "none";
+
+  return `You are checking a backyard design concept against the original photo.
+The concept was supposed to add only about ${Math.round(input.projectSqft)} square feet of ${input.stoneLabel} for one ${input.projectLabel}.
+The rest of the yard, fence, trees, and house should still match the original photo.
+Required timber pieces that must be visible: ${required}.
+Notes: ${input.notes.trim() || "none"}.
+
+Pass only if the new stone is a limited area, not the whole yard, and every required timber piece is visible.
+Fail if the yard was paved wall to wall, if the fence or house disappeared, or if a required timber piece is missing.
+
+Return JSON only:
+{"passed":true,"critique":"one sentence","missingAccents":[]}`;
+}

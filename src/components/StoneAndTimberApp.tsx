@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   Flame,
   Hammer,
@@ -24,51 +24,53 @@ import {
   AlertCircle,
   Mountain,
   TreePine,
-  Wand2,
-  ScanLine,
   Sprout,
   Check,
-  Eye,
   Calculator,
+  Route,
+  Layers,
+  Fence,
+  Armchair,
+  Ruler,
 } from 'lucide-react';
 import {
   type Lead,
-  type Craft,
   type CraftMode,
   type DesignMode,
   type JobType,
-  type ProjectType,
+  type StoneJob,
+  type TimberAccent,
   type StoneType,
-  type PavingType,
   type KitchenLayout,
   type CountertopType,
   type MantelType,
   type HearthType,
   type TimberType,
-  type ColorProfile,
-  type StoneProfilePreference,
   type TimberTone,
-  type BudgetTier,
-  type CrossCraftAddOn,
   type LeadStatus,
   type Estimate,
   type VerificationResult,
   type MasonBid,
+  type CrossCraftAddOn,
   calculateEstimate,
-  buildAuditedEstimate,
-  constrainEstimateToBudget,
-  autoSelectMaterials,
+  budgetTierForRange,
+  leadBudgetWindow,
+  formatRange,
+  ESTIMATE_DISCLAIMER,
   calculateClientTotal,
-  dynamicBudgetRange,
-  getDynamicBudgetTiers,
   commissionForQuote,
-  STONE_OPTIONS,
-  PAVING_OPTIONS,
+  STONE_JOBS,
+  TIMBER_ACCENTS,
+  stonesForJob,
+  stoneRate,
   MANTEL_OPTIONS,
   HEARTH_OPTIONS,
-  normalizeBudgetTier,
-  JOB_TYPES,
+  KITCHEN_LAYOUT_OPTIONS,
+  COUNTERTOP_OPTIONS,
   TIMBER_OPTIONS,
+  OFFERED_CRAFT_MODES,
+  defaultSqftFor,
+  isTimberAccent,
   projectTypeLabel,
   jobTypeLabel,
   budgetTierLabel,
@@ -85,10 +87,6 @@ import { submitLeadToServer } from '@/services/submitLead';
 import { fetchPartnerLeads, updatePartnerLead } from '@/services/partnerLeads';
 import { formatCadFromCents } from '@/lib/commissionMath';
 
-// ============================================================ //
-// CONSTANTS                                                   //
-// ============================================================ //
-
 const LOCATION_OPTIONS = [
   'Victoria / Oak Bay',
   'Saanich / Peninsula',
@@ -102,67 +100,66 @@ const MASON = {
   company: 'Stone & Timber',
 };
 
-function buildLoaderMessages(designMode: DesignMode, jobs: JobType[], tier: BudgetTier): string[] {
-  const tierLabel = tier === 'tier1' ? 'Essential' : tier === 'tier2' ? 'Complete' : 'Luxury';
-  const jobLabel = jobs.length > 0 ? jobs.map((j) => jobTypeLabel(j)).join(' + ') : 'your space';
+function buildLoaderMessages(designMode: DesignMode, jobLabel: string): string[] {
   return [
-    designMode === 'auto' ? 'AI analyzing your space & curating materials...' : 'Analyzing photo perspective & lighting...',
-    `Stage 1 — Building ${jobLabel}...`,
-    `Scaling to ${tierLabel} tier scope...`,
-    'Stage 2 — Vision auditor verifying build size & spatial layout...',
-    'Stage 2 — Quantity surveyor measuring visible elements...',
-    'Stage 3 — Synchronizing concept render with audited estimate...',
+    designMode === 'custom' ? 'Reading the layout you described...' : 'Reading the yard in your photo...',
+    `Placing the ${jobLabel}...`,
+    'Keeping the stonework to the size you asked for...',
+    'Leaving the rest of the yard as it is...',
+    'Preparing your design concept...',
   ];
 }
 
 function jobIcon(job: JobType): React.ReactNode {
   switch (job) {
-    case 'fireplace': return <Flame size={16} />;
-    case 'patio': return <Mountain size={16} />;
-    case 'outdoor_kitchen': return <Flame size={16} />;
-    case 'pergola': return <TreePine size={16} />;
-    case 'retaining_wall': return <Hammer size={16} />;
-    case 'garden_beds': return <Sprout size={16} />;
-    default: return <Hammer size={16} />;
+    case 'fireplace':
+    case 'firepit':
+    case 'outdoor_kitchen':
+      return <Flame size={16} />;
+    case 'patio':
+      return <Mountain size={16} />;
+    case 'pathway':
+      return <Route size={16} />;
+    case 'retaining_wall':
+      return <Hammer size={16} />;
+    case 'stone_steps':
+    case 'timber_steps':
+      return <Layers size={16} />;
+    case 'garden_beds':
+      return <Sprout size={16} />;
+    case 'pergola':
+    case 'gazebo':
+      return <TreePine size={16} />;
+    case 'privacy_screen':
+      return <Fence size={16} />;
+    case 'timber_bench':
+      return <Armchair size={16} />;
+    default:
+      return <Hammer size={16} />;
   }
 }
-
-// ============================================================ //
-// MAIN COMPONENT                                              //
-// ============================================================ //
 
 type HomeownerStep = 'form' | 'generating' | 'concept' | 'submitted';
 
 export const StoneAndTimberApp: React.FC = () => {
   const [activePortal, setActivePortal] = useState<'homeowner' | 'mason'>('homeowner');
-
-  // Design mode: auto or custom
   const [designMode, setDesignMode] = useState<DesignMode>('auto');
-  const [craftMode, setCraftMode] = useState<CraftMode>('harmony');
+  const [craftMode, setCraftMode] = useState<Exclude<CraftMode, 'timber'>>('stone');
+  const [primaryJob, setPrimaryJob] = useState<StoneJob>('patio');
+  const [timberAccents, setTimberAccents] = useState<TimberAccent[]>([]);
+  const [projectSqft, setProjectSqft] = useState(250);
+  const [privacyScreenLf, setPrivacyScreenLf] = useState(16);
+  const [timberStepCount, setTimberStepCount] = useState(4);
 
-  // Multi-select jobs
-  const [selectedJobs, setSelectedJobs] = useState<JobType[]>(['patio']);
-
-  // Primary craft + project type (derived from first job for legacy compat)
-  const [craft, setCraft] = useState<Craft>('stone');
-  const [projectType, setProjectType] = useState<ProjectType>('patio');
-
-  // Materials
-  const [stone, setStone] = useState<StoneType>('Modern Basalt Ledgestone');
-  const [pavingType, setPavingType] = useState<PavingType>('Charcoal Riven Slate');
+  const [stone, setStone] = useState<StoneType>('BC Basalt');
   const [kitchenLayout, setKitchenLayout] = useState<KitchenLayout>('8ft Straight Stone Island with Built-in Grill');
   const [countertopType, setCountertopType] = useState<CountertopType>('Flamed Black Granite');
-  const [mantel, setMantel] = useState<MantelType>('Rough-Sawn Douglas Fir (6x8)');
+  const [mantel, setMantel] = useState<MantelType>('Live-Edge Western Red Cedar');
   const [hearth, setHearth] = useState<HearthType>('Flamed Black Basalt Slab');
-  const [timberType, setTimberType] = useState<TimberType>('Rough-Sawn Douglas Fir');
-  const [colorProfile, setColorProfile] = useState<ColorProfile>('Coastal Charcoal / Basalt');
-  const [stoneProfile, setStoneProfile] = useState<StoneProfilePreference>('Open to Trades Recommendation');
+  const [timberType, setTimberType] = useState<TimberType>('Live-Edge Western Red Cedar');
   const [timberTone, setTimberTone] = useState<TimberTone>('Natural Cedar');
-  const [crossCraftAddOn, setCrossCraftAddOn] = useState<CrossCraftAddOn>('none');
 
-  // Other form state
-  const [location, setLocation] = useState<string>('Victoria / Oak Bay');
-  const [budget, setBudget] = useState<BudgetTier>('tier2');
+  const [location, setLocation] = useState('Victoria / Oak Bay');
   const [clientName, setClientName] = useState('');
   const [clientEmail, setClientEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -170,7 +167,6 @@ export const StoneAndTimberApp: React.FC = () => {
   const [imageAspectRatio, setImageAspectRatio] = useState<number | null>(null);
   const [notes, setNotes] = useState('');
 
-  // Flow state
   const [step, setStep] = useState<HomeownerStep>('form');
   const [loaderMsgIndex, setLoaderMsgIndex] = useState(0);
   const [loaderMessages, setLoaderMessages] = useState<string[]>([]);
@@ -179,9 +175,7 @@ export const StoneAndTimberApp: React.FC = () => {
   const [transformedImage, setTransformedImage] = useState<string | null>(null);
   const [genError, setGenError] = useState<string | null>(null);
   const [verification, setVerification] = useState<VerificationResult | null>(null);
-  const [auditedEstimate, setAuditedEstimate] = useState<Estimate | null>(null);
 
-  // Trades portal
   const [leads, setLeads] = useState<Lead[]>([]);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitBusy, setSubmitBusy] = useState(false);
@@ -195,9 +189,29 @@ export const StoneAndTimberApp: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const loaderTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  useEffect(() => {
-    void loadLeads().then(setLeads);
-  }, []);
+  const selectedJobs: JobType[] = craftMode === 'harmony' ? [primaryJob, ...timberAccents] : [primaryJob];
+  const crossCraftAddOn: CrossCraftAddOn = timberAccents.includes('pergola') ? 'timber_pergola' : 'none';
+
+  const estimate = useMemo(() => calculateEstimate({
+    craft: 'stone',
+    projectType: primaryJob,
+    selectedJobs,
+    stone,
+    pavingType: stone,
+    kitchenLayout,
+    countertopType,
+    mantel,
+    hearth,
+    timberType,
+    budget: 'tier2',
+    crossCraftAddOn,
+    projectSqft,
+    timberAccents: craftMode === 'harmony' ? timberAccents : [],
+    privacyScreenLf,
+    timberStepCount,
+  }), [primaryJob, selectedJobs, stone, kitchenLayout, countertopType, mantel, hearth, timberType, crossCraftAddOn, projectSqft, timberAccents, craftMode, privacyScreenLf, timberStepCount]);
+
+  useEffect(() => { void loadLeads().then(setLeads); }, []);
 
   useEffect(() => {
     const onPop = () => setPath(window.location.pathname);
@@ -225,14 +239,12 @@ export const StoneAndTimberApp: React.FC = () => {
 
   useEffect(() => {
     if (submittedLead) {
-      const updated = leads.find((l) => l.id === submittedLead.id);
+      const updated = leads.find((lead) => lead.id === submittedLead.id);
       if (updated && updated.status !== submittedLead.status) setSubmittedLead(updated);
     }
   }, [leads, submittedLead]);
 
-  useEffect(() => {
-    return () => { if (loaderTimerRef.current) clearInterval(loaderTimerRef.current); };
-  }, []);
+  useEffect(() => () => { if (loaderTimerRef.current) clearInterval(loaderTimerRef.current); }, []);
 
   const handlePhotoSelect = (file: File) => {
     if (!file.type.startsWith('image/')) return;
@@ -253,33 +265,14 @@ export const StoneAndTimberApp: React.FC = () => {
     if (file) handlePhotoSelect(file);
   };
 
-  const estimate = constrainEstimateToBudget(calculateEstimate({
-    craft, projectType, selectedJobs, stone, pavingType, kitchenLayout, countertopType,
-    mantel, hearth, timberType, budget, crossCraftAddOn,
-  }), budget, selectedJobs);
-
-  const applyAutoSelection = (mode: CraftMode, tier: BudgetTier) => {
-    const detectedPt: ProjectType = mode === 'timber' ? 'pergola' : 'patio';
-    const auto = autoSelectMaterials(mode, tier, detectedPt);
-    setCraft(auto.craft);
-    setProjectType(auto.projectType);
-    setStone(auto.stone);
-    setPavingType(auto.pavingType);
-    setKitchenLayout(auto.kitchenLayout);
-    setCountertopType(auto.countertopType);
-    setMantel(auto.mantel);
-    setHearth(auto.hearth);
-    setTimberType(auto.timberType);
-    setColorProfile(auto.colorProfile);
-    setCrossCraftAddOn(auto.crossCraftAddOn);
+  const chooseJob = (job: StoneJob) => {
+    setPrimaryJob(job);
+    setProjectSqft(defaultSqftFor(job));
+    if (!stonesForJob(job).some((option) => option.id === stone)) setStone('BC Basalt');
   };
 
-  const toggleJob = (job: JobType) => {
-    setSelectedJobs((prev) => {
-      const nextJobs = prev.includes(job) ? prev.filter((j) => j !== job) : [...prev, job];
-      setBudget((currentTier) => normalizeBudgetTier(currentTier, nextJobs));
-      return nextJobs;
-    });
+  const toggleAccent = (accent: TimberAccent) => {
+    setTimberAccents((prev) => prev.includes(accent) ? prev.filter((item) => item !== accent) : [...prev, accent]);
   };
 
   const handleGenerate = async () => {
@@ -290,11 +283,8 @@ export const StoneAndTimberApp: React.FC = () => {
     setGenError(null);
     setTransformedImage(null);
     setVerification(null);
-    setAuditedEstimate(null);
-
-    const messages = buildLoaderMessages(designMode, selectedJobs, budget);
+    const messages = buildLoaderMessages(designMode, projectTypeLabel(primaryJob).toLowerCase());
     setLoaderMessages(messages);
-
     loaderTimerRef.current = setInterval(() => setLoaderMsgIndex((prev) => prev + 1), 2500);
 
     try {
@@ -303,36 +293,36 @@ export const StoneAndTimberApp: React.FC = () => {
         designMode,
         craftMode,
         craftBalance: craftModeToBalance(craftMode),
-        craft,
-        projectType,
+        craft: 'stone',
+        projectType: primaryJob,
         selectedJobs,
+        projectSqft: estimate.sqft,
+        timberAccents: craftMode === 'harmony' ? timberAccents : [],
+        privacyScreenLf,
+        timberStepCount,
+        estimateLow: estimate.low,
+        estimateHigh: estimate.high,
         stoneType: stone,
-        pavingType,
+        pavingType: stone,
         kitchenLayout,
         countertopType,
         mantelType: mantel,
         hearthType: hearth,
         timberType,
-        colorPalette: colorProfile,
-        stoneProfile,
+        colorPalette: 'Coastal Charcoal / Basalt',
+        stoneProfile: stone,
         timberTone,
-        budgetTier: budget,
+        budgetTier: budgetTierForRange(estimate.high),
         crossCraftAddOn,
         notes,
       });
       if (loaderTimerRef.current) clearInterval(loaderTimerRef.current);
       setTransformedImage(result.transformedImageBase64);
       setVerification(result.verification);
-
-      // Build audited estimate from critic line items
-      if (result.verification.lineItems.length > 0) {
-        const audited = constrainEstimateToBudget(buildAuditedEstimate(result.verification), budget, selectedJobs);
-        setAuditedEstimate(audited);
-      }
       setStep('concept');
     } catch (err) {
       if (loaderTimerRef.current) clearInterval(loaderTimerRef.current);
-      setGenError(err instanceof Error ? err.message : 'Failed to generate concept render');
+      setGenError(err instanceof Error ? err.message : 'The design could not be prepared.');
       setStep('form');
     }
   };
@@ -346,23 +336,41 @@ export const StoneAndTimberApp: React.FC = () => {
       setSubmitError('A photo of your space is required as the reference for this brief.');
       return;
     }
-    const finalEstimate = auditedEstimate ?? estimate;
-    const [estimateLow, estimateHigh] = dynamicBudgetRange(budget, selectedJobs);
     const newLead: Lead = {
       id: `ST-${Date.now().toString().slice(-6)}`,
       clientName: clientName.trim(),
       email: clientEmail.trim(),
-      phone, location,
-      designMode, craftMode,
+      phone,
+      location,
+      designMode,
+      craftMode,
       craftBalance: craftModeToBalance(craftMode),
-      craft, projectType, selectedJobs,
-      stoneStyle: stone, pavingType, kitchenLayout, countertopType,
-      mantelType: mantel, hearthType: hearth, timberType, colorProfile, stoneProfile, timberTone, budget, crossCraftAddOn,
-      photo, transformedImageBase64: transformedImage ?? '',
-      estimate: finalEstimate,
+      craft: craftModeToCraft(craftMode),
+      projectType: primaryJob,
+      selectedJobs,
+      projectSqft: estimate.sqft,
+      timberAccents: craftMode === 'harmony' ? timberAccents : [],
+      privacyScreenLf,
+      timberStepCount,
+      stoneStyle: stone,
+      pavingType: stone,
+      kitchenLayout,
+      countertopType,
+      mantelType: mantel,
+      hearthType: hearth,
+      timberType,
+      colorProfile: 'Coastal Charcoal / Basalt',
+      stoneProfile: stone,
+      timberTone,
+      budget: budgetTierForRange(estimate.high),
+      crossCraftAddOn,
+      photo,
+      transformedImageBase64: transformedImage ?? '',
+      estimate,
       verification: verification ?? undefined,
       notes,
-      status: 'pending_mason', submittedAt: Date.now(),
+      status: 'pending_mason',
+      submittedAt: Date.now(),
     };
     setSubmitBusy(true);
     setSubmitError(null);
@@ -370,8 +378,8 @@ export const StoneAndTimberApp: React.FC = () => {
       const result = await submitLeadToServer({
         lead: newLead,
         clientEmail: clientEmail.trim(),
-        estimateLowCents: estimateLow * 100,
-        estimateHighCents: estimateHigh * 100,
+        estimateLowCents: estimate.low * 100,
+        estimateHighCents: estimate.high * 100,
         beforeImageBase64: photo,
         conceptImageBase64: transformedImage ?? '',
       });
@@ -395,33 +403,30 @@ export const StoneAndTimberApp: React.FC = () => {
     setTransformedImage(null);
     setGenError(null);
     setVerification(null);
-    setAuditedEstimate(null);
     setClientName('');
     setClientEmail('');
     setPhone('');
     setSubmitError(null);
-    setCraftMode('harmony');
-    setSelectedJobs(['patio']);
-    setCraft('stone');
-    setProjectType('patio');
-    setStone('Modern Basalt Ledgestone');
-    setPavingType('Charcoal Riven Slate');
+    setDesignMode('auto');
+    setCraftMode('stone');
+    setPrimaryJob('patio');
+    setTimberAccents([]);
+    setProjectSqft(250);
+    setPrivacyScreenLf(16);
+    setTimberStepCount(4);
+    setStone('BC Basalt');
     setKitchenLayout('8ft Straight Stone Island with Built-in Grill');
     setCountertopType('Flamed Black Granite');
-    setMantel('Rough-Sawn Douglas Fir (6x8)');
+    setMantel('Live-Edge Western Red Cedar');
     setHearth('Flamed Black Basalt Slab');
-    setTimberType('Rough-Sawn Douglas Fir');
-    setColorProfile('Coastal Charcoal / Basalt');
-    setStoneProfile('Open to Trades Recommendation');
+    setTimberType('Live-Edge Western Red Cedar');
     setTimberTone('Natural Cedar');
-    setCrossCraftAddOn('none');
     setLocation('Victoria / Oak Bay');
-    setBudget('tier2');
     setNotes('');
   };
 
   const handleMasonClaim = async (leadId: string, bid: MasonBid) => {
-    const lead = leads.find((l) => l.id === leadId);
+    const lead = leads.find((item) => item.id === leadId);
     if (!lead) return;
     const claimingMason = { name: MASON.name, company: MASON.company };
     const updatedLead: Lead = { ...lead, status: 'approved_by_mason' as LeadStatus, claimingMason, masonBid: bid };
@@ -471,7 +476,6 @@ export const StoneAndTimberApp: React.FC = () => {
     }
   };
 
-
   const handleClientAccept = async () => {
     if (!submittedLead) return;
     const updatedLead: Lead = { ...submittedLead, status: 'accepted_by_client' as LeadStatus };
@@ -479,32 +483,32 @@ export const StoneAndTimberApp: React.FC = () => {
     setSubmittedLead(updatedLead);
   };
 
-  const refreshLeads = useCallback(() => {
-    void refreshPartnerLeads();
-  }, [refreshPartnerLeads]);
+  const refreshLeads = useCallback(() => { void refreshPartnerLeads(); }, [refreshPartnerLeads]);
 
   useEffect(() => {
     if (isStaff) void refreshPartnerLeads();
   }, [isStaff, refreshPartnerLeads]);
+
+  const jobInfo = STONE_JOBS.find((job) => job.id === primaryJob) ?? STONE_JOBS[0];
 
   return (
     <div className="min-h-screen bg-[#0B0C0E] text-stone-100 font-sans pb-16">
       <header className="sticky top-0 z-50 bg-[#121316]/95 backdrop-blur-md border-b border-white/10 px-4 py-3 flex items-center justify-between">
         <BrandLogo compact />
         {isStaff && (
-        <div className="flex items-center gap-2">
-          <div className="flex bg-[#20242B] p-0.5 rounded-full border border-white/10">
-            <button onClick={() => { setActivePortal('homeowner'); if (path === '/trades') { window.history.pushState({}, '', '/'); setPath('/'); } }}
-              className={`px-3 py-1 rounded-full text-xs font-medium transition ${activePortal === 'homeowner' && path !== '/trades' ? 'bg-amber-600 text-white' : 'text-stone-400 hover:text-white'}`}>
-              Homeowner
-            </button>
-            <button onClick={() => { setActivePortal('mason'); refreshLeads(); if (path !== '/trades') { window.history.pushState({}, '', '/trades'); setPath('/trades'); } }}
-              className={`px-3 py-1 rounded-full text-xs font-medium transition ${activePortal === 'mason' || path === '/trades' ? 'bg-stone-700 text-amber-300' : 'text-stone-400 hover:text-white'}`}>
-              Trades Portal
-            </button>
+          <div className="flex items-center gap-2">
+            <div className="flex bg-[#20242B] p-0.5 rounded-full border border-white/10">
+              <button onClick={() => { setActivePortal('homeowner'); if (path === '/trades') { window.history.pushState({}, '', '/'); setPath('/'); } }}
+                className={`px-3 py-1 rounded-full text-xs font-medium transition ${activePortal === 'homeowner' && path !== '/trades' ? 'bg-amber-600 text-white' : 'text-stone-400 hover:text-white'}`}>
+                Homeowner
+              </button>
+              <button onClick={() => { setActivePortal('mason'); refreshLeads(); if (path !== '/trades') { window.history.pushState({}, '', '/trades'); setPath('/trades'); } }}
+                className={`px-3 py-1 rounded-full text-xs font-medium transition ${activePortal === 'mason' || path === '/trades' ? 'bg-stone-700 text-amber-300' : 'text-stone-400 hover:text-white'}`}>
+                Trades Portal
+              </button>
+            </div>
+            <button onClick={() => void signOutStaff()} className="text-stone-500 hover:text-white" aria-label="Sign out"><LogOut size={14} /></button>
           </div>
-          <button onClick={() => void signOutStaff()} className="text-stone-500 hover:text-white" aria-label="Sign out"><LogOut size={14} /></button>
-        </div>
         )}
       </header>
 
@@ -528,67 +532,81 @@ export const StoneAndTimberApp: React.FC = () => {
         </main>
       )}
 
-      {/* HOMEOWNER PORTAL */}
       {activePortal === 'homeowner' && path !== '/trades' && (
         <main className="max-w-xl mx-auto px-4 pt-6 space-y-5">
           {step === 'form' && (
             <HomeownerForm
-              designMode={designMode} setDesignMode={setDesignMode}
-              craftMode={craftMode} setCraftMode={(m) => { setCraftMode(m); setCraft(craftModeToCraft(m)); if (designMode === 'auto') applyAutoSelection(m, budget); }}
-              selectedJobs={selectedJobs} toggleJob={toggleJob}
-              onAutoSelect={applyAutoSelection}
-              craft={craft} setCraft={(c) => { setCraft(c); setCrossCraftAddOn('none'); if (c === 'stone') setProjectType('fireplace'); else setProjectType('pergola'); }}
-              projectType={projectType} setProjectType={(pt) => { setProjectType(pt); setCrossCraftAddOn('none'); }}
-              stone={stone} setStone={setStone}
-              pavingType={pavingType} setPavingType={setPavingType}
-              kitchenLayout={kitchenLayout} setKitchenLayout={setKitchenLayout}
-              countertopType={countertopType} setCountertopType={setCountertopType}
-              mantel={mantel} setMantel={setMantel}
-              hearth={hearth} setHearth={setHearth}
-              timberType={timberType} setTimberType={setTimberType}
-              colorProfile={colorProfile} setColorProfile={setColorProfile}
-              stoneProfile={stoneProfile} setStoneProfile={setStoneProfile}
-              timberTone={timberTone} setTimberTone={setTimberTone}
-              crossCraftAddOn={crossCraftAddOn} setCrossCraftAddOn={setCrossCraftAddOn}
-              location={location} setLocation={setLocation}
-              budget={budget} setBudget={(b) => { setBudget(b); if (designMode === 'auto') applyAutoSelection(craftMode, b); }}
-              clientName={clientName} setClientName={setClientName}
-              clientEmail={clientEmail} setClientEmail={setClientEmail}
-              phone={phone} setPhone={setPhone}
-              photo={photo} setPhoto={setPhoto}
-              imageAspectRatio={imageAspectRatio}
+              designMode={designMode}
+              setDesignMode={setDesignMode}
+              craftMode={craftMode}
+              setCraftMode={(mode) => { setCraftMode(mode); if (mode === 'stone') setTimberAccents([]); }}
+              primaryJob={primaryJob}
+              chooseJob={chooseJob}
+              jobInfo={jobInfo}
+              timberAccents={timberAccents}
+              toggleAccent={toggleAccent}
+              projectSqft={projectSqft}
+              setProjectSqft={setProjectSqft}
+              privacyScreenLf={privacyScreenLf}
+              setPrivacyScreenLf={setPrivacyScreenLf}
+              timberStepCount={timberStepCount}
+              setTimberStepCount={setTimberStepCount}
+              stone={stone}
+              setStone={setStone}
+              kitchenLayout={kitchenLayout}
+              setKitchenLayout={setKitchenLayout}
+              countertopType={countertopType}
+              setCountertopType={setCountertopType}
+              mantel={mantel}
+              setMantel={setMantel}
+              hearth={hearth}
+              setHearth={setHearth}
+              timberType={timberType}
+              setTimberType={setTimberType}
+              timberTone={timberTone}
+              setTimberTone={setTimberTone}
+              location={location}
+              setLocation={setLocation}
+              clientName={clientName}
+              setClientName={setClientName}
+              clientEmail={clientEmail}
+              setClientEmail={setClientEmail}
+              phone={phone}
+              setPhone={setPhone}
+              photo={photo}
+              setPhoto={setPhoto}
               fileInputRef={fileInputRef}
-              handlePhotoSelect={handlePhotoSelect} handleDrop={handleDrop}
-              notes={notes} setNotes={setNotes}
-              onGenerate={handleGenerate} genError={genError}
-              onBack={() => setStep('form')}
+              handlePhotoSelect={handlePhotoSelect}
+              handleDrop={handleDrop}
+              notes={notes}
+              setNotes={setNotes}
+              estimate={estimate}
+              onGenerate={handleGenerate}
+              genError={genError}
             />
           )}
-          {step === 'generating' && (
-            <GeneratingLoader messageIndex={loaderMsgIndex} messages={loaderMessages} />
-          )}
+          {step === 'generating' && <GeneratingLoader messageIndex={loaderMsgIndex} messages={loaderMessages} />}
           {step === 'concept' && (
             <ConceptReveal
-              photo={photo} transformedImage={transformedImage}
+              photo={photo}
+              transformedImage={transformedImage}
               imageAspectRatio={imageAspectRatio}
-              sliderPos={sliderPos} setSliderPos={setSliderPos}
-              verification={verification}
+              sliderPos={sliderPos}
+              setSliderPos={setSliderPos}
+              designMode={designMode}
               craftMode={craftMode}
-              craft={craft} projectType={projectType}
-              selectedJobs={selectedJobs}
-              stone={stone} pavingType={pavingType} kitchenLayout={kitchenLayout} countertopType={countertopType}
-              mantel={mantel} hearth={hearth}
-              timberType={timberType} colorProfile={colorProfile}
-              crossCraftAddOn={crossCraftAddOn}
-              budget={budget}
-              stoneProfile={stoneProfile}
-              timberTone={timberTone}
+              primaryJob={primaryJob}
+              timberAccents={timberAccents}
+              stone={stone}
+              estimate={estimate}
               onSubmit={handleSubmit}
               canSubmit={isContactReady(clientName, clientEmail)}
               submitBusy={submitBusy}
               submitError={submitError}
-              clientName={clientName} setClientName={setClientName}
-              clientEmail={clientEmail} setClientEmail={setClientEmail}
+              clientName={clientName}
+              setClientName={setClientName}
+              clientEmail={clientEmail}
+              setClientEmail={setClientEmail}
             />
           )}
           {step === 'submitted' && submittedLead && (
@@ -597,7 +615,6 @@ export const StoneAndTimberApp: React.FC = () => {
         </main>
       )}
 
-      {/* TRADES PORTAL */}
       {(activePortal === 'mason' || (isStaff && path === '/trades')) && (
         <main className="max-w-xl mx-auto px-4 pt-6 space-y-5">
           <div className="bg-gradient-to-br from-[#1C1F25] to-[#121316] rounded-3xl p-5 border border-white/10 flex items-center gap-4">
@@ -640,108 +657,109 @@ export const StoneAndTimberApp: React.FC = () => {
   );
 };
 
-// ============================================================ //
-// HOMEOWNER FORM                                              //
-// ============================================================ //
-
 interface HomeownerFormProps {
-  designMode: DesignMode; setDesignMode: (m: DesignMode) => void;
-  craftMode: CraftMode; setCraftMode: (m: CraftMode) => void;
-  selectedJobs: JobType[]; toggleJob: (j: JobType) => void;
-  onAutoSelect: (mode: CraftMode, tier: BudgetTier) => void;
-  craft: Craft; setCraft: (c: Craft) => void;
-  projectType: ProjectType; setProjectType: (pt: ProjectType) => void;
-  stone: StoneType; setStone: (s: StoneType) => void;
-  pavingType: PavingType; setPavingType: (p: PavingType) => void;
-  kitchenLayout: KitchenLayout; setKitchenLayout: (k: KitchenLayout) => void;
-  countertopType: CountertopType; setCountertopType: (c: CountertopType) => void;
-  mantel: MantelType; setMantel: (m: MantelType) => void;
-  hearth: HearthType; setHearth: (h: HearthType) => void;
-  timberType: TimberType; setTimberType: (t: TimberType) => void;
-  colorProfile: ColorProfile; setColorProfile: (c: ColorProfile) => void;
-  stoneProfile: StoneProfilePreference; setStoneProfile: (p: StoneProfilePreference) => void;
-  timberTone: TimberTone; setTimberTone: (t: TimberTone) => void;
-  crossCraftAddOn: CrossCraftAddOn; setCrossCraftAddOn: (a: CrossCraftAddOn) => void;
-  location: string; setLocation: (l: string) => void;
-  budget: BudgetTier; setBudget: (b: BudgetTier) => void;
-  clientName: string; setClientName: (n: string) => void;
-  clientEmail: string; setClientEmail: (e: string) => void;
-  phone: string; setPhone: (p: string) => void;
-  photo: string | null; setPhoto: (p: string | null) => void;
-  imageAspectRatio: number | null;
+  designMode: DesignMode;
+  setDesignMode: (mode: DesignMode) => void;
+  craftMode: Exclude<CraftMode, 'timber'>;
+  setCraftMode: (mode: Exclude<CraftMode, 'timber'>) => void;
+  primaryJob: StoneJob;
+  chooseJob: (job: StoneJob) => void;
+  jobInfo: (typeof STONE_JOBS)[number];
+  timberAccents: TimberAccent[];
+  toggleAccent: (accent: TimberAccent) => void;
+  projectSqft: number;
+  setProjectSqft: (value: number) => void;
+  privacyScreenLf: number;
+  setPrivacyScreenLf: (value: number) => void;
+  timberStepCount: number;
+  setTimberStepCount: (value: number) => void;
+  stone: StoneType;
+  setStone: (stone: StoneType) => void;
+  kitchenLayout: KitchenLayout;
+  setKitchenLayout: (layout: KitchenLayout) => void;
+  countertopType: CountertopType;
+  setCountertopType: (counter: CountertopType) => void;
+  mantel: MantelType;
+  setMantel: (mantel: MantelType) => void;
+  hearth: HearthType;
+  setHearth: (hearth: HearthType) => void;
+  timberType: TimberType;
+  setTimberType: (timber: TimberType) => void;
+  timberTone: TimberTone;
+  setTimberTone: (tone: TimberTone) => void;
+  location: string;
+  setLocation: (location: string) => void;
+  clientName: string;
+  setClientName: (name: string) => void;
+  clientEmail: string;
+  setClientEmail: (email: string) => void;
+  phone: string;
+  setPhone: (phone: string) => void;
+  photo: string | null;
+  setPhoto: (photo: string | null) => void;
   fileInputRef: React.RefObject<HTMLInputElement>;
-  handlePhotoSelect: (f: File) => void;
-  handleDrop: (e: React.DragEvent) => void;
-  notes: string; setNotes: (n: string) => void;
+  handlePhotoSelect: (file: File) => void;
+  handleDrop: (event: React.DragEvent) => void;
+  notes: string;
+  setNotes: (notes: string) => void;
+  estimate: Estimate;
   onGenerate: () => void;
   genError: string | null;
-  onBack: () => void;
 }
 
 const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
   const {
-    designMode, setDesignMode, craftMode, setCraftMode, selectedJobs, toggleJob, onAutoSelect,
-    stone, setStone, pavingType, setPavingType,
-    mantel, setMantel, hearth, setHearth,
-    timberType, setTimberType,
-    stoneProfile, setStoneProfile, timberTone, setTimberTone,
-    location, setLocation, budget, setBudget,
-    clientName, setClientName, clientEmail, setClientEmail, phone, setPhone,
-    photo, setPhoto,
-    fileInputRef, handlePhotoSelect, handleDrop, notes, setNotes, onGenerate, genError, onBack,
+    designMode, setDesignMode, craftMode, setCraftMode, primaryJob, chooseJob, jobInfo,
+    timberAccents, toggleAccent, projectSqft, setProjectSqft, privacyScreenLf, setPrivacyScreenLf,
+    timberStepCount, setTimberStepCount, stone, setStone, kitchenLayout, setKitchenLayout,
+    countertopType, setCountertopType, mantel, setMantel, hearth, setHearth, timberType, setTimberType,
+    timberTone, setTimberTone, location, setLocation, clientName, setClientName, clientEmail, setClientEmail,
+    phone, setPhone, photo, setPhoto, fileInputRef, handlePhotoSelect, handleDrop, notes, setNotes,
+    estimate, onGenerate, genError,
   } = props;
 
-  const isAuto = designMode === 'auto';
-  const availableBudgetTiers = getDynamicBudgetTiers(selectedJobs);
-  const canGenerate = photo !== null && selectedJobs.length > 0 && isContactReady(clientName, clientEmail);
-  const hasStoneFeature = selectedJobs.some((job) => job !== 'pergola');
-  const hasTimberFeature = selectedJobs.includes('pergola');
-
-  const handleModeChange = (mode: CraftMode) => {
-    setCraftMode(mode);
-    if (isAuto) onAutoSelect(mode, budget);
-  };
-
-  const handleTierChange = (tier: BudgetTier) => {
-    setBudget(tier);
-    if (isAuto) onAutoSelect(craftMode, tier);
-  };
+  const isCustom = designMode === 'custom';
+  const stoneChoices = stonesForJob(primaryJob);
+  const notesReady = !isCustom || notes.trim().length >= 12;
+  const accentsReady = craftMode !== 'harmony' || timberAccents.length > 0;
+  const canGenerate = photo !== null && notesReady && accentsReady && projectSqft >= 20 && isContactReady(clientName, clientEmail);
+  const selectedStone = stoneRate(stone);
 
   return (
     <>
-      <div className="flex items-center gap-2 -mb-1 flex-wrap">
-        <button onClick={onBack} className="flex items-center gap-1 text-[11px] text-stone-400 hover:text-white transition">
-          <ChevronRight size={14} className="rotate-180" /> Back
-        </button>
-        <div className="ml-auto flex bg-[#20242B] p-0.5 rounded-full border border-white/10">
-          <button type="button" onClick={() => { setDesignMode('auto'); onAutoSelect(craftMode, budget); }}
-            className={`px-3 py-1 rounded-full text-[10px] font-medium transition ${isAuto ? 'bg-amber-600 text-white' : 'text-stone-400 hover:text-white'}`}>
-            <span className="inline-flex items-center gap-1"><Wand2 size={10} /> Design For Me</span>
+      <div className="flex justify-end">
+        <div className="flex bg-[#20242B] p-0.5 rounded-full border border-white/10">
+          <button type="button" onClick={() => setDesignMode('auto')}
+            className={`px-3 py-1 rounded-full text-[10px] font-medium transition ${!isCustom ? 'bg-amber-600 text-white' : 'text-stone-400 hover:text-white'}`}>
+            Design for me
           </button>
           <button type="button" onClick={() => setDesignMode('custom')}
-            className={`px-3 py-1 rounded-full text-[10px] font-medium transition ${!isAuto ? 'bg-stone-600 text-white' : 'text-stone-400 hover:text-white'}`}>
-            Design Myself
+            className={`px-3 py-1 rounded-full text-[10px] font-medium transition ${isCustom ? 'bg-stone-600 text-white' : 'text-stone-400 hover:text-white'}`}>
+            Design myself
           </button>
         </div>
       </div>
 
       <div className="text-center pb-1">
-        <h2 className="font-serif text-xl font-bold text-stone-100 leading-tight">{isAuto ? 'AI-Curated Design' : 'Design Your Build'}</h2>
-        <p className="text-xs text-stone-400 mt-1 leading-relaxed">{isAuto ? 'Upload your space, choose the features, and let AI handle the design.' : 'Upload your space, choose the features, and pick your materials yourself.'}</p>
+        <h2 className="font-serif text-xl font-bold text-stone-100 leading-tight">Design your backyard</h2>
+        <p className="text-xs text-stone-400 mt-1 leading-relaxed">
+          {isCustom
+            ? 'Upload your space, describe the layout you want, and pick the materials. The concept follows your notes.'
+            : 'Upload your space and choose the stone work. We will propose a practical layout that fits the size.'}
+        </p>
       </div>
 
       {genError && (
         <div className="bg-red-950/40 border border-red-600/30 rounded-2xl p-4 flex items-start gap-3">
           <AlertCircle className="text-red-400 shrink-0 mt-0.5" size={20} />
           <div>
-            <h4 className="text-sm font-semibold text-red-200">Generation Failed</h4>
+            <h4 className="text-sm font-semibold text-red-200">The design could not be prepared</h4>
             <p className="text-xs text-stone-300 mt-1 leading-relaxed">{genError}</p>
           </div>
         </div>
       )}
 
-      {/* Step 1: Photo Upload */}
-      <Section title="1. Upload Your Space" icon={<Upload size={14} className="text-amber-500" />}>
+      <Section title="Upload your space" icon={<Upload size={14} className="text-amber-500" />}>
         <input ref={fileInputRef} type="file" accept="image/*" className="hidden"
           onChange={(e) => { const file = e.target.files?.[0]; if (file) handlePhotoSelect(file); }} />
         {!photo ? (
@@ -749,12 +767,12 @@ const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
             className="w-full border-2 border-dashed border-white/15 rounded-2xl py-10 flex flex-col items-center gap-2.5 text-stone-400 hover:border-amber-500/40 hover:text-amber-300 transition bg-[#1C1F25]">
             <Upload size={26} />
             <span className="text-sm font-medium">Tap to upload or drag a photo here</span>
-            <span className="text-[10px] text-stone-500">JPG or PNG • Show us the space you want transformed</span>
+            <span className="text-[10px] text-stone-500">JPG or PNG · Show the fence, doors, and anything that gives the yard scale</span>
           </button>
         ) : (
           <div className="relative rounded-2xl overflow-hidden border border-white/10">
             <img src={photo} alt="Your space" className="w-full max-h-72 object-contain bg-[#0B0C0E]" />
-            <button onClick={() => { setPhoto(null); }}
+            <button onClick={() => setPhoto(null)}
               className="absolute top-2 right-2 w-8 h-8 rounded-lg bg-black/70 backdrop-blur-md flex items-center justify-center text-stone-300 hover:text-white transition">
               <X size={16} />
             </button>
@@ -766,156 +784,152 @@ const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
         )}
       </Section>
 
-      {/* Step 2: Multi-Select Job Pills */}
-      <Section title="2. Select Jobs (one or more)" icon={<Hammer size={14} className="text-amber-500" />}>
-        <p className="text-[11px] text-stone-500 leading-relaxed -mt-1">Tap to select one or multiple project types for your space.</p>
-        <div className="flex flex-wrap gap-2">
-          {JOB_TYPES.map((job) => {
-            const isActive = selectedJobs.includes(job.id);
-            return (
-              <button key={job.id} onClick={() => toggleJob(job.id)}
-                className={`py-2.5 px-3 rounded-2xl border transition flex items-center gap-1.5 text-xs font-medium ${isActive ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-400 hover:text-white'}`}>
-                {jobIcon(job.id)}
-                <span>{job.label}</span>
-                {isActive && <Check size={12} className="text-amber-400" />}
-              </button>
-            );
-          })}
-        </div>
-        {selectedJobs.length > 0 && (
-          <p className="text-[10px] text-amber-400/70 flex items-center gap-1"><CheckCircle2 size={11} /> {selectedJobs.length} job{selectedJobs.length > 1 ? 's' : ''} selected</p>
-        )}
-        <div className="pt-2 space-y-2">
-          <label className="text-[11px] text-stone-400 uppercase tracking-wider block">Craft mix</label>
-          <div className="grid grid-cols-3 gap-2">
-            {([
-              ['stone', 'Just Stone'],
-              ['timber', 'Just Timber'],
-              ['harmony', 'Harmonized Mix'],
-            ] as const).map(([mode, label]) => (
-              <button key={mode} type="button" onClick={() => handleModeChange(mode)}
-                className={`py-2 px-2 rounded-xl border text-[11px] font-medium ${craftMode === mode ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-400'}`}>
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </Section>
-
-      {/* Step 3: Budget Tier */}
-      <Section title="3. Budget Tier" icon={<TrendingUp size={14} className="text-amber-500" />}>
-        <div className="space-y-2">
-          {availableBudgetTiers.map((t) => (
-            <button key={t.id} onClick={() => isAuto ? handleTierChange(t.id) : setBudget(t.id)}
-              className={`w-full py-3.5 px-4 rounded-2xl border transition text-left ${budget === t.id ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-400 hover:text-white'}`}>
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold">{t.label}</span>
-                {budget === t.id && <CheckCircle2 size={16} />}
-              </div>
-              <span className="text-xs opacity-80 block mt-0.5">{t.range}</span>
-              <span className="text-[10px] opacity-60 block mt-0.5 leading-relaxed">{t.blurb}</span>
+      <Section title="Craft mix" icon={<Hammer size={14} className="text-amber-500" />}>
+        <div className="grid grid-cols-2 gap-2">
+          {OFFERED_CRAFT_MODES.map((mode) => (
+            <button key={mode.id} type="button" onClick={() => setCraftMode(mode.id)}
+              className={`py-3 px-3 rounded-2xl border text-left ${craftMode === mode.id ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-400'}`}>
+              <span className="block text-xs font-semibold">{mode.label}</span>
+              <span className="block text-[10px] mt-1 leading-relaxed opacity-80">{mode.blurb}</span>
             </button>
           ))}
         </div>
       </Section>
 
-      {!isAuto && (
-        <Section title="4. Materials" icon={<Palette size={14} className="text-amber-500" />}>
-          {hasStoneFeature && selectedJobs.includes('fireplace') && (
-            <div className="space-y-2">
-              <label className="text-[11px] text-stone-400 uppercase tracking-wider block">Fireplace stone</label>
-              <div className="grid grid-cols-2 gap-2">
-                {STONE_OPTIONS.map((opt) => (
-                  <button key={opt.label} type="button" onClick={() => setStone(opt.label)}
-                    className={`rounded-xl border overflow-hidden text-left ${stone === opt.label ? 'border-amber-500' : 'border-white/10'}`}>
-                    <img src={opt.thumbnail} alt="" className="h-16 w-full object-cover" />
-                    <span className="block px-2 py-1.5 text-[11px] text-stone-200">{opt.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          {hasStoneFeature && selectedJobs.includes('patio') && (
-            <div className="space-y-2">
-              <label className="text-[11px] text-stone-400 uppercase tracking-wider block">Paving</label>
-              <div className="grid grid-cols-2 gap-2">
-                {PAVING_OPTIONS.map((opt) => (
-                  <button key={opt.label} type="button" onClick={() => setPavingType(opt.label)}
-                    className={`rounded-xl border overflow-hidden text-left ${pavingType === opt.label ? 'border-amber-500' : 'border-white/10'}`}>
-                    <img src={opt.thumbnail} alt="" className="h-16 w-full object-cover" />
-                    <span className="block px-2 py-1.5 text-[11px] text-stone-200">{opt.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          {hasStoneFeature && selectedJobs.includes('fireplace') && (
-            <div className="space-y-2">
-              <label className="text-[11px] text-stone-400 uppercase tracking-wider block">Mantel & hearth</label>
-              <select value={mantel} onChange={(e) => setMantel(e.target.value as typeof mantel)} className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm">
-                {MANTEL_OPTIONS.map((opt) => <option key={opt.label}>{opt.label}</option>)}
-              </select>
-              <select value={hearth} onChange={(e) => setHearth(e.target.value as typeof hearth)} className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm">
-                {HEARTH_OPTIONS.map((opt) => <option key={opt.label}>{opt.label}</option>)}
-              </select>
-            </div>
-          )}
-          {hasTimberFeature && (
-            <div className="space-y-2">
-              <label className="text-[11px] text-stone-400 uppercase tracking-wider block">Timber</label>
-              <select value={timberType} onChange={(e) => setTimberType(e.target.value as typeof timberType)} className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm">
-                {TIMBER_OPTIONS.map((opt) => <option key={opt.label}>{opt.label}</option>)}
-              </select>
-            </div>
-          )}
-        </Section>
-      )}
-
-      {/* Notes */}
-      <Section title={`${isAuto ? '4' : '5'}. Custom Notes, Dimensions & Style Details (Optional)`} icon={<Hammer size={14} className="text-amber-500" />}>
-        <textarea
-          value={notes} onChange={(e) => setNotes(e.target.value)}
-          className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none transition resize-y"
-          rows={4}
-          placeholder="e.g., approx 250 sq ft patio, rustic square-cut layout, low-profile hearth, match existing exterior stucco..."
-        />
+      <Section title="Stone project" icon={<Mountain size={14} className="text-amber-500" />}>
+        <p className="text-[11px] text-stone-500 leading-relaxed -mt-1">One stone project. Pergolas, gazebos, and screens are timber accents, not the main job.</p>
+        <div className="flex flex-wrap gap-2">
+          {STONE_JOBS.map((job) => {
+            const active = primaryJob === job.id;
+            return (
+              <button key={job.id} type="button" onClick={() => chooseJob(job.id)}
+                className={`py-2.5 px-3 rounded-2xl border transition flex items-center gap-1.5 text-xs font-medium ${active ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-400 hover:text-white'}`}>
+                {jobIcon(job.id)}
+                <span>{job.label}</span>
+                {active && <Check size={12} className="text-amber-400" />}
+              </button>
+            );
+          })}
+        </div>
       </Section>
 
-      {(hasStoneFeature || hasTimberFeature) && (
-        <Section title={`${isAuto ? '5' : '6'}. Material & Color Preferences`} icon={<Palette size={14} className="text-amber-500" />}>
-          <div className="space-y-4">
-            {hasStoneFeature && (
-              <div>
-                <label className="text-[11px] text-stone-400 uppercase tracking-wider mb-2 block">Stone Profile & Color Preference</label>
-                <select value={stoneProfile} onChange={(e) => setStoneProfile(e.target.value as StoneProfilePreference)} className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none">
-                  <option>Charcoal Riven Slate (Dark Charcoal / Black)</option>
-                  <option>Vancouver Island Basalt (Deep Grey with Earth Tones)</option>
-                  <option>Warm Sandstone / Buff Quartzite (Gold, Tan & Cream)</option>
-                  <option>Blue-Grey Granite Ledgestone</option>
-                  <option>Open to Trades Recommendation</option>
-                </select>
-              </div>
-            )}
-            {hasTimberFeature && (
-              <div>
-                <label className="text-[11px] text-stone-400 uppercase tracking-wider mb-2 block">Timber Stain & Wood Tone</label>
-                <select value={timberTone} onChange={(e) => setTimberTone(e.target.value as TimberTone)} className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none">
-                  <option>Natural Cedar</option>
-                  <option>Deep Espresso Fir</option>
-                  <option>Weathered Driftwood Grey</option>
-                  <option>Clear Coat Douglas Fir</option>
-                </select>
-              </div>
-            )}
+      {craftMode === 'harmony' && (
+        <Section title="Timber accents" icon={<TreePine size={14} className="text-amber-500" />}>
+          <p className="text-[11px] text-stone-500 leading-relaxed -mt-1">Choose one or more. They are drawn with the stone, sized as accents, not as a second full project.</p>
+          <div className="flex flex-wrap gap-2">
+            {TIMBER_ACCENTS.map((accent) => {
+              const active = timberAccents.includes(accent.id);
+              return (
+                <button key={accent.id} type="button" onClick={() => toggleAccent(accent.id)}
+                  className={`py-2.5 px-3 rounded-2xl border transition flex items-center gap-1.5 text-xs font-medium ${active ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-400 hover:text-white'}`}>
+                  {jobIcon(accent.id)}
+                  <span>{accent.label}</span>
+                  {active && <Check size={12} className="text-amber-400" />}
+                </button>
+              );
+            })}
           </div>
+          {timberAccents.includes('privacy_screen') && (
+            <label className="block">
+              <span className="text-[11px] text-stone-400 uppercase tracking-wider">Screen length (ft)</span>
+              <input type="number" min={4} max={80} value={privacyScreenLf}
+                onChange={(e) => setPrivacyScreenLf(Math.max(4, Math.round(Number(e.target.value) || 0)))}
+                className="mt-1.5 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm" />
+            </label>
+          )}
+          {timberAccents.includes('timber_steps') && (
+            <label className="block">
+              <span className="text-[11px] text-stone-400 uppercase tracking-wider">Number of timber steps</span>
+              <input type="number" min={1} max={20} value={timberStepCount}
+                onChange={(e) => setTimberStepCount(Math.max(1, Math.round(Number(e.target.value) || 0)))}
+                className="mt-1.5 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm" />
+            </label>
+          )}
+          {timberAccents.length === 0 && <p className="text-[11px] text-amber-300">Choose at least one timber accent, or switch to Stone only.</p>}
         </Section>
       )}
 
-      {/* Location + Contact */}
-      <Section title={`${(hasStoneFeature || hasTimberFeature) ? (isAuto ? '6' : '7') : (isAuto ? '5' : '6')}. Location & Contact`} icon={<MapPin size={14} className="text-amber-500" />}>
+      <Section title="Project size" icon={<Ruler size={14} className="text-amber-500" />}>
+        <label className="block">
+          <span className="text-[11px] text-stone-400 uppercase tracking-wider">{jobInfo.sizeLabel} (sq ft)</span>
+          <input type="number" min={20} max={2000} value={projectSqft}
+            onChange={(e) => {
+              const next = Math.round(Number(e.target.value));
+              if (Number.isFinite(next)) setProjectSqft(Math.min(2000, Math.max(0, next)));
+            }}
+            onBlur={() => setProjectSqft(Math.min(2000, Math.max(20, projectSqft || jobInfo.defaultSqft)))}
+            className="mt-1.5 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm" />
+        </label>
+        <p className="text-[11px] text-stone-500 leading-relaxed">{jobInfo.sizeHint}</p>
+      </Section>
+
+      <Section title="Stone" icon={<Palette size={14} className="text-amber-500" />}>
+        <p className="text-[11px] text-stone-500 leading-relaxed -mt-1">Stones used on Victoria and Vancouver jobs. Haddington Island andesite is a specialty order.</p>
+        <div className="grid grid-cols-2 gap-2">
+          {stoneChoices.map((option) => (
+            <button key={option.id} type="button" onClick={() => setStone(option.id)}
+              className={`rounded-xl border overflow-hidden text-left ${stone === option.id ? 'border-amber-500' : 'border-white/10'}`}>
+              <img src={option.thumbnail} alt="" className="h-16 w-full object-cover" />
+              <span className="block px-2 py-1.5 text-[11px] text-stone-200">{option.id}</span>
+            </button>
+          ))}
+        </div>
+        <p className="text-[11px] text-stone-500 leading-relaxed">{selectedStone.note}</p>
+        {primaryJob === 'fireplace' && (
+          <div className="space-y-2">
+            <label className="text-[11px] text-stone-400 uppercase tracking-wider block">Mantel and hearth</label>
+            <select value={mantel} onChange={(e) => setMantel(e.target.value as MantelType)} className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm">
+              {MANTEL_OPTIONS.map((opt) => <option key={opt.label}>{opt.label}</option>)}
+            </select>
+            <select value={hearth} onChange={(e) => setHearth(e.target.value as HearthType)} className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm">
+              {HEARTH_OPTIONS.map((opt) => <option key={opt.label}>{opt.label}</option>)}
+            </select>
+          </div>
+        )}
+        {primaryJob === 'outdoor_kitchen' && (
+          <div className="space-y-2">
+            <label className="text-[11px] text-stone-400 uppercase tracking-wider block">Kitchen</label>
+            <select value={kitchenLayout} onChange={(e) => setKitchenLayout(e.target.value as KitchenLayout)} className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm">
+              {KITCHEN_LAYOUT_OPTIONS.map((opt) => <option key={opt.label}>{opt.label}</option>)}
+            </select>
+            <select value={countertopType} onChange={(e) => setCountertopType(e.target.value as CountertopType)} className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm">
+              {COUNTERTOP_OPTIONS.map((opt) => <option key={opt.label}>{opt.label}</option>)}
+            </select>
+          </div>
+        )}
+        {craftMode === 'harmony' && timberAccents.length > 0 && (
+          <div className="space-y-2">
+            <label className="text-[11px] text-stone-400 uppercase tracking-wider block">Timber</label>
+            <select value={timberType} onChange={(e) => setTimberType(e.target.value as TimberType)} className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm">
+              {TIMBER_OPTIONS.map((opt) => <option key={opt.label}>{opt.label}</option>)}
+            </select>
+            <select value={timberTone} onChange={(e) => setTimberTone(e.target.value as TimberTone)} className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm">
+              <option>Natural Cedar</option>
+              <option>Deep Espresso Fir</option>
+              <option>Weathered Driftwood Grey</option>
+              <option>Clear Coat Douglas Fir</option>
+            </select>
+          </div>
+        )}
+      </Section>
+
+      <Section title={isCustom ? 'Your layout' : 'Notes for the designer'} icon={<Hammer size={14} className="text-amber-500" />}>
+        <textarea
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none transition resize-y"
+          rows={4}
+          placeholder={isCustom
+            ? 'Describe the layout. Example: only a 250 sq ft patio along the fence, chairs moved to the concrete, no stone on the rest of the yard.'
+            : 'Optional. Example: keep the patio along the fence and leave the chairs where they are.'}
+        />
+        {isCustom && <p className="text-[11px] text-stone-500">Required. The concept follows this description.</p>}
+      </Section>
+
+      <Section title="Location and contact" icon={<MapPin size={14} className="text-amber-500" />}>
         <div className="space-y-3">
           <div>
-            <label className="text-[11px] text-stone-400 uppercase tracking-wider">Service Area</label>
+            <label className="text-[11px] text-stone-400 uppercase tracking-wider">Service area</label>
             <div className="mt-1.5 relative">
               <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-500 pointer-events-none" />
               <select value={location} onChange={(e) => setLocation(e.target.value)}
@@ -943,17 +957,39 @@ const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
         </div>
       </Section>
 
-      {/* Generate — no pre-render estimate shown */}
+      <Section title="Estimate" icon={<Calculator size={14} className="text-amber-500" />}>
+        <div className="flex items-end justify-between gap-3">
+          <div>
+            <p className="text-[10px] uppercase tracking-wider text-stone-500">Installed range</p>
+            <p className="font-serif text-2xl font-bold text-amber-300">{formatRange(estimate.low, estimate.high)}</p>
+          </div>
+          {estimate.high >= 50000 && <span className="text-[10px] bg-amber-500/15 text-amber-200 px-2 py-1 rounded-full">$50k+ · custom</span>}
+        </div>
+        <div className="space-y-1.5">
+          {estimate.lineItems.map((item) => (
+            <div key={item.label} className="flex justify-between gap-3 text-[11px]">
+              <span className="text-stone-400">{item.label}</span>
+              <span className="text-stone-200 whitespace-nowrap">{formatRange(item.low ?? item.amount, item.high ?? item.amount)}</span>
+            </div>
+          ))}
+        </div>
+        <p className="text-[11px] text-stone-500 leading-relaxed">{ESTIMATE_DISCLAIMER}</p>
+      </Section>
 
-      {/* Generate */}
       <button onClick={onGenerate} disabled={!canGenerate}
         className={`w-full py-4 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 transition ${canGenerate ? 'bg-amber-600 text-white hover:bg-amber-500 shadow-lg shadow-amber-600/20' : 'bg-[#21252D] text-stone-500 cursor-not-allowed border border-white/5'}`}>
-        <><Wand2 size={18} /> Create Design</> <ArrowRight size={16} />
+        Create my design <ArrowRight size={16} />
       </button>
-      {!canGenerate && <p className="text-center text-[11px] text-stone-500 -mt-3">Upload a photo of your space, select a job, and enter your name and email to continue</p>}
+      {!canGenerate && (
+        <p className="text-center text-[11px] text-stone-500 -mt-3">
+          {isCustom && !notesReady
+            ? 'Describe your layout, then add a photo, a project, and your name and email.'
+            : 'Upload a photo, choose the project, and enter your name and email to continue.'}
+        </p>
+      )}
 
       <div className="grid grid-cols-3 gap-2 pt-1">
-        <TrustBadge icon={<MapPin size={16} />} label="Vancouver Island" />
+        <TrustBadge icon={<MapPin size={16} />} label="Victoria & Vancouver" />
         <TrustBadge icon={<ShieldCheck size={16} />} label="Your brief, reviewed by a mason" />
         <TrustBadge icon={<ImageIcon size={16} />} label="Your space photo kept as reference" />
       </div>
@@ -961,144 +997,99 @@ const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
   );
 };
 
-// ============================================================ //
-// GENERATING LOADER                                           //
-// ============================================================ //
-
 const GeneratingLoader: React.FC<{ messageIndex: number; messages: string[] }> = ({ messageIndex, messages }) => {
-  const msg = messages[Math.min(messageIndex, messages.length - 1)] ?? 'Processing...';
-  const isAudit = messageIndex >= 3;
+  const msg = messages[Math.min(messageIndex, messages.length - 1)] ?? 'Preparing your design...';
   return (
     <div className="fixed inset-0 z-[60] flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#0B0C0E]/98 px-6 text-center backdrop-blur-xl">
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(217,119,6,0.08),transparent_38%)]" />
       <div className="relative z-10 flex flex-col items-center">
         <div className="relative mb-8 flex h-20 w-20 items-center justify-center rounded-full border-2 border-amber-500/40 bg-black/60 shadow-[0_0_25px_rgba(217,119,6,0.2)] [perspective:900px]">
-          <div className="brand-spinner flex h-10 w-10 items-center justify-center text-white">
-            <STMonogram className="h-10 w-10" />
+          <div className="brand-spinner flex h-14 w-14 items-center justify-center">
+            <STMonogram className="h-14 w-14" />
           </div>
         </div>
         <BrandLogo centered />
-        <p className="brand-loading-copy mt-7 font-serif text-lg text-stone-200">{isAudit ? 'Auditing project specs...' : 'Forging 3D materials...'}</p>
+        <p className="brand-loading-copy mt-7 font-serif text-lg text-stone-200">Preparing your design</p>
         <p className="mt-2 max-w-xs text-xs leading-relaxed text-[#A0A5B1]">{msg}</p>
         <div className="mt-8 h-1.5 w-56 overflow-hidden rounded-full bg-white/10">
           <div className="h-full rounded-full bg-gradient-to-r from-amber-600 to-amber-400 transition-all duration-1000" style={{ width: `${Math.min((messageIndex + 1) / messages.length * 100, 95)}%` }} />
         </div>
-        <p className="mt-4 text-[10px] uppercase tracking-[0.22em] text-stone-600">Stone &amp; Timber verification desk</p>
+        <p className="mt-4 text-[10px] uppercase tracking-[0.22em] text-stone-600">Stone &amp; Timber</p>
       </div>
     </div>
   );
 };
 
-// ============================================================ //
-// CONCEPT REVEAL — Synchronized delivery                       //
-// ============================================================ //
-
 interface ConceptRevealProps {
-  photo: string | null; transformedImage: string | null; imageAspectRatio: number | null;
-  sliderPos: number; setSliderPos: (n: number) => void;
-  verification: VerificationResult | null;
+  photo: string | null;
+  transformedImage: string | null;
+  imageAspectRatio: number | null;
+  sliderPos: number;
+  setSliderPos: (n: number) => void;
+  designMode: DesignMode;
   craftMode: CraftMode;
-  craft: Craft; projectType: ProjectType;
-  selectedJobs: JobType[];
-  stone: StoneType; pavingType: PavingType; kitchenLayout: KitchenLayout; countertopType: CountertopType;
-  mantel: MantelType; hearth: HearthType; timberType: TimberType; colorProfile: ColorProfile;
-  crossCraftAddOn: CrossCraftAddOn; budget: BudgetTier;
-  stoneProfile: StoneProfilePreference; timberTone: TimberTone;
+  primaryJob: StoneJob;
+  timberAccents: TimberAccent[];
+  stone: StoneType;
+  estimate: Estimate;
   onSubmit: () => void;
   canSubmit: boolean;
   submitBusy: boolean;
   submitError: string | null;
-  clientName: string; setClientName: (n: string) => void;
-  clientEmail: string; setClientEmail: (e: string) => void;
+  clientName: string;
+  setClientName: (name: string) => void;
+  clientEmail: string;
+  setClientEmail: (email: string) => void;
 }
 
 const ConceptReveal: React.FC<ConceptRevealProps> = ({
   photo, transformedImage, imageAspectRatio, sliderPos, setSliderPos,
-  verification, craftMode,
-  craft, selectedJobs,
-  stone, pavingType, countertopType, mantel, hearth, timberType, crossCraftAddOn, budget, stoneProfile, timberTone, onSubmit,
+  designMode, craftMode, primaryJob, timberAccents, stone, estimate, onSubmit,
   canSubmit, submitBusy, submitError, clientName, setClientName, clientEmail, setClientEmail,
 }) => {
-  const chips: string[] = [craftModeLabel(craftMode), budgetTierLabel(budget), ...selectedJobs.map((j) => jobTypeLabel(j))];
-  if (selectedJobs.some((job) => job !== 'pergola')) chips.push(stoneProfile);
-  if (selectedJobs.includes('pergola')) chips.push(timberTone);
-  if (craft === 'stone') {
-    if (selectedJobs.includes('patio')) chips.push(pavingType);
-    if (selectedJobs.includes('outdoor_kitchen')) { chips.push(stone); chips.push(countertopType); }
-    if (selectedJobs.includes('fireplace')) { chips.push(stone); chips.push(mantel); chips.push(hearth); }
-    if (crossCraftAddOn === 'timber_pergola') chips.push(`${timberType} Pergola`);
-  } else {
-    chips.push(timberType);
-    if (crossCraftAddOn === 'stone_wraps') chips.push(`${stone} Post Wraps`);
-  }
-
-  const tierInfo = getDynamicBudgetTiers(selectedJobs).find((t) => t.id === budget);
+  const chips = [
+    craftModeLabel(craftMode),
+    projectTypeLabel(primaryJob),
+    `${estimate.sqft} sq ft`,
+    stone,
+    ...timberAccents.map((accent) => jobTypeLabel(accent)),
+    designMode === 'custom' ? 'Your layout' : 'Designer layout',
+  ];
 
   return (
     <>
       <div className="flex items-center gap-2 text-center justify-center pt-2">
         <CheckCircle2 size={18} className="text-emerald-400" />
-        <h2 className="font-serif text-xl font-bold text-stone-100">Your 3D Concept Is Ready</h2>
+        <h2 className="font-serif text-xl font-bold text-stone-100">Your design concept</h2>
       </div>
-      <p className="text-center text-xs text-stone-400 -mt-2">Verified by AI Critic • Drag the slider to compare</p>
+      <p className="text-center text-xs text-stone-400 -mt-2">Drag the slider to compare it with your photo</p>
 
-      {/* Verification badge */}
-      {verification && (
-        <div className={`rounded-2xl p-3.5 border flex items-start gap-2.5 ${verification.passed ? 'bg-emerald-950/30 border-emerald-600/30' : 'bg-amber-950/30 border-amber-600/30'}`}>
-          {verification.passed ? <ShieldCheck size={18} className="text-emerald-400 shrink-0 mt-0.5" /> : <AlertCircle size={18} className="text-amber-400 shrink-0 mt-0.5" />}
-          <div className="flex-1">
-            <div className="flex items-center gap-2">
-              <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${verification.passed ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`}>
-                {verification.passed ? 'Critic Passed' : 'Auto-Corrected'}
-              </span>
-              {verification.regenerated && <span className="text-[10px] bg-amber-500/15 text-amber-300 px-2 py-0.5 rounded-full font-medium flex items-center gap-0.5"><ScanLine size={9} /> Re-generated</span>}
-            </div>
-            <p className="text-[11px] text-stone-300 mt-1.5 leading-relaxed">{verification.critique}</p>
-            {verification.lineItems.length > 0 && (
-              <div className="mt-2 flex items-center gap-1 text-[10px] text-emerald-300">
-                <Eye size={11} /> Image-audited: {verification.lineItems.length} line items measured from render
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Before/After slider */}
       <div className="bg-[#121316] rounded-3xl p-4 border border-white/10 shadow-xl space-y-3">
-        <div className="flex items-center justify-between">
-          <div>
-            <h3 className="text-sm font-semibold text-stone-200 flex items-center gap-1.5"><Sparkles size={16} className="text-amber-500" /> Before / After Transformation</h3>
-            <p className="text-[11px] text-stone-400">Drag the center handle to compare</p>
-          </div>
-          <span className="text-[10px] bg-white/5 border border-white/10 text-stone-300 px-2 py-1 rounded-full">AI Rendered</span>
+        <div>
+          <h3 className="text-sm font-semibold text-stone-200 flex items-center gap-1.5"><Sparkles size={16} className="text-amber-500" /> Before / after</h3>
+          <p className="text-[11px] text-stone-400">Drag the center handle to compare</p>
         </div>
         <BeforeAfterSlider originalPhoto={photo ?? ''} transformedImage={transformedImage ?? ''} sliderPos={sliderPos} setSliderPos={setSliderPos} aspectRatio={imageAspectRatio} />
       </div>
 
-      {/* Design spec chips */}
       <div className="bg-[#121316] rounded-2xl p-4 border border-white/10 space-y-2">
-        <h4 className="text-[11px] text-stone-400 uppercase tracking-wider">Design Spec</h4>
+        <h4 className="text-[11px] text-stone-400 uppercase tracking-wider">Design spec</h4>
         <div className="flex flex-wrap gap-1.5">
-          {chips.map((c, i) => (<Chip key={i} label={c} icon={i === 0 ? <HammerIcon size={10} /> : undefined} />))}
+          {chips.map((chip) => (<Chip key={chip} label={chip} />))}
         </div>
       </div>
 
-      {/* Scope Confirmation Card — NO algorithm estimate shown to homeowner */}
-      <div className="bg-gradient-to-br from-emerald-950/30 to-[#121316] rounded-3xl p-1 border border-emerald-500/20">
-        <div className="bg-[#121316] rounded-[20px] p-5 space-y-4">
-          <div className="flex items-center gap-2">
-            <ShieldCheck size={20} className="text-emerald-400" />
-            <span className="text-[10px] bg-emerald-500/20 text-emerald-300 font-bold uppercase tracking-wider px-2.5 py-1 rounded-full">Verified Architectural Scope</span>
-          </div>
-          <div>
-            <h3 className="font-serif text-lg font-bold text-stone-100">Concept Generated Within Your Selected Budget Tier</h3>
-            <p className="text-xs text-stone-400 mt-2 leading-relaxed">
-              This 3D design has been optimized for your space within your{' '}
-              <span className="text-emerald-300 font-medium">{tierInfo ? `${tierInfo.label} (${tierInfo.range})` : 'selected tier'}</span>{' '}
-              scope. Submit your concept to receive an itemized, confirmed bid from verified local trades professionals.
-            </p>
-          </div>
+      <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-3">
+        <div className="flex items-center gap-2">
+          <Calculator size={18} className="text-amber-400" />
+          <span className="text-[10px] bg-amber-500/15 text-amber-200 font-bold uppercase tracking-wider px-2.5 py-1 rounded-full">Estimate</span>
         </div>
+        <h3 className="font-serif text-2xl font-bold text-amber-300">{formatRange(estimate.low, estimate.high)}</h3>
+        <p className="text-xs text-stone-400 leading-relaxed">
+          Sized to {estimate.sqft} sq ft of {projectTypeLabel(primaryJob).toLowerCase()}
+          {timberAccents.length > 0 ? ` with ${timberAccents.map((accent) => jobTypeLabel(accent).toLowerCase()).join(', ')}` : ''}.
+          {' '}{ESTIMATE_DISCLAIMER}
+        </p>
       </div>
 
       <div className="bg-[#121316] rounded-2xl p-4 border border-white/10 space-y-3">
@@ -1110,7 +1101,6 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
         <p className="text-[11px] text-stone-500">A phone number is optional until a deposit is paid. Your uploaded photo of the space is kept as the reference for this brief.</p>
       </div>
 
-      {/* Request Verified Trades Bid */}
       <div className="bg-gradient-to-br from-amber-950/30 to-[#121316] rounded-3xl p-5 border border-amber-500/20 space-y-3">
         <div className="flex items-start gap-3">
           <Rocket size={20} className="text-amber-400 shrink-0 mt-0.5" />
@@ -1135,15 +1125,11 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
 
       <button onClick={() => window.location.reload()}
         className="w-full py-3 rounded-2xl bg-[#21252D] border border-white/10 text-stone-400 font-medium text-sm hover:text-white transition flex items-center justify-center gap-2">
-        Start Over with New Design
+        Start over
       </button>
     </>
   );
 };
-
-// ============================================================ //
-// SUBMITTED STATUS CARD                                       //
-// ============================================================ //
 
 const SubmittedStatusCard: React.FC<{ lead: Lead; onAccept: () => void; onNewProject: () => void }> = ({ lead, onAccept, onNewProject }) => (
   <>
@@ -1171,26 +1157,16 @@ const SubmittedStatusCard: React.FC<{ lead: Lead; onAccept: () => void; onNewPro
     {lead.photo && lead.transformedImageBase64 && (<BeforeAfterSlider originalPhoto={lead.photo} transformedImage={lead.transformedImageBase64} />)}
 
     <div className={`bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-2.5 ${lead.status === 'pending_mason' ? '' : 'hidden'}`}>
-      <h4 className="text-sm font-semibold text-stone-200 mb-1">Project Specs</h4>
-      <SpecRow label="Design Mode" value="Design For Me" />
-      <SpecRow label="Craft Mode" value={craftModeLabel(lead.craftMode)} />
-      {lead.selectedJobs && lead.selectedJobs.length > 0 && <SpecRow label="Jobs" value={lead.selectedJobs.map((j) => jobTypeLabel(j)).join(', ')} />}
-      <SpecRow label="Craft" value={lead.craft === 'stone' ? 'Stone Craft' : 'Timber Craft'} />
-      <SpecRow label="Project Type" value={projectTypeLabel(lead.projectType)} />
-      {lead.projectType === 'patio' && <SpecRow label="Paving Stone" value={lead.pavingType} />}
-      {lead.projectType === 'outdoor_kitchen' && <SpecRow label="Stone Veneer" value={lead.stoneStyle} />}
-      {lead.projectType === 'outdoor_kitchen' && <SpecRow label="Kitchen Layout" value={lead.kitchenLayout} />}
-      {lead.projectType === 'outdoor_kitchen' && <SpecRow label="Countertop" value={lead.countertopType} />}
-      {(lead.projectType === 'fireplace' || lead.projectType === 'retaining_wall') && <SpecRow label="Stone" value={lead.stoneStyle} />}
-      {lead.projectType === 'fireplace' && <SpecRow label="Mantel" value={lead.mantelType} />}
-      {lead.projectType === 'fireplace' && <SpecRow label="Hearth" value={lead.hearthType} />}
-      {lead.craft === 'timber' && <SpecRow label="Timber" value={lead.timberType} />}
-      {lead.crossCraftAddOn !== 'none' && <SpecRow label="Cross-Craft Add-On" value={crossCraftLabel(lead.crossCraftAddOn)} />}
-      {(lead.projectType !== 'patio' && lead.projectType !== 'outdoor_kitchen') && <SpecRow label="Color Profile" value={lead.colorProfile} />}
+      <h4 className="text-sm font-semibold text-stone-200 mb-1">Project specs</h4>
+      <SpecRow label="Design" value={lead.designMode === 'custom' ? 'Design myself' : 'Design for me'} />
+      <SpecRow label="Craft mix" value={craftModeLabel(lead.craftMode)} />
+      <SpecRow label="Stone project" value={projectTypeLabel(lead.projectType)} />
+      {lead.projectSqft > 0 && <SpecRow label="Size" value={`${lead.projectSqft} sq ft`} />}
+      {lead.timberAccents?.length > 0 && <SpecRow label="Timber accents" value={lead.timberAccents.map((accent) => jobTypeLabel(accent)).join(', ')} />}
+      <SpecRow label="Stone" value={lead.stoneStyle} />
+      <SpecRow label="Estimate" value={lead.estimate?.low ? formatRange(lead.estimate.low, lead.estimate.high) : budgetTierLabel(lead.budget)} />
       <SpecRow label="Location" value={lead.location} />
-      <SpecRow label="Budget Tier" value={budgetTierLabel(lead.budget)} />
-      {lead.verification && <SpecRow label="AI Verification" value={lead.verification.passed ? 'Passed' : 'Auto-corrected'} />}
-      {lead.estimate.audited && <SpecRow label="Estimate Type" value="Image-Audited" />}
+      {lead.notes && <SpecRow label="Notes" value={lead.notes} />}
       <SpecRow label="Lead ID" value={lead.id} />
     </div>
 
@@ -1235,10 +1211,6 @@ const SubmittedStatusCard: React.FC<{ lead: Lead; onAccept: () => void; onNewPro
   </>
 );
 
-// ============================================================ //
-// BEFORE / AFTER SLIDER (aspect-ratio aware)                 //
-// ============================================================ //
-
 const BeforeAfterSlider: React.FC<{ originalPhoto: string; transformedImage: string; sliderPos?: number; setSliderPos?: (n: number) => void; aspectRatio?: number | null }> = ({ originalPhoto, transformedImage, sliderPos: externalPos, setSliderPos: externalSetPos, aspectRatio }) => {
   const [internalPos, setInternalPos] = useState(50);
   const [naturalRatio, setNaturalRatio] = useState<number | null>(aspectRatio ?? null);
@@ -1258,7 +1230,7 @@ const BeforeAfterSlider: React.FC<{ originalPhoto: string; transformedImage: str
   return (
     <div className="bg-[#121316] rounded-3xl p-3 border border-white/10">
       <div className="relative w-full rounded-2xl overflow-hidden select-none touch-none border border-white/5 bg-[#0B0C0E]" style={ratioStyle}>
-        <img src={transformedImage} alt="AI transformed" className="absolute inset-0 w-full h-full object-contain" />
+        <img src={transformedImage} alt="Design concept" className="absolute inset-0 w-full h-full object-contain" />
         <img src={originalPhoto} alt="Original" className="absolute inset-0 w-full h-full object-contain"
           style={{ clipPath: `polygon(0 0, ${pos}% 0, ${pos}% 100%, 0 100%)`, WebkitClipPath: `polygon(0 0, ${pos}% 0, ${pos}% 100%, 0 100%)` }} />
         <div className="absolute top-0 bottom-0 w-0.5 bg-white shadow-[0_0_10px_rgba(255,255,255,0.8)] pointer-events-none" style={{ left: `${pos}%` }}>
@@ -1266,37 +1238,29 @@ const BeforeAfterSlider: React.FC<{ originalPhoto: string; transformedImage: str
         </div>
         <input type="range" min="0" max="100" value={pos} onChange={(e) => setPos(Number(e.target.value))} className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize z-10" />
         <span className="absolute bottom-2 left-2 text-[10px] bg-black/60 backdrop-blur-md px-2 py-0.5 rounded text-stone-300 pointer-events-none">Original</span>
-        <span className="absolute bottom-2 right-2 text-[10px] bg-black/60 backdrop-blur-md px-2 py-0.5 rounded text-amber-300 pointer-events-none">AI Transform</span>
+        <span className="absolute bottom-2 right-2 text-[10px] bg-black/60 backdrop-blur-md px-2 py-0.5 rounded text-amber-300 pointer-events-none">Design</span>
       </div>
     </div>
   );
 };
 
-// ============================================================ //
-// TRADES LEAD CARD                                             //
-// ============================================================ //
-
-// ============================================================ //
-// TRADES ESTIMATING DESK — Pre-filled interactive bid calculator //
-// ============================================================ //
-
 const MasonLeadCard: React.FC<{ lead: Lead; onClaim: (id: string, bid: MasonBid) => void }> = ({ lead, onClaim }) => {
   const [expanded, setExpanded] = useState(lead.status === 'pending_mason');
+  const laborPool = (lead.estimate?.labor ?? 0) + (lead.estimate?.prep ?? 0);
   const [crewDayRate, setCrewDayRate] = useState(lead.masonBid?.crewDayRate ?? 1000);
-  const [estimatedDays, setEstimatedDays] = useState(lead.masonBid?.estimatedDays ?? 5);
-  const [rawMaterialCosts, setRawMaterialCosts] = useState(lead.masonBid?.rawMaterialCosts ?? lead.estimate.materials);
+  const [estimatedDays, setEstimatedDays] = useState(lead.masonBid?.estimatedDays ?? Math.max(1, Math.round(laborPool / 1000) || 5));
+  const [rawMaterialCosts, setRawMaterialCosts] = useState(lead.masonBid?.rawMaterialCosts ?? lead.estimate?.materials ?? 0);
   const [equipmentDisposal, setEquipmentDisposal] = useState(lead.masonBid?.equipmentDisposal ?? 0);
 
   const contractorNet = Math.max(0, Math.round(crewDayRate * estimatedDays + rawMaterialCosts + equipmentDisposal));
   const clientTotal = calculateClientTotal(contractorNet);
-  const [budgetMinimum, budgetMaximum] = dynamicBudgetRange(lead.budget, lead.selectedJobs ?? []);
-  const budgetValid = clientTotal >= budgetMinimum && clientTotal <= budgetMaximum;
-  const tierInfo = getDynamicBudgetTiers(lead.selectedJobs ?? []).find((t) => t.id === lead.budget);
+  const [budgetMinimum, budgetMaximum] = leadBudgetWindow(lead);
+  const budgetValid = contractorNet >= budgetMinimum && contractorNet <= budgetMaximum;
 
-  const resetToAI = () => {
+  const resetEstimate = () => {
     setCrewDayRate(1000);
-    setEstimatedDays(5);
-    setRawMaterialCosts(Math.round(lead.estimate.materials));
+    setEstimatedDays(Math.max(1, Math.round(laborPool / 1000) || 1));
+    setRawMaterialCosts(Math.round(lead.estimate?.materials ?? 0));
     setEquipmentDisposal(0);
   };
 
@@ -1320,19 +1284,18 @@ const MasonLeadCard: React.FC<{ lead: Lead; onClaim: (id: string, bid: MasonBid)
     onClaim(lead.id, bid);
   };
 
-  const craftLabel = lead.craft === 'stone' ? 'Stone Craft' : 'Timber Craft';
-  const craftColor = lead.craft === 'stone' ? 'text-amber-400 bg-amber-600/15' : 'text-emerald-400 bg-emerald-600/15';
+  const craftLabel = craftModeLabel(lead.craftMode);
+  const accents = lead.timberAccents?.length ? lead.timberAccents : (lead.selectedJobs ?? []).filter((job) => isTimberAccent(job));
 
   return (
     <div className="bg-[#121316] rounded-3xl border border-white/10 overflow-hidden">
       <div className="bg-[#21252D] px-4 py-2.5 flex items-center gap-2 border-b border-white/5">
-        <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium flex items-center gap-1 ${craftColor}`}>
-          {lead.craft === 'stone' ? <Mountain size={11} /> : <TreePine size={11} />} {craftLabel}
+        <span className="text-[10px] px-2 py-0.5 rounded-full font-medium flex items-center gap-1 text-amber-400 bg-amber-600/15">
+          <Mountain size={11} /> {craftLabel}
         </span>
         <span className="text-[10px] text-stone-500">{projectTypeLabel(lead.projectType)}</span>
-        {lead.designMode === 'auto' && <span className="text-[10px] bg-amber-500/15 text-amber-300 px-1.5 py-0.5 rounded-full font-medium flex items-center gap-0.5"><Wand2 size={9} /> Auto</span>}
-        {lead.estimate.audited && <span className="text-[10px] bg-emerald-500/15 text-emerald-300 px-1.5 py-0.5 rounded-full font-medium flex items-center gap-0.5"><ScanLine size={9} /> Audited</span>}
-        <span className="ml-auto text-[10px] text-stone-500">{budgetTierLabel(lead.budget)}</span>
+        {lead.designMode === 'custom' && <span className="text-[10px] bg-stone-500/20 text-stone-300 px-1.5 py-0.5 rounded-full font-medium">Their layout</span>}
+        <span className="ml-auto text-[10px] text-stone-500">{lead.estimate?.low ? formatRange(lead.estimate.low, lead.estimate.high) : budgetTierLabel(lead.budget)}</span>
       </div>
 
       {lead.photo && lead.transformedImageBase64 ? (
@@ -1354,34 +1317,28 @@ const MasonLeadCard: React.FC<{ lead: Lead; onClaim: (id: string, bid: MasonBid)
         </div>
 
         <div className="bg-black/20 rounded-xl p-3 space-y-1.5">
-          <SpecRow label="Project Type" value={projectTypeLabel(lead.projectType)} />
-          {lead.selectedJobs && lead.selectedJobs.length > 0 && <SpecRow label="Jobs" value={lead.selectedJobs.map((j) => jobTypeLabel(j)).join(', ')} />}
-          {lead.projectType === 'patio' && <SpecRow label="Paving" value={lead.pavingType} />}
-          {lead.projectType === 'outdoor_kitchen' && <SpecRow label="Stone" value={lead.stoneStyle} />}
-          {(lead.projectType === 'fireplace' || lead.projectType === 'retaining_wall') && <SpecRow label="Stone" value={lead.stoneStyle} />}
-          {lead.projectType === 'fireplace' && <SpecRow label="Mantel" value={lead.mantelType} />}
-          {lead.craft === 'timber' && <SpecRow label="Timber" value={lead.timberType} />}
-          {lead.crossCraftAddOn !== 'none' && <SpecRow label="Add-On" value={crossCraftLabel(lead.crossCraftAddOn)} />}
-          {tierInfo && <SpecRow label="Budget Tier" value={`${tierInfo.label} (${tierInfo.range})`} />}
-          {lead.notes && <SpecRow label="Client Notes" value={lead.notes} />}
-          {lead.verification && <SpecRow label="AI Verification" value={lead.verification.passed ? 'Passed' : 'Auto-corrected'} />}
+          <SpecRow label="Stone project" value={projectTypeLabel(lead.projectType)} />
+          {lead.projectSqft > 0 && <SpecRow label="Size" value={`${lead.projectSqft} sq ft`} />}
+          <SpecRow label="Stone" value={lead.stoneStyle} />
+          {accents.length > 0 && <SpecRow label="Timber accents" value={accents.map((accent) => jobTypeLabel(accent)).join(', ')} />}
+          {lead.estimate?.low > 0 && <SpecRow label="Estimate" value={formatRange(lead.estimate.low, lead.estimate.high)} />}
+          {lead.notes && <SpecRow label="Client notes" value={lead.notes} />}
         </div>
 
         {expanded && lead.status === 'pending_mason' && (
           <div className="bg-gradient-to-br from-amber-950/20 to-[#121316] rounded-2xl p-1 border border-amber-500/20">
             <div className="bg-[#121316] rounded-[16px] p-4 space-y-4">
-              {/* Header */}
               <div className="flex items-center justify-between">
-                <h4 className="text-sm font-semibold text-stone-200 flex items-center gap-1.5"><Calculator size={16} className="text-amber-500" /> Smart Estimate Calculator</h4>
-                <button onClick={resetToAI} className="text-[10px] bg-amber-500/15 text-amber-300 px-2.5 py-1 rounded-lg font-medium flex items-center gap-1 hover:bg-amber-500/25 transition">
-                  <Sparkles size={10} /> Reset to AI
+                <h4 className="text-sm font-semibold text-stone-200 flex items-center gap-1.5"><Calculator size={16} className="text-amber-500" /> Estimate calculator</h4>
+                <button onClick={resetEstimate} className="text-[10px] bg-amber-500/15 text-amber-300 px-2.5 py-1 rounded-lg font-medium hover:bg-amber-500/25 transition">
+                  Reset estimate
                 </button>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <EstimatorInput label="Crew Day Rate ($)" value={crewDayRate} min={0} onChange={setCrewDayRate} hint="2-person crew rate" />
                 <EstimatorInput label="Estimated Days to Complete" value={estimatedDays} min={1} onChange={setEstimatedDays} hint="Working days" />
-                <EstimatorInput label="Raw Material Costs ($)" value={rawMaterialCosts} min={0} onChange={setRawMaterialCosts} hint="Pavers, veneer, caps, BBQ unit" />
+                <EstimatorInput label="Raw Material Costs ($)" value={rawMaterialCosts} min={0} onChange={setRawMaterialCosts} hint="Stone, timber, and base" />
                 <EstimatorInput label="Equipment / Disposal ($)" value={equipmentDisposal} min={0} onChange={setEquipmentDisposal} hint="Optional surcharge" />
               </div>
 
@@ -1410,7 +1367,7 @@ const MasonLeadCard: React.FC<{ lead: Lead; onClaim: (id: string, bid: MasonBid)
                 <p className="text-[11px] text-stone-400 leading-relaxed">A 6% lead fee (${commissionForQuote(contractorNet).partnerFeeCents / 100}) is invoiced after signing. It is not taken from the client deposit.</p>
               </div>
 
-              {!budgetValid && <p className="text-xs text-red-300 bg-red-950/40 border border-red-500/30 rounded-xl p-3">Customer bid must remain between ${budgetMinimum.toLocaleString()} and ${budgetMaximum.toLocaleString()} for this budget tier.</p>}
+              {!budgetValid && <p className="text-xs text-red-300 bg-red-950/40 border border-red-500/30 rounded-xl p-3">Your quoted price must stay between ${budgetMinimum.toLocaleString()} and ${budgetMaximum.toLocaleString()} for this estimate.</p>}
               <button onClick={handleApprove} disabled={!budgetValid} className="w-full py-3.5 rounded-2xl bg-emerald-600 text-white font-semibold text-sm hover:bg-emerald-500 transition flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 disabled:opacity-40 disabled:cursor-not-allowed">
                 <CheckCircle2 size={18} /> Approve & Dispatch Official Bid to Client
               </button>
@@ -1446,10 +1403,6 @@ const MasonLeadCard: React.FC<{ lead: Lead; onClaim: (id: string, bid: MasonBid)
   );
 };
 
-// ============================================================ //
-// SHARED UI COMPONENTS                                        //
-// ============================================================ //
-
 const EstimatorInput: React.FC<{ label: string; value: number; min: number; hint: string; onChange: (value: number) => void }> = ({ label, value, min, hint, onChange }) => (
   <label className="bg-black/25 rounded-xl p-3 block">
     <span className="text-xs font-medium text-stone-200 block">{label}</span>
@@ -1466,7 +1419,7 @@ const Section: React.FC<{ title: string; icon: React.ReactNode; children: React.
 );
 
 const SpecRow: React.FC<{ label: string; value: string }> = ({ label, value }) => (
-  <div className="flex justify-between items-center text-[11px]">
+  <div className="flex justify-between items-center text-[11px] gap-3">
     <span className="text-stone-500">{label}</span>
     <span className="text-stone-300 text-right max-w-[65%]">{value}</span>
   </div>
@@ -1489,16 +1442,3 @@ const StatCard: React.FC<{ icon: React.ReactNode; value: string; label: string; 
 const Chip: React.FC<{ label: string; icon?: React.ReactNode }> = ({ label, icon }) => (
   <span className="inline-flex items-center gap-1 bg-white/5 border border-white/10 rounded-full px-2.5 py-1 text-[10px] text-stone-300 font-medium">{icon}{label}</span>
 );
-
-// ============================================================ //
-// HELPERS                                                     //
-// ============================================================ //
-
-function crossCraftLabel(addOn: CrossCraftAddOn): string {
-  switch (addOn) {
-    case 'timber_mantel': return 'Timber Mantel';
-    case 'timber_pergola': return 'Timber Pergola';
-    case 'stone_wraps': return 'Stone Post Wraps';
-    default: return 'None';
-  }
-}

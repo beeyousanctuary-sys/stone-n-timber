@@ -4,12 +4,9 @@ interface STMonogramProps {
   className?: string;
 }
 
+/** Cropped from the original Stone & Timber lockup in /IMG_1164.jpeg. */
 export const STMonogram: React.FC<STMonogramProps> = ({ className = 'h-10 w-10' }) => (
-  <div
-    aria-label="ST monogram"
-    className={`${className} overflow-hidden bg-black bg-[url('/IMG_1164.jpeg')] bg-no-repeat`}
-    style={{ backgroundSize: '420% auto', backgroundPosition: 'center 34%' }}
-  />
+  <img src="/logo-mark.png" alt="" className={`${className} object-contain`} />
 );
 
 interface BrandLogoProps {
@@ -19,8 +16,8 @@ interface BrandLogoProps {
 
 export const BrandLogo: React.FC<BrandLogoProps> = ({ compact = false, centered = false }) => (
   <div className={`flex items-center gap-2.5 ${centered ? 'justify-center text-center' : ''}`}>
-    <div className={`${compact ? 'h-9 w-9 rounded-xl' : 'h-12 w-12 rounded-xl'} flex shrink-0 items-center justify-center border border-white/15 bg-[#0B0C0E] text-white shadow-[0_0_24px_rgba(255,255,255,0.08)]`}>
-      <STMonogram className={compact ? 'h-7 w-7' : 'h-9 w-9'} />
+    <div className={`${compact ? 'h-9 w-9 rounded-xl' : 'h-12 w-12 rounded-xl'} flex shrink-0 items-center justify-center overflow-hidden border border-white/15 bg-black shadow-[0_0_24px_rgba(255,255,255,0.08)]`}>
+      <STMonogram className={compact ? 'h-9 w-9' : 'h-12 w-12'} />
     </div>
     <div className={centered ? 'text-center' : ''}>
       <div className={`${compact ? 'text-sm' : 'text-base'} whitespace-nowrap font-serif font-bold tracking-[0.12em] text-stone-100`}>
