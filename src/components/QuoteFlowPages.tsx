@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { BrandLogo } from '@/components/BrandLogo';
 import { quoteWorkflow } from '@/services/quoteApi';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
-import { clientCanSeeQuote, isAdminEmail } from '@/lib/quoteFlow';
+import { absoluteAppLink, clientCanSeeQuote, isAdminEmail, leadStatusLabel, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL } from '@/lib/quoteFlow';
 
 interface LeadCard {
   id?: string;
@@ -29,6 +29,8 @@ interface LeadCard {
   masonEmail?: string;
   carpenterEmail?: string;
   paymentsOpen?: boolean;
+  quoteUrl?: string;
+  projectUrl?: string;
   revisionNote?: string;
   quoteCents?: number;
 }
@@ -54,6 +56,51 @@ const previewLead = (kind: 'admin' | 'quote' | 'project'): LeadCard => ({
   clientEmail: kind === 'admin' ? 'alex@example.com' : '',
   clientPhone: kind === 'admin' ? '250-555-0100' : '',
 });
+
+function CopyLinkButton({ label, url }: { label: string; url: string }) {
+  const field = useRef<HTMLInputElement>(null);
+  const [note, setNote] = useState('');
+  const copy = async () => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(url);
+        setNote('Copied');
+        return;
+      }
+    } catch {
+      /* The clipboard is blocked on some phones. Select the text instead. */
+    }
+    const input = field.current;
+    if (!input) return;
+    input.focus();
+    input.select();
+    try {
+      setNote(document.execCommand('copy') ? 'Copied' : 'Select the link and copy it');
+    } catch {
+      setNote('Select the link and copy it');
+    }
+  };
+  return (
+    <div className="space-y-1">
+      <button type="button" onClick={() => void copy()} className="w-full min-h-11 rounded-xl border border-white/10 bg-[#21252D] px-3 py-2 text-left text-sm text-stone-100">{label}</button>
+      <input ref={field} readOnly value={url} onFocus={(event) => event.currentTarget.select()} className="w-full bg-[#0B0C0E] border border-white/10 rounded-xl px-3 py-2 text-[11px] text-stone-300" />
+      {note && <p className="text-[11px] text-amber-200">{note}</p>}
+    </div>
+  );
+}
+
+function LeadLinks({ quoteUrl, projectUrl }: { quoteUrl?: string; projectUrl?: string }) {
+  const mason = absoluteAppLink('/quote/preview', quoteUrl);
+  const client = absoluteAppLink('/project/preview', projectUrl);
+  return (
+    <div className="space-y-2">
+      <CopyLinkButton label="Copy mason quote link" url={mason} />
+      <p className="text-[11px] text-stone-500 leading-relaxed">Send the mason link after assigning.</p>
+      <CopyLinkButton label="Copy client project link" url={client} />
+      <p className="text-[11px] text-stone-500 leading-relaxed">Send the client link after approving.</p>
+    </div>
+  );
+}
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
@@ -92,13 +139,13 @@ function Brief({ lead }: { lead: LeadCard }) {
 export const AdminHome: React.FC<{ email: string | null; role: string | null; authChecking: boolean }> = ({ email, role, authChecking }) => {
   const allow = import.meta.env.VITE_ADMIN_EMAILS ?? '';
   const admin = isAdminEmail(email, allow, role);
-  const [leads, setLeads] = useState<{ id: string; name: string; status: string; jobs: string }[]>([]);
+  const [leads, setLeads] = useState<{ id: string; name: string; status: string; jobs: string; quoteUrl?: string; projectUrl?: string }[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [signInEmail, setSignInEmail] = useState('');
 
   useEffect(() => {
     if (!admin) return;
-    void quoteWorkflow<{ leads: { id: string; name: string; status: string; jobs: string }[] }>('adminList', {}, true)
+    void quoteWorkflow<{ leads: { id: string; name: string; status: string; jobs: string; quoteUrl?: string; projectUrl?: string }[] }>('adminList', {}, true)
       .then((payload) => setLeads(payload.leads ?? []))
       .catch((err) => setMessage(err.message));
   }, [admin]);
@@ -123,11 +170,14 @@ export const AdminHome: React.FC<{ email: string | null; role: string | null; au
       <h2 className="font-serif text-xl font-bold">Leads</h2>
       {leads.length === 0 && <p className="text-sm text-stone-400">{message || 'No leads yet.'}</p>}
       {leads.map((lead) => (
-        <a key={lead.id} href={`/admin/leads/${lead.id}`} className="block bg-[#121316] rounded-3xl p-4 border border-white/10">
-          <p className="text-sm font-semibold text-stone-100">{lead.name}</p>
-          <p className="text-[11px] text-stone-400 mt-1">{lead.jobs}</p>
-          <p className="text-[11px] text-amber-300 mt-2">Review & assign · {lead.status}</p>
-        </a>
+        <div key={lead.id} className="bg-[#121316] rounded-3xl p-4 border border-white/10 space-y-3">
+          <a href={`/admin/leads/${lead.id}`} className="block">
+            <p className="text-sm font-semibold text-stone-100">{lead.name}</p>
+            <p className="text-[11px] text-stone-400 mt-1">{lead.jobs}</p>
+            <p className="text-[11px] text-amber-300 mt-2">{leadStatusLabel(lead.status)}</p>
+          </a>
+          <LeadLinks quoteUrl={lead.quoteUrl} projectUrl={lead.projectUrl} />
+        </div>
       ))}
     </Shell>
   );
@@ -151,15 +201,15 @@ export const AdminLeadPage: React.FC<{ leadId: string; email: string | null; rol
 
   const assign = async () => {
     if (preview) {
-      setMessage(`Quote link ready for ${masonEmail || 'the mason'}.`);
+      setMessage(MANUAL_EMAIL_NOTE);
       setLead((current) => current ? { ...current, status: 'assigned' } : current);
       return;
     }
     setBusy(true);
     try {
-      const payload = await quoteWorkflow<{ lead: LeadCard }>('assign', { leadId, masonEmail, carpenterEmail }, true);
+      const payload = await quoteWorkflow<{ lead: LeadCard; emailSent?: boolean; emailNote?: string }>('assign', { leadId, masonEmail, carpenterEmail }, true);
       setLead(payload.lead);
-      setMessage('The tradesperson has the quote link.');
+      setMessage(payload.emailSent ? 'Assigned. Copy the mason link and send it.' : (payload.emailNote || MANUAL_EMAIL_NOTE));
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'Could not assign.');
     } finally {
@@ -170,14 +220,14 @@ export const AdminLeadPage: React.FC<{ leadId: string; email: string | null; rol
   const approve = async () => {
     if (preview) {
       setLead((current) => current ? { ...current, status: 'approved' } : current);
-      setMessage('The client has the project link.');
+      setMessage(MANUAL_EMAIL_NOTE);
       return;
     }
     setBusy(true);
     try {
-      const payload = await quoteWorkflow<{ lead: LeadCard }>('approve', { leadId }, true);
+      const payload = await quoteWorkflow<{ lead: LeadCard; emailSent?: boolean; emailNote?: string }>('approve', { leadId }, true);
       setLead(payload.lead);
-      setMessage('Approved. The client has their project link.');
+      setMessage(payload.emailSent ? 'Approved. Copy the client link and send it.' : (payload.emailNote || MANUAL_EMAIL_NOTE));
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'Could not approve.');
     } finally {
@@ -204,7 +254,7 @@ export const AdminLeadPage: React.FC<{ leadId: string; email: string | null; rol
 
   return (
     <Shell>
-      <p className="text-[11px] uppercase tracking-wider text-amber-300">Review & assign · {lead.status}</p>
+      <p className="text-[11px] uppercase tracking-wider text-amber-300">Review & assign · {leadStatusLabel(lead.status ?? '')}</p>
       <Photos lead={lead} />
       <Brief lead={lead} />
       {lead.clientEmail && <p className="text-xs text-stone-400">Client: {lead.clientEmail}{lead.clientPhone ? ` · ${lead.clientPhone}` : ''}</p>}
@@ -214,6 +264,7 @@ export const AdminLeadPage: React.FC<{ leadId: string; email: string | null; rol
         <input value={carpenterEmail} onChange={(event) => setCarpenterEmail(event.target.value)} type="email" placeholder="Carpenter email, optional" className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
         <button type="button" onClick={() => void assign()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm">Send quote link</button>
         {lead.status === 'quoted' && <button type="button" onClick={() => void approve()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-emerald-600 text-white font-semibold text-sm">Approve quote</button>}
+        <LeadLinks quoteUrl={lead.quoteUrl} projectUrl={lead.projectUrl} />
         {message && <p className="text-xs text-stone-300">{message}</p>}
       </div>
     </Shell>
@@ -325,6 +376,7 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
         {quoteReady && lead.quoteNotes && <p className="text-sm text-stone-300 leading-relaxed">{lead.quoteNotes}</p>}
         {quoteReady && lead.startDate && <p className="text-sm text-stone-300">Earliest start {lead.startDate}</p>}
         {quoteReady && lead.depositLabel && <p className="text-xs text-stone-400 leading-relaxed">Design & reservation deposit {lead.depositLabel}, credited in full toward your project.</p>}
+        <p className="text-xs text-stone-400 leading-relaxed">Questions? Email <a className="text-amber-300" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a></p>
       </div>
       {lead.paid && (lead.tradesName || lead.tradesEmail) && (
         <div className="bg-[#121316] rounded-3xl p-5 border border-emerald-500/30 space-y-1">

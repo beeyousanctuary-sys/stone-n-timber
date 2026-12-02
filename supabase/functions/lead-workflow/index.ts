@@ -15,6 +15,8 @@ const json = (body: unknown, status = 200) =>
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 
+const MANUAL_EMAIL_NOTE = "Email not sent automatically - copy the link and send it yourself";
+
 const NEXT: Record<string, string[]> = {
   new: ["assigned"],
   pending_mason: ["assigned"],
@@ -132,7 +134,7 @@ function isAdmin(user: { email: string; role: string } | null): boolean {
   return user.role === "admin";
 }
 
-async function present(lead: Record<string, unknown>, audience: "admin" | "quote" | "project") {
+async function present(lead: Record<string, unknown>, audience: "admin" | "quote" | "project", origin = "") {
   const before = await signPhoto((lead.photo_paths as string[] | null)?.[0] ?? null);
   const concept = await signPhoto((lead.concept_image_path as string | null) ?? null);
   const split = splitLabels(lead);
@@ -172,6 +174,8 @@ async function present(lead: Record<string, unknown>, audience: "admin" | "quote
       carpenterEmail: lead.carpenter_email ?? "",
       tradesName: lead.tradesperson_name ?? "",
       tradesPhone: lead.tradesperson_phone ?? "",
+      quoteUrl: `${origin}/quote/${lead.quote_token}`,
+      projectUrl: `${origin}/project/${lead.project_token}`,
     };
   }
   if (audience === "quote") {
@@ -224,19 +228,21 @@ Deno.serve(async (req: Request) => {
       const user = await caller(req);
       if (!isAdmin(user)) return json({ error: "Sign in as an admin to review leads." }, 401);
       if (action === "adminList") {
-        const rows = await rest("leads?select=id,name,status,jobs,created_at&order=created_at.desc&limit=50");
+        const rows = await rest("leads?select=id,name,status,jobs,quote_token,project_token,created_at&order=created_at.desc&limit=50");
         const leads = (Array.isArray(rows) ? rows : []).map((row) => ({
           id: row.id,
           name: row.name,
           status: row.status,
           jobs: Array.isArray(row.jobs) ? row.jobs.map((job: unknown) => labelForJob(String(job))).join(", ") : "",
+          quoteUrl: `${origin}/quote/${row.quote_token}`,
+          projectUrl: `${origin}/project/${row.project_token}`,
         }));
         return json({ leads });
       }
       const lead = await leadBy("id", String(body.leadId ?? ""));
       if (!lead) return json({ error: "Lead not found" }, 404);
 
-      if (action === "adminGet") return json({ lead: await present(lead, "admin") });
+      if (action === "adminGet") return json({ lead: await present(lead, "admin", origin) });
 
       if (action === "assign") {
         const mason = String(body.masonEmail ?? "").trim().toLowerCase();
@@ -254,21 +260,33 @@ Deno.serve(async (req: Request) => {
         const html = `<h2>A Stone &amp; Timber lead is ready for your price</h2>
           <p>Review the brief and send your quote in the app. Please do not reply to this email.</p>
           <p><a href="${link}">Open the quote</a></p>`;
-        await sendMail({ to: [mason, carpenter].filter(Boolean), subject: "Quote request from Stone & Timber", html });
-        return json({ lead: await present(updated, "admin"), quoteUrl: link });
+        const mail = await sendMail({ to: [mason, carpenter].filter(Boolean), subject: "Quote request from Stone & Timber", html });
+        return json({
+          lead: await present(updated, "admin", origin),
+          quoteUrl: link,
+          emailSent: mail.sent,
+          emailNote: mail.sent ? undefined : MANUAL_EMAIL_NOTE,
+        });
       }
 
       if (!canMove(String(lead.status), "approved")) return json({ error: "Approve a quote after it has been submitted." }, 400);
       const updated = await patchLead(String(lead.id), { status: "approved", approved_at: new Date().toISOString() });
       const link = `${origin}/project/${updated.project_token}`;
-      await sendMail({
+      const mail = await sendMail({
         to: [String(lead.email)],
+        replyTo: "stoneandtimbermarketplace@gmail.com",
         subject: "Your design is approved",
         html: `<h2>Your design is approved</h2>
           <p>Your confirmed price is ${escapeHtml(money(Number(updated.quote_total_cents ?? 0)))}. Open your project to review it or pay the design &amp; reservation deposit.</p>
-          <p><a href="${link}">Open your project</a></p>`,
+          <p><a href="${link}">Open your project</a></p>
+          <p>Questions? Email stoneandtimbermarketplace@gmail.com</p>`,
       });
-      return json({ lead: await present(updated, "admin"), projectUrl: link });
+      return json({
+        lead: await present(updated, "admin", origin),
+        projectUrl: link,
+        emailSent: mail.sent,
+        emailNote: mail.sent ? undefined : MANUAL_EMAIL_NOTE,
+      });
     }
 
     if (action === "quoteGet" || action === "quoteSubmit") {
