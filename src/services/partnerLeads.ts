@@ -35,6 +35,10 @@ function asLead(row: LeadRow, beforeUrl: string, conceptUrl: string): Lead {
   const brief = row.brief ?? {};
   const jobs = (row.jobs ?? []) as JobType[];
   const stored = brief.estimate as Estimate | undefined;
+  const storedCraft = String(row.craft ?? brief.craft ?? '');
+  const craftMode: CraftMode = storedCraft === 'stone' || storedCraft === 'harmony' || storedCraft === 'timber'
+    ? storedCraft
+    : 'stone';
   const timberAccents = Array.isArray(brief.timberAccents)
     ? brief.timberAccents as TimberAccent[]
     : jobs.filter((job): job is TimberAccent => isTimberAccent(job));
@@ -49,26 +53,26 @@ function asLead(row: LeadRow, beforeUrl: string, conceptUrl: string): Lead {
     phone: row.phone ?? '',
     location: row.location ?? '',
     designMode: (brief.designMode as DesignMode) ?? 'auto',
-    craftMode: (row.craft as CraftMode) ?? 'harmony',
-    craftBalance: 'harmony',
-    craft: (brief.craft as Lead['craft']) ?? 'stone',
+    craftMode,
+    craftBalance: craftMode === 'harmony' ? 'harmony' : craftMode === 'timber' ? 'pure_timber' : 'pure_stone',
+    craft: craftMode === 'timber' ? 'timber' : 'stone',
     projectType: (brief.projectType as Lead['projectType']) ?? (jobs[0] as Lead['projectType']) ?? 'patio',
     selectedJobs: jobs,
     projectSqft,
     projects: Array.isArray(brief.projects) ? brief.projects as ProjectScope[] : [],
     timberAccents,
-    privacyScreenLf: Number(brief.privacyScreenLf ?? 16),
-    timberStepCount: Number(brief.timberStepCount ?? 4),
+    privacyScreenLf: timberAccents.includes('privacy_screen') ? Number(brief.privacyScreenLf ?? 16) : 0,
+    timberStepCount: timberAccents.includes('timber_steps') ? Number(brief.timberStepCount ?? 4) : 0,
     stoneStyle: (prefs.stoneStyle as Lead['stoneStyle']) ?? 'BC Basalt Flagstone',
     pavingType: (prefs.pavingType as Lead['pavingType']) ?? 'BC Basalt Flagstone',
     kitchenLayout: (prefs.kitchenLayout as Lead['kitchenLayout']) ?? '8ft Straight Stone Island with Built-in Grill',
     countertopType: (prefs.countertopType as Lead['countertopType']) ?? 'Flamed Black Granite',
     mantelType: (prefs.mantelType as Lead['mantelType']) ?? 'Rough-Sawn Douglas Fir (6x8)',
     hearthType: (prefs.hearthType as Lead['hearthType']) ?? 'Flamed Black Basalt Slab',
-    timberType: (prefs.timberType as Lead['timberType']) ?? 'Live-Edge Western Red Cedar',
+    timberType: (brief.timberType as Lead['timberType']) ?? (prefs.timberType as Lead['timberType']) ?? (prefs.Timber as Lead['timberType']) ?? 'Live-Edge Western Red Cedar',
     colorProfile: (prefs.colorProfile as Lead['colorProfile']) ?? 'Coastal Charcoal / Basalt',
     stoneProfile: (prefs.stoneProfile as Lead['stoneProfile']) ?? 'Open to Trades Recommendation',
-    timberTone: (prefs.timberTone as Lead['timberTone']) ?? 'Natural Cedar',
+    timberTone: (brief.timberTone as Lead['timberTone']) ?? (prefs.timberTone as Lead['timberTone']) ?? 'Natural Cedar',
     palette: (brief.palette as PaletteId) ?? 'dark',
     comfortBudget: (brief.comfortBudget as ComfortBudget) ?? 'to30',
     budget: (row.budget_tier as BudgetTier) ?? 'tier2',

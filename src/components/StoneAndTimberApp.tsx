@@ -1028,7 +1028,7 @@ const SubmittedStatusCard: React.FC<{ lead: Lead; onAccept: () => void; onNewPro
         <SpecRow key={project.job} label={projectTypeLabel(project.job)} value={`${project.sqft} sq ft · ${project.stone}`} />
       ))}
       {(!lead.projects || lead.projects.length === 0) && <SpecRow label="Stone project" value={projectTypeLabel(lead.projectType)} />}
-      {lead.timberAccents?.length > 0 && <SpecRow label="Timber accents" value={lead.timberAccents.map((accent) => jobTypeLabel(accent)).join(', ')} />}
+      {lead.timberAccents?.length > 0 && <SpecRow label="Timber accents" value={[lead.timberAccents.map((accent) => jobTypeLabel(accent)).join(', '), lead.timberType, lead.timberTone].filter(Boolean).join(' · ')} />}
       <SpecRow label="Stone" value={lead.stoneStyle} />
       <SpecRow label="Estimate" value={lead.estimate?.low ? formatRange(lead.estimate.low, lead.estimate.high) : budgetTierLabel(lead.budget)} />
       <SpecRow label="Location" value={lead.location} />
@@ -1189,7 +1189,7 @@ const MasonLeadCard: React.FC<{ lead: Lead; onClaim: (id: string, bid: MasonBid)
           {lead.palette && <SpecRow label="Colour" value={paletteLabel(lead.palette)} />}
           {lead.comfortBudget && <SpecRow label="Budget in mind" value={comfortBudgetLabel(lead.comfortBudget)} />}
           {(!lead.projects || lead.projects.length === 0) && <SpecRow label="Stone" value={lead.stoneStyle} />}
-          {accents.length > 0 && <SpecRow label="Timber accents" value={accents.map((accent) => jobTypeLabel(accent)).join(', ')} />}
+          {accents.length > 0 && <SpecRow label="Timber accents" value={[accents.map((accent) => jobTypeLabel(accent)).join(', '), lead.timberType, lead.timberTone].filter(Boolean).join(' · ')} />}
           {lead.estimate?.low > 0 && <SpecRow label="Estimate" value={formatRange(lead.estimate.low, lead.estimate.high)} />}
           {lead.notes && <SpecRow label="Client notes" value={lead.notes} />}
         </div>

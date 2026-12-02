@@ -45,10 +45,19 @@ export interface PrefProject {
   stone?: string;
 }
 
+const ACCENT_LEAD: Record<string, string> = {
+  pergola: "Cedar pergola",
+  gazebo: "Cedar gazebo",
+  privacy_screen: "Cedar privacy screen",
+  timber_steps: "Cedar steps",
+  timber_bench: "Cedar bench",
+};
+
 export interface PrefSource {
   jobs?: string[];
   craft?: string | null;
   projects?: PrefProject[];
+  timberAccents?: string[];
   stoneStyle?: unknown;
   pavingType?: unknown;
   timberType?: unknown;
@@ -83,16 +92,48 @@ function has(jobs: Set<string>, ...ids: string[]): boolean {
   return ids.some((id) => jobs.has(id));
 }
 
-function labelOf(job: string): string {
+export function labelForJob(job: string): string {
   return JOB_LABEL[job] ?? job;
 }
 
-export function materialPrefsForLead(source: PrefSource): Record<string, string> {
+export function labelForCraft(craft: string): string {
+  if (craft === "harmony") return "Harmonized mix";
+  if (craft === "stone") return "Stone only";
+  if (craft === "timber") return "Timber";
+  return craft;
+}
+
+function labelOf(job: string): string {
+  return labelForJob(job);
+}
+
+function selectedJobs(source: PrefSource): Set<string> {
   const jobs = new Set((source.jobs ?? []).map((job) => String(job)));
-  const projects = (source.projects ?? []).filter((project) => project && project.job);
-  for (const project of projects) {
-    if (project.job) jobs.add(String(project.job));
+  for (const project of source.projects ?? []) {
+    if (project?.job) jobs.add(String(project.job));
   }
+  for (const accent of source.timberAccents ?? []) {
+    if (TIMBER.has(String(accent))) jobs.add(String(accent));
+  }
+  return jobs;
+}
+
+function accentDetail(job: string, source: PrefSource): string {
+  const bits = [ACCENT_LEAD[job] ?? labelOf(job)];
+  if (job === "privacy_screen" && Number(source.privacyScreenLf) > 0) {
+    bits.push(`${Math.round(Number(source.privacyScreenLf))} ft`);
+  }
+  if (job === "timber_steps" && Number(source.timberStepCount) > 0) {
+    bits.push(`${Math.round(Number(source.timberStepCount))} steps`);
+  }
+  if (!blank(source.timberType)) bits.push(text(source.timberType));
+  if (!blank(source.timberTone)) bits.push(`${text(source.timberTone)} tone`);
+  return bits.join(", ");
+}
+
+export function materialPrefsForLead(source: PrefSource): Record<string, string> {
+  const jobs = selectedJobs(source);
+  const projects = (source.projects ?? []).filter((project) => project && project.job && !TIMBER.has(String(project.job)));
   const timber = [...jobs].some((job) => TIMBER.has(job)) || source.craft === "timber";
   const paving = [...jobs].some((job) => PAVING.has(job));
   const lines: Record<string, string> = {};
@@ -123,8 +164,15 @@ export function materialPrefsForLead(source: PrefSource): Record<string, string>
     lines["Paving"] = pavingStone;
   }
 
-  if (timber && !blank(source.timberType)) lines["Timber"] = text(source.timberType);
-  if (timber && !blank(source.timberTone)) lines["Timber tone"] = text(source.timberTone);
+  if (timber) {
+    const accents = [...jobs].filter((job) => TIMBER.has(job));
+    if (accents.length > 0) {
+      for (const accent of accents) lines[labelOf(accent)] = accentDetail(accent, source);
+    } else {
+      if (!blank(source.timberType)) lines["Timber"] = text(source.timberType);
+      if (!blank(source.timberTone)) lines["Timber tone"] = text(source.timberTone);
+    }
+  }
 
   if (jobs.has("outdoor_kitchen")) {
     if (!blank(source.kitchenLayout)) lines["Kitchen"] = text(source.kitchenLayout);
@@ -136,13 +184,6 @@ export function materialPrefsForLead(source: PrefSource): Record<string, string>
       lines["Hearth"] = text(source.hearthType);
     }
   }
-  if (jobs.has("privacy_screen") && Number(source.privacyScreenLf) > 0) {
-    lines["Privacy screen"] = `${Math.round(Number(source.privacyScreenLf))} ft`;
-  }
-  if (jobs.has("timber_steps") && Number(source.timberStepCount) > 0) {
-    lines["Timber steps"] = String(Math.round(Number(source.timberStepCount)));
-  }
-
   const palette = text(source.palette);
   if (!blank(palette)) lines["Palette"] = PALETTE_LABEL[palette] ?? palette;
   else if (!blank(source.colorProfile)) lines["Palette"] = text(source.colorProfile);
@@ -156,4 +197,63 @@ export function materialPrefsForLead(source: PrefSource): Record<string, string>
   }
 
   return lines;
+}
+
+function keep(value: unknown): boolean {
+  return !blank(value);
+}
+
+/** Stored brief: the chosen craft, and only the fields for jobs the homeowner selected. */
+export function briefForLead(
+  source: Record<string, unknown>,
+  selection: { jobs?: string[]; craft?: string },
+): Record<string, unknown> {
+  const jobs = new Set((selection.jobs ?? []).map((job) => String(job)));
+  const craft = text(selection.craft) || text(source.craft);
+  const projects = Array.isArray(source.projects)
+    ? source.projects.filter((project) => {
+      const job = project && typeof project === "object" ? String((project as PrefProject).job ?? "") : "";
+      return job.length > 0 && jobs.has(job) && !TIMBER.has(job);
+    })
+    : [];
+  const accents = [...jobs].filter((job) => TIMBER.has(job));
+  const brief: Record<string, unknown> = {};
+
+  if (keep(source.designMode)) brief.designMode = source.designMode;
+  const projectType = text(source.projectType);
+  if (projectType && jobs.has(projectType)) brief.projectType = projectType;
+  if (craft) brief.craft = craft;
+  const sqft = Number(source.projectSqft);
+  if (Number.isFinite(sqft) && sqft > 0) brief.projectSqft = Math.round(sqft);
+  if (projects.length > 0) brief.projects = projects;
+  if (accents.length > 0) {
+    brief.timberAccents = accents;
+    if (keep(source.timberType)) brief.timberType = text(source.timberType);
+    if (keep(source.timberTone)) brief.timberTone = text(source.timberTone);
+  }
+  if (jobs.has("privacy_screen") && Number(source.privacyScreenLf) > 0) {
+    brief.privacyScreenLf = Math.round(Number(source.privacyScreenLf));
+  }
+  if (jobs.has("timber_steps") && Number(source.timberStepCount) > 0) {
+    brief.timberStepCount = Math.round(Number(source.timberStepCount));
+  }
+  if (jobs.has("outdoor_kitchen")) {
+    if (keep(source.kitchenLayout)) brief.kitchenLayout = text(source.kitchenLayout);
+    if (keep(source.countertopType)) brief.countertopType = text(source.countertopType);
+  }
+  if (jobs.has("fireplace")) {
+    if (keep(source.mantelType)) brief.mantelType = text(source.mantelType);
+    if (keep(source.hearthType) && !text(source.hearthType).toLowerCase().startsWith("none")) {
+      brief.hearthType = text(source.hearthType);
+    }
+  }
+  if (keep(source.palette)) brief.palette = source.palette;
+  if (keep(source.comfortBudget)) brief.comfortBudget = source.comfortBudget;
+  if (source.verification) brief.verification = source.verification;
+  if (source.estimate && typeof source.estimate === "object") brief.estimate = source.estimate;
+  return brief;
+}
+
+export function labelForBudget(value: string): string {
+  return BUDGET_LABEL[value] ?? value;
 }

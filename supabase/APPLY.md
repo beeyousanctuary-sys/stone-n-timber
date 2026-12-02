@@ -24,3 +24,7 @@ Redeploy `gemini-transform` again. The prompt now lists every stone project with
 ## Redeploy after the lead-email and lawn update
 
 Redeploy both `submit-lead` and `gemini-transform`. `submit-lead` now stores and emails only the material fields for the jobs the homeowner chose. `gemini-transform` now tidies bare dirt into a mown lawn without moving the stone. No new migration.
+
+## Redeploy after the brief filter
+
+Redeploy `submit-lead` again. The stored brief now matches the craft the homeowner chose, keeps the selected timber accent with its wood, and drops lengths and counts for accents they did not pick. The notification email is built only from those filtered labels. No new migration. `gemini-transform` does not need another deploy for this change.

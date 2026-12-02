@@ -3,7 +3,7 @@ import { calculateEstimate, fitToBudget, scopeFromBand, OFFERED_CRAFT_MODES, sto
 import { buildConceptPrompt } from '../supabase/functions/gemini-transform/prompt.ts';
 import { reviewPhoto } from '../src/lib/photoCheck.ts';
 import { designShareUrl } from '../src/lib/shareDesign.ts';
-import { materialPrefsForLead } from '../supabase/functions/submit-lead/leadPrefs.ts';
+import { briefForLead, materialPrefsForLead } from '../supabase/functions/submit-lead/leadPrefs.ts';
 
 function assertEqual(label: string, actual: number, expected: number) {
   if (actual !== expected) {
@@ -187,9 +187,53 @@ for (const leftover of ['kitchenLayout', 'countertopType', 'mantelType', 'hearth
   if (prefText.includes(leftover)) throw new Error(`material prefs still include ${leftover}: ${prefText}`);
 }
 if (!prefs['Patio']?.includes('250') || !prefs['Fire pit']?.includes('80')) throw new Error(`project lines missing: ${prefText}`);
-if (prefs['Timber'] !== 'Live-Edge Western Red Cedar') throw new Error(`timber missing: ${prefText}`);
+if (prefs['Gazebo'] !== 'Cedar gazebo, Live-Edge Western Red Cedar, Natural Cedar tone') {
+  throw new Error(`gazebo line missing: ${prefText}`);
+}
+if (prefs['Timber'] || prefs['Timber tone']) throw new Error(`timber should sit on the accent line: ${prefText}`);
 if (prefs['Palette'] !== 'Dark charcoal') throw new Error(`palette label: ${prefText}`);
 if (prefs['Budget'] !== '$30k – $50k') throw new Error(`budget label: ${prefText}`);
 if (prefs['Project size'] !== '330 sq ft') throw new Error(`size label: ${prefText}`);
+
+const brief = briefForLead({
+  designMode: 'auto',
+  projectType: 'patio',
+  craft: 'stone',
+  projectSqft: 330,
+  projects: [
+    { job: 'patio', sqft: 250, stone: 'BC Basalt Flagstone' },
+    { job: 'firepit', sqft: 80, stone: 'BC Basalt Flagstone' },
+  ],
+  timberAccents: ['gazebo'],
+  timberType: 'Live-Edge Western Red Cedar',
+  timberTone: 'Natural Cedar',
+  privacyScreenLf: 16,
+  timberStepCount: 4,
+  kitchenLayout: '8ft Straight Stone Island with Built-in Grill',
+  mantelType: 'Live-Edge Western Red Cedar',
+  palette: 'dark',
+  comfortBudget: 'to50',
+  estimate: { low: 34350, high: 50000 },
+}, { jobs: ['patio', 'firepit', 'gazebo'], craft: 'harmony' });
+const briefText = JSON.stringify(brief);
+if (brief.craft !== 'harmony') throw new Error(`brief craft should match the selection: ${briefText}`);
+for (const leftover of ['privacyScreenLf', 'timberStepCount', 'kitchenLayout', 'mantelType']) {
+  if (leftover in brief) throw new Error(`brief still includes ${leftover}: ${briefText}`);
+}
+if (!Array.isArray(brief.timberAccents) || brief.timberAccents.join(',') !== 'gazebo') {
+  throw new Error(`brief accents: ${briefText}`);
+}
+if (brief.timberType !== 'Live-Edge Western Red Cedar' || brief.timberTone !== 'Natural Cedar') {
+  throw new Error(`brief timber: ${briefText}`);
+}
+
+const screenBrief = briefForLead({
+  privacyScreenLf: 16,
+  timberStepCount: 4,
+  timberType: 'Live-Edge Western Red Cedar',
+  timberTone: 'Natural Cedar',
+}, { jobs: ['patio', 'privacy_screen'], craft: 'harmony' });
+if (screenBrief.privacyScreenLf !== 16) throw new Error('a selected privacy screen should keep its length');
+if ('timberStepCount' in screenBrief) throw new Error('unselected timber steps should stay off the brief');
 
 console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; estate high ${estate.high}; scope prompt OK`);
