@@ -8,7 +8,8 @@ import { DAILY_DESIGN_LIMIT_COPY, isDailyDesignLimit } from '../src/lib/designLi
 import { briefForLead, JOB_LABEL, materialPrefsForLead } from '../supabase/functions/submit-lead/leadPrefs.ts';
 import { JOB_LABEL as workflowJobLabels, labelForJob } from '../supabase/functions/lead-workflow/jobLabels.ts';
 import { clientCanSeeQuote as edgeCanSeeQuote } from '../supabase/functions/lead-workflow/clientQuote.ts';
-import { canTransition, clientCanSeeQuote, depositForQuote, checkoutOffer, leadStatusLabel, masonCanQuote, quoteClosedMessage, quoteRequestHeading, authRedirect, isAdminEmail, parseAllowlist, PARTNER_TERMS, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL, validContactEmail, validPhone } from '../src/lib/quoteFlow.ts';
+import { canTransition, clientCanSeeQuote, depositForQuote, checkoutOffer, leadStatusLabel, masonCanQuote, quoteClosedMessage, quoteRequestHeading, authRedirect, isAdminEmail, parseAllowlist, PARTNER_TERMS, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL, validContactEmail, validPhone, impliedDepositCopy, depositComesOff, PREPARING_QUOTE } from '../src/lib/quoteFlow.ts';
+import { planClientMail, preparingLetter, priceReadyLetter, reminderLetter, depositCentsFromQuote } from '../supabase/functions/lead-workflow/clientMail.ts';
 import { parseMasonContact, tradesForClient, validContactEmail as edgeEmail, validPhone as edgePhone } from '../supabase/functions/lead-workflow/contact.ts';
 import { adminConnectMail, adminRecipients } from '../supabase/functions/stripe-webhook/depositNotice.ts';
 import { destinationAfterAuth, readAuthCallback } from '../src/lib/authCallback.ts';
@@ -679,6 +680,55 @@ if (!/tradesperson_company/.test(contactMigration) || !/mason_connect_token/.tes
 }
 if (!workflow.includes('parseMasonContact') || !workflow.includes('action === "connectGet"') || !workflow.includes('masonSafe({ lead: await present(lead, "connect"')) {
   throw new Error('the connect link must be a separate token and must not return the client project link');
+}
+if (PREPARING_QUOTE !== 'Your local mason is preparing your quote') throw new Error('the project page heading drifted');
+if (depositComesOff('$1,920') !== "$1,920 today comes off your local mason's final price.") throw new Error('the deposit credit line drifted');
+const implied = impliedDepositCopy(12_000, 20_000);
+if (!implied.includes('$720') || !implied.includes('$1,200') || !implied.includes('credited in full') || /\bfee\b/i.test(implied)) {
+  throw new Error(`the concept screen should show the 6% deposit range: ${implied}`);
+}
+const ready = priceReadyLetter({ email: 'alex@example.com', projectUrl: 'https://example.com/project/abc', depositCents: depositCentsFromQuote(1_200_000) });
+if (!ready.subject.includes('$720') || /\bfee\b/i.test(ready.subject + ready.html) || !ready.html.includes('https://example.com/project/abc')) {
+  throw new Error('the price-ready email needs the deposit in the subject and the project link');
+}
+const preparing = preparingLetter({ email: 'alex@example.com', projectUrl: 'https://example.com/project/abc' });
+if (preparing.subject !== PREPARING_QUOTE || !preparing.html.includes(PREPARING_QUOTE)) throw new Error('the brief email should match the project page');
+const reminder = reminderLetter({ email: 'alex@example.com', projectUrl: 'https://example.com/project/abc', depositCents: 72_000 });
+if (/\bfee\b/i.test(reminder.html) || reminder.html.includes('mason@')) throw new Error('the reminder is for the client only');
+const forward = planClientMail({
+  letter: preparing,
+  mailFrom: '',
+  resendKey: 'test-key',
+  adminEmails: 'Owner@Example.com',
+  notifyFallback: 'fallback@example.com',
+});
+if (forward.mode !== 'forward' || forward.subject !== `Forward to client: ${PREPARING_QUOTE}` || !forward.html.startsWith('<p><strong>Forward this email to alex@example.com</strong></p>') || !forward.html.endsWith(preparing.html) || forward.to.join(',') !== 'owner@example.com') {
+  throw new Error('without MAIL_FROM the admin gets a ready-to-forward copy');
+}
+const direct = planClientMail({
+  letter: ready,
+  mailFrom: 'Stone & Timber <hello@stoneandtimber.example>',
+  resendKey: 'test-key',
+  adminEmails: 'owner@example.com',
+  notifyFallback: 'fallback@example.com',
+});
+if (direct.mode !== 'client' || direct.to.join(',') !== 'alex@example.com' || direct.subject !== ready.subject || direct.html !== ready.html) {
+  throw new Error('a configured MAIL_FROM sends the letter straight to the client');
+}
+const unsent = planClientMail({ letter: ready, mailFrom: '', resendKey: '', adminEmails: '', notifyFallback: '' });
+if (unsent.mode !== 'unsent') throw new Error('missing mail config should not pretend the email was sent');
+const mailCopies = [
+  '../supabase/functions/submit-lead/clientMail.ts',
+  '../supabase/functions/stripe-webhook/clientMail.ts',
+  '../supabase/functions/deposit-reminder/clientMail.ts',
+].map((path) => readFileSync(new URL(path, import.meta.url), 'utf8'));
+const canonicalMail = readFileSync(new URL('../supabase/functions/lead-workflow/clientMail.ts', import.meta.url), 'utf8');
+if (mailCopies.some((copy) => copy !== canonicalMail)) throw new Error('client mail helper copies drifted');
+const reminderMigration = readFileSync(new URL('../supabase/migrations/20261202234500_deposit_reminder.sql', import.meta.url), 'utf8');
+if (!/add column if not exists deposit_reminder_sent_at/i.test(reminderMigration)) throw new Error('the reminder needs an idempotent timestamp');
+const reminderFn = readFileSync(new URL('../supabase/functions/deposit-reminder/index.ts', import.meta.url), 'utf8');
+if (!reminderFn.includes('x-reminder-secret') || !reminderFn.includes('deposit_reminder_sent_at') || reminderFn.includes('mason_email')) {
+  throw new Error('the reminder must be secret-gated, sent once, and must not email the mason');
 }
 if (!quoteClosedMessage('booked').includes('already booked')) {
   throw new Error('a booked quote link needs a plain message');

@@ -35,7 +35,12 @@ await shot('mobile-390-indoor', 390, 844, `${base}/`, async (page) => {
 });
 await shot('tablet-768-indoor', 768, 1024, `${base}/`, (page) => page.getByRole('button', { name: 'Indoor' }).click());
 await shot('mobile-390-swatches', 390, 844, `${base}/`, (page) => page.getByRole('button', { name: 'Prefer a specific stone?' }).click());
-await shot('mobile-390-result', 390, 844, `${base}/?preview=concept`);
+await shot('mobile-390-result', 390, 844, `${base}/?preview=concept`, async (page) => {
+  const deposit = await page.getByText('Design & reservation deposit', { exact: false }).count();
+  const credit = await page.getByText('credited in full', { exact: false }).count();
+  const fee = await page.getByText(/\bfee\b/i).count();
+  if (!deposit || !credit || fee) throw new Error('the concept screen should show the 6% deposit before the brief is sent');
+});
 await shot('mobile-390-trades', 390, 844, `${base}/trades`, async (page) => {
   const code = await page.getByRole('button', { name: 'Use a 6-digit code instead' }).count();
   if (!code) throw new Error('trades sign-in should offer a 6-digit code');
@@ -84,8 +89,10 @@ await shot('mobile-390-quote', 390, 844, `${base}/quote/preview`, async (page) =
 });
 await shot('mobile-390-project', 390, 844, `${base}/project/preview`, async (page) => {
   const mason = await page.getByText('Harbour Stone').count();
-  const pay = await page.getByRole('button', { name: 'Pay deposit to lock in your project' }).count();
-  if (mason || !pay) throw new Error('the client project page hides the mason until the deposit is paid');
+  const pay = await page.getByRole('button', { name: 'Pay $1,920 deposit' }).count();
+  const credit = await page.getByText('$1,920 today comes off your local mason\'s final price').count();
+  const disclosure = await page.getByText('credited in full toward that final price', { exact: false }).count();
+  if (mason || !pay || !credit || !disclosure) throw new Error('the deposit button shows the amount, and the mason stays hidden until it is paid');
 });
 await shot('mobile-390-paid', 390, 844, `${base}/project/paid`, async (page) => {
   const company = await page.getByText('Harbour Stone Co.').count();
@@ -100,6 +107,11 @@ await shot('mobile-390-connect', 390, 844, `${base}/connect/preview`, async (pag
   const project = await page.getByRole('button', { name: 'Copy client project link' }).count();
   const heading = await page.getByRole('heading', { name: 'Alex Morgan' }).count();
   if (!email || !phone || !heading || project) throw new Error('the connected page shows the client and not the project link');
+});
+await shot('mobile-390-waiting', 390, 844, `${base}/project/waiting`, async (page) => {
+  const heading = await page.getByRole('heading', { name: 'Your local mason is preparing your quote' }).count();
+  const pay = await page.getByRole('button', { name: /Pay / }).count();
+  if (!heading || pay) throw new Error('a new project should say a local mason is preparing the quote');
 });
 await shot('mobile-390-preparing', 390, 844, `${base}/project/preparing`, async (page) => {
   const waiting = await page.getByText('Your mason has sent a quote, final review in progress').count();

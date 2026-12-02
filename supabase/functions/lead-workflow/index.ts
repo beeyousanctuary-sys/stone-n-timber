@@ -1,5 +1,6 @@
 import { clientCanSeeQuote } from "./clientQuote.ts";
 import { labelForJob } from "./jobLabels.ts";
+import { deliverClientMail, priceReadyLetter } from "./clientMail.ts";
 import { parseMasonContact, tradesForClient } from "./contact.ts";
 import { appOrigin, escapeHtml, money, sendMail } from "./mail.ts";
 import { stripeProvider } from "./payments.ts";
@@ -313,15 +314,14 @@ Deno.serve(async (req: Request) => {
       if (!canMove(String(lead.status), "approved")) return json({ error: "Approve a quote after it has been submitted." }, 400);
       const updated = await patchLead(String(lead.id), { status: "approved", approved_at: new Date().toISOString() });
       const link = `${origin}/project/${updated.project_token}`;
-      const mail = await sendMail({
-        to: [String(lead.email)],
-        replyTo: "stoneandtimbermarketplace@gmail.com",
-        subject: "Your design is approved",
-        html: `<h2>Your design is approved</h2>
-          <p>Your confirmed price is ${escapeHtml(money(Number(updated.quote_total_cents ?? 0)))}. Open your project to review it or pay the design &amp; reservation deposit.</p>
-          <p><a href="${link}">Open your project</a></p>
-          <p>Questions? Email stoneandtimbermarketplace@gmail.com</p>`,
-      });
+      const deposit = Number(updated.deposit_cents) > 0
+        ? Number(updated.deposit_cents)
+        : depositCents(Number(updated.quote_total_cents ?? 0)).depositCents;
+      const mail = await deliverClientMail(priceReadyLetter({
+        email: String(updated.email),
+        projectUrl: link,
+        depositCents: deposit,
+      }));
       return json({
         lead: await present(updated, "admin", origin),
         projectUrl: link,
@@ -373,6 +373,11 @@ Deno.serve(async (req: Request) => {
           <p>Stone ${escapeHtml(money(stone))}${timber > 0 ? `, timber ${escapeHtml(money(timber))}` : ""}. Total ${escapeHtml(money(total))}. Open the admin page to copy the client project link.</p>
           <p><a href="${adminLink}">Review in admin</a></p>`,
       });
+      await deliverClientMail(priceReadyLetter({
+        email: String(updated.email),
+        projectUrl: `${origin}/project/${updated.project_token}`,
+        depositCents: fees.depositCents,
+      }));
       return json(masonSafe({ ok: true, lead: await present(updated, "quote", origin) }));
     }
 

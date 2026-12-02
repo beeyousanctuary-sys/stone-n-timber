@@ -1,3 +1,4 @@
+import { deliverClientMail } from "./clientMail.ts";
 import { adminConnectMail, adminRecipients } from "./depositNotice.ts";
 
 function escapeHtml(value: string): string {
@@ -89,13 +90,17 @@ Deno.serve(async (req: Request) => {
   const masonEmail = String(updated.tradesperson_email || updated.mason_email || "");
   const masonPhone = String(updated.tradesperson_phone || "");
   const masonAddress = String(updated.tradesperson_address || "");
-  await sendMail([String(updated.email)], "Your project is booked", `<h2>Your design &amp; reservation deposit is received</h2>
-    <p>It is credited in full toward your project.</p>
-    <p><strong>${escapeHtml(company)}</strong><br/>
-    ${escapeHtml(masonEmail)}<br/>
-    ${escapeHtml(masonPhone)}<br/>
-    ${escapeHtml(masonAddress)}</p>
-    ${projectLink ? `<p><a href="${projectLink}">Open your project</a></p>` : ""}`);
+  await deliverClientMail({
+    clientEmail: String(updated.email),
+    subject: "Your project is booked",
+    html: `<h2>Your design &amp; reservation deposit is received</h2>
+      <p>It is credited in full toward your project.</p>
+      <p><strong>${escapeHtml(company)}</strong><br/>
+      ${escapeHtml(masonEmail)}<br/>
+      ${escapeHtml(masonPhone)}<br/>
+      ${escapeHtml(masonAddress)}</p>
+      ${projectLink ? `<p><a href="${projectLink}">Open your project</a></p>` : ""}`,
+  });
   const admins = adminRecipients(
     Deno.env.get("ADMIN_EMAILS") ?? "",
     Deno.env.get("LEAD_NOTIFY_EMAIL") || "rockstarmasonryltd@gmail.com",
