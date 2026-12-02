@@ -148,11 +148,29 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
+function PhotoSlot({ src, alt }: { src?: string; alt: string }) {
+  const [attempt, setAttempt] = useState(0);
+  if (!src) return null;
+  return (
+    <img
+      key={`${src}:${attempt}`}
+      src={src}
+      alt={alt}
+      referrerPolicy="no-referrer"
+      decoding="async"
+      className="w-full h-36 object-cover rounded-2xl bg-[#121316]"
+      onError={() => {
+        if (attempt < 2) setAttempt((current) => current + 1);
+      }}
+    />
+  );
+}
+
 function Photos({ lead }: { lead: LeadCard }) {
   return (
     <div className="grid grid-cols-2 gap-2">
-      {lead.beforeUrl && <img src={lead.beforeUrl} alt="Before" className="w-full h-36 object-cover rounded-2xl bg-[#121316]" />}
-      {lead.conceptUrl && <img src={lead.conceptUrl} alt="Design" className="w-full h-36 object-cover rounded-2xl bg-[#121316]" />}
+      <PhotoSlot src={lead.beforeUrl} alt="Before" />
+      <PhotoSlot src={lead.conceptUrl} alt="Design" />
     </div>
   );
 }
@@ -433,7 +451,13 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
 
   useEffect(() => {
     if (preview) return;
-    void quoteWorkflow<{ lead: LeadCard }>('projectGet', { token }).then((payload) => setLead(payload.lead)).catch((err) => setMessage(err.message));
+    let cancel = false;
+    void quoteWorkflow<{ lead: LeadCard }>('projectGet', { token }).then((payload) => {
+      if (!cancel) setLead(payload.lead);
+    }).catch((err) => {
+      if (!cancel) setMessage(err.message);
+    });
+    return () => { cancel = true; };
   }, [preview, token]);
 
   const pay = async () => {

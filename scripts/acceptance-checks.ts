@@ -13,6 +13,8 @@ import { planClientMail, preparingLetter, priceReadyLetter, reminderLetter, depo
 import { parseMasonContact, tradesForClient, validContactEmail as edgeEmail, validPhone as edgePhone } from '../supabase/functions/lead-workflow/contact.ts';
 import { adminConnectMail, adminRecipients } from '../supabase/functions/stripe-webhook/depositNotice.ts';
 import { destinationAfterAuth, readAuthCallback } from '../src/lib/authCallback.ts';
+import { commitCustomMeasure } from '../src/lib/customSize.ts';
+import { conceptPath, storageSignUrl } from '../supabase/functions/lead-workflow/signedPhoto.ts';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -730,6 +732,15 @@ const reminderFn = readFileSync(new URL('../supabase/functions/deposit-reminder/
 if (!reminderFn.includes('x-reminder-secret') || !reminderFn.includes('deposit_reminder_sent_at') || reminderFn.includes('mason_email')) {
   throw new Error('the reminder must be secret-gated, sent once, and must not email the mason');
 }
+if (commitCustomMeasure('120', 20, 2000) !== 120) throw new Error('a typed 120 must stay 120');
+if (commitCustomMeasure('1', 20, 2000) !== 20 || commitCustomMeasure('9000', 20, 2000) !== 2000) throw new Error('custom sizes clamp only to the min and max');
+if (commitCustomMeasure('', 20, 2000) !== null || commitCustomMeasure('12', 20, 2000) !== 20) throw new Error('an unfinished custom size should not invent a preset');
+const signed = storageSignUrl('https://example.supabase.co', '/object/sign/lead-photos/id/concept.jpg?token=ab+cd');
+if (!signed.startsWith('https://example.supabase.co/storage/v1/object/sign/') || !signed.includes('token=ab%2Bcd')) {
+  throw new Error('signed photo URLs must keep the storage token');
+}
+if (conceptPath(null, ['a/before.jpg', 'a/concept.jpg']) !== 'a/concept.jpg') throw new Error('the design photo can live beside the before photo');
+if (conceptPath('a/concept.webp', ['a/before.jpg', 'a/other.jpg']) !== 'a/concept.webp') throw new Error('the named design path wins');
 if (!quoteClosedMessage('booked').includes('already booked')) {
   throw new Error('a booked quote link needs a plain message');
 }
