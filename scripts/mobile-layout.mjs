@@ -1,0 +1,29 @@
+import { chromium } from 'playwright-core';
+import { mkdir } from 'node:fs/promises';
+
+const base = process.env.LAYOUT_BASE ?? 'http://127.0.0.1:4173';
+const out = process.env.LAYOUT_OUT ?? '/opt/cursor/artifacts';
+const chrome = process.env.CHROME_PATH ?? '/usr/local/bin/google-chrome';
+
+await mkdir(out, { recursive: true });
+const browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+
+async function shot(name, width, height, url, prep) {
+  const page = await browser.newPage({ viewport: { width, height } });
+  await page.goto(url, { waitUntil: 'networkidle' });
+  if (prep) await prep(page);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
+  await page.screenshot({ path: `${out}/${name}.png`, fullPage: true });
+  await page.close();
+  if (overflow) throw new Error(`${name} overflows horizontally`);
+  console.log(`${name} ok`);
+}
+
+await shot('mobile-390-form', 390, 844, `${base}/`);
+await shot('mobile-390-swatches', 390, 844, `${base}/`, (page) => page.getByRole('button', { name: 'Prefer a specific stone?' }).click());
+await shot('mobile-390-result', 390, 844, `${base}/?preview=concept`);
+await shot('mobile-390-trades', 390, 844, `${base}/trades`);
+await shot('tablet-768-form', 768, 1024, `${base}/`);
+await shot('tablet-768-result', 768, 1024, `${base}/?preview=concept`);
+await shot('tablet-768-trades', 768, 1024, `${base}/trades`);
+await browser.close();

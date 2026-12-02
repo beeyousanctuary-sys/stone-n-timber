@@ -77,6 +77,9 @@ import {
   stoneForPalette,
   paletteLabel,
   comfortBudgetLabel,
+  fitToBudget,
+  comfortBudgetCap,
+  budgetThatCovers,
   MANTEL_OPTIONS,
   HEARTH_OPTIONS,
   KITCHEN_LAYOUT_OPTIONS,
@@ -102,7 +105,7 @@ import { isStaffRole, isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { submitLeadToServer } from '@/services/submitLead';
 import { fetchPartnerLeads, updatePartnerLead } from '@/services/partnerLeads';
 import { formatCadFromCents } from '@/lib/commissionMath';
-import { photoProblem, sharpnessScore } from '@/lib/photoCheck';
+import { reviewPhoto, sharpnessScore } from '@/lib/photoCheck';
 
 const LOCATION_OPTIONS = [
   'Victoria / Oak Bay',
@@ -171,6 +174,9 @@ export const StoneAndTimberApp: React.FC = () => {
   const [privacyScreenLf, setPrivacyScreenLf] = useState(16);
   const [timberStepCount, setTimberStepCount] = useState(4);
   const [photoError, setPhotoError] = useState<string | null>(null);
+  const [photoWarning, setPhotoWarning] = useState<string | null>(null);
+  const [holdSelections, setHoldSelections] = useState(false);
+  const [layoutPreview] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('preview') === 'concept');
   const [shareNote, setShareNote] = useState<string | null>(null);
   const [sharedVisit] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('design') === 'yours');
   const [kitchenLayout, setKitchenLayout] = useState<KitchenLayout>('8ft Straight Stone Island with Built-in Grill');
@@ -273,10 +279,11 @@ export const StoneAndTimberApp: React.FC = () => {
   useEffect(() => () => { if (loaderTimerRef.current) clearInterval(loaderTimerRef.current); }, []);
 
   useEffect(() => {
+    if (holdSelections) return;
     setProjects((prev) => prev.map((project) => (
       project.stoneLocked ? project : { ...project, stone: stoneForPalette(project.job, palette, comfortBudget) }
     )));
-  }, [palette, comfortBudget]);
+  }, [palette, comfortBudget, holdSelections]);
 
   const handlePhotoSelect = (file: File) => {
     if (!file.type.startsWith('image/')) return;
@@ -298,13 +305,16 @@ export const StoneAndTimberApp: React.FC = () => {
           const data = ctx.getImageData(0, 0, sampleW, sampleH).data;
           sharpness = sharpnessScore(data, sampleW, sampleH);
         }
-        const problem = photoProblem(img.naturalWidth, img.naturalHeight, sharpness);
-        if (problem) {
+        const review = reviewPhoto(img.naturalWidth, img.naturalHeight, sharpness);
+        if (review.blocked) {
           setPhoto(null);
-          setPhotoError(problem);
+          setPhotoError(review.blocked);
+          setPhotoWarning(null);
           return;
         }
         setPhoto(dataUrl);
+        setPhotoError(null);
+        setPhotoWarning(review.warning);
         setImageAspectRatio(img.naturalWidth / img.naturalHeight);
       };
       img.src = dataUrl;
@@ -319,6 +329,7 @@ export const StoneAndTimberApp: React.FC = () => {
   };
 
   const toggleProject = (job: StoneJob) => {
+    setHoldSelections(false);
     setProjects((prev) => {
       if (prev.some((project) => project.job === job)) return prev.filter((project) => project.job !== job);
       const scope = scopeFromBand(job, 'm');
@@ -327,12 +338,46 @@ export const StoneAndTimberApp: React.FC = () => {
   };
 
   const updateProject = (job: StoneJob, patch: Partial<ProjectScope>) => {
+    setHoldSelections(false);
     setProjects((prev) => prev.map((project) => project.job === job ? { ...project, ...patch } : project));
   };
 
   const toggleAccent = (accent: TimberAccent) => {
+    setHoldSelections(false);
     setTimberAccents((prev) => prev.includes(accent) ? prev.filter((item) => item !== accent) : [...prev, accent]);
   };
+
+  const activeAccents = craftMode === 'harmony' ? timberAccents : [];
+  const fit = useMemo(() => fitToBudget({
+    craft: 'stone',
+    projectType: primary?.job ?? 'patio',
+    selectedJobs: projects.map((project) => project.job),
+    stone: leadStone,
+    pavingType: leadStone,
+    kitchenLayout,
+    countertopType,
+    mantel,
+    hearth,
+    timberType,
+    budget: 'tier2',
+    crossCraftAddOn,
+    projectSqft: projects.reduce((sum, project) => sum + project.sqft, 0),
+    projects,
+    timberAccents: activeAccents,
+    privacyScreenLf,
+    timberStepCount,
+  }, palette, comfortBudget), [primary, leadStone, projects, kitchenLayout, countertopType, mantel, hearth, timberType, crossCraftAddOn, activeAccents, privacyScreenLf, timberStepCount, palette, comfortBudget]);
+
+  const cap = comfortBudgetCap(comfortBudget);
+  const overBudget = estimate.high > cap;
+  const useFit = overBudget && !holdSelections && fit.changed;
+  const designProjects = useFit ? fit.projects : projects;
+  const designAccents = useFit ? fit.timberAccents : activeAccents;
+  const designEstimate = useFit ? fit.estimate : estimate;
+  const planFits = designEstimate.high <= cap;
+  const fitNote = overBudget && !holdSelections
+    ? `Your selections run ${formatRange(estimate.low, estimate.high)}; we fitted the design to your ${comfortBudgetLabel(comfortBudget)} budget${fit.changes.length ? ` by ${fit.changes.join(', ')}` : ''}.${fit.fits ? '' : ' That is still above the budget, so raise it or remove a piece before continuing.'}`
+    : null;
 
   const handleGenerate = async () => {
     if (!photo) return;
@@ -342,7 +387,8 @@ export const StoneAndTimberApp: React.FC = () => {
     setGenError(null);
     setTransformedImage(null);
     setVerification(null);
-    const messages = buildLoaderMessages(projects.map((project) => projectTypeLabel(project.job).toLowerCase()).join(' and ') || 'stonework');
+    if (!planFits) return;
+    const messages = buildLoaderMessages(designProjects.map((project) => projectTypeLabel(project.job).toLowerCase()).join(' and ') || 'stonework');
     setLoaderMessages(messages);
     loaderTimerRef.current = setInterval(() => setLoaderMsgIndex((prev) => prev + 1), 2500);
 
@@ -353,17 +399,17 @@ export const StoneAndTimberApp: React.FC = () => {
         craftMode,
         craftBalance: craftModeToBalance(craftMode),
         craft: 'stone',
-        projectType: primary?.job ?? 'patio',
-        selectedJobs,
-        projectSqft: estimate.sqft,
-        projects,
-        timberAccents: craftMode === 'harmony' ? timberAccents : [],
+        projectType: designProjects[0]?.job ?? 'patio',
+        selectedJobs: [...designProjects.map((project) => project.job), ...designAccents],
+        projectSqft: designEstimate.sqft,
+        projects: designProjects,
+        timberAccents: designAccents,
         privacyScreenLf,
         timberStepCount,
-        estimateLow: estimate.low,
-        estimateHigh: estimate.high,
-        stoneType: leadStone,
-        pavingType: leadStone,
+        estimateLow: designEstimate.low,
+        estimateHigh: designEstimate.high,
+        stoneType: designProjects[0]?.stone ?? leadStone,
+        pavingType: designProjects[0]?.stone ?? leadStone,
         kitchenLayout,
         countertopType,
         mantelType: mantel,
@@ -372,7 +418,7 @@ export const StoneAndTimberApp: React.FC = () => {
         colorPalette: 'Coastal Charcoal / Basalt',
         stoneProfile: leadStone,
         timberTone,
-        budgetTier: budgetTierForRange(estimate.high),
+        budgetTier: budgetTierForRange(designEstimate.high),
         crossCraftAddOn,
         notes,
       });
@@ -403,18 +449,18 @@ export const StoneAndTimberApp: React.FC = () => {
       phone,
       location,
       designMode: 'auto',
-      craftMode,
-      craftBalance: craftModeToBalance(craftMode),
-      craft: craftModeToCraft(craftMode),
-      projectType: primary?.job ?? 'patio',
-      selectedJobs,
-      projectSqft: estimate.sqft,
-      projects,
-      timberAccents: craftMode === 'harmony' ? timberAccents : [],
+      craftMode: designAccents.length > 0 ? 'harmony' : 'stone',
+      craftBalance: craftModeToBalance(designAccents.length > 0 ? 'harmony' : 'stone'),
+      craft: 'stone',
+      projectType: designProjects[0]?.job ?? 'patio',
+      selectedJobs: [...designProjects.map((project) => project.job), ...designAccents],
+      projectSqft: designEstimate.sqft,
+      projects: designProjects,
+      timberAccents: designAccents,
       privacyScreenLf,
       timberStepCount,
-      stoneStyle: leadStone,
-      pavingType: leadStone,
+      stoneStyle: designProjects[0]?.stone ?? leadStone,
+      pavingType: designProjects[0]?.stone ?? leadStone,
       kitchenLayout,
       countertopType,
       mantelType: mantel,
@@ -425,11 +471,11 @@ export const StoneAndTimberApp: React.FC = () => {
       timberTone,
       palette,
       comfortBudget,
-      budget: budgetTierForRange(estimate.high),
+      budget: budgetTierForRange(designEstimate.high),
       crossCraftAddOn,
       photo,
       transformedImageBase64: transformedImage ?? '',
-      estimate,
+      estimate: designEstimate,
       verification: verification ?? undefined,
       notes,
       status: 'pending_mason',
@@ -441,8 +487,8 @@ export const StoneAndTimberApp: React.FC = () => {
       const result = await submitLeadToServer({
         lead: newLead,
         clientEmail: clientEmail.trim(),
-        estimateLowCents: estimate.low * 100,
-        estimateHighCents: estimate.high * 100,
+        estimateLowCents: designEstimate.low * 100,
+        estimateHighCents: designEstimate.high * 100,
         beforeImageBase64: photo,
         conceptImageBase64: transformedImage ?? '',
       });
@@ -471,6 +517,8 @@ export const StoneAndTimberApp: React.FC = () => {
     setPhone('');
     setSubmitError(null);
     setPhotoError(null);
+    setPhotoWarning(null);
+    setHoldSelections(false);
     setCraftMode('stone');
     setPalette('dark');
     setComfortBudget('to30');
@@ -552,6 +600,51 @@ export const StoneAndTimberApp: React.FC = () => {
     if (isStaff) void refreshPartnerLeads();
   }, [isStaff, refreshPartnerLeads]);
 
+  if (layoutPreview && path !== '/trades') {
+    const sampleProjects = [
+      { ...scopeFromBand('patio', 's', 'BC Basalt Flagstone'), stone: 'BC Basalt Flagstone' as const },
+      { ...scopeFromBand('firepit', 's', 'BC Basalt Flagstone'), stone: 'BC Basalt Flagstone' as const },
+    ];
+    const sampleEstimate = calculateEstimate({
+      craft: 'stone', projectType: 'patio', selectedJobs: ['patio', 'firepit', 'pergola'],
+      stone: 'BC Basalt Flagstone', pavingType: 'BC Basalt Flagstone',
+      kitchenLayout, countertopType, mantel, hearth, timberType, budget: 'tier2', crossCraftAddOn: 'timber_pergola',
+      projectSqft: 160, projects: sampleProjects, timberAccents: ['pergola'], privacyScreenLf, timberStepCount,
+    });
+    return (
+      <div className="min-h-screen bg-[#0B0C0E] text-stone-100 font-sans pb-16">
+        <header className="sticky top-0 z-50 bg-[#121316]/95 backdrop-blur-md border-b border-white/10 px-4 py-3">
+          <BrandLogo compact />
+        </header>
+        <main className="max-w-xl mx-auto px-4 pt-6 space-y-5">
+          <ConceptReveal
+            photo="/stones/basalt-flagstone.jpg"
+            transformedImage="/stones/rundle-flagstone.jpg"
+            imageAspectRatio={1}
+            sliderPos={sliderPos}
+            setSliderPos={setSliderPos}
+            craftMode="harmony"
+            projects={sampleProjects}
+            timberAccents={['pergola']}
+            palette="dark"
+            comfortBudget="to50"
+            estimate={sampleEstimate}
+            shareNote={shareNote}
+            onShare={() => { void shareConcept('/stones/basalt-flagstone.jpg', setShareNote); }}
+            onSubmit={() => undefined}
+            canSubmit
+            submitBusy={false}
+            submitError={null}
+            clientName="Preview"
+            setClientName={() => undefined}
+            clientEmail="preview@example.com"
+            setClientEmail={() => undefined}
+          />
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#0B0C0E] text-stone-100 font-sans pb-16">
       <header className="sticky top-0 z-50 bg-[#121316]/95 backdrop-blur-md border-b border-white/10 px-4 py-3 flex items-center justify-between">
@@ -603,9 +696,9 @@ export const StoneAndTimberApp: React.FC = () => {
               toggleProject={toggleProject}
               updateProject={updateProject}
               palette={palette}
-              setPalette={setPalette}
+              setPalette={(value) => { setHoldSelections(false); setPalette(value); }}
               comfortBudget={comfortBudget}
-              setComfortBudget={setComfortBudget}
+              setComfortBudget={(value) => { setHoldSelections(false); setComfortBudget(value); }}
               timberAccents={timberAccents}
               toggleAccent={toggleAccent}
               privacyScreenLf={privacyScreenLf}
@@ -636,13 +729,16 @@ export const StoneAndTimberApp: React.FC = () => {
               photo={photo}
               setPhoto={setPhoto}
               photoError={photoError}
+              photoWarning={photoWarning}
               fileInputRef={fileInputRef}
               handlePhotoSelect={handlePhotoSelect}
               handleDrop={handleDrop}
               notes={notes}
               setNotes={setNotes}
               onGenerate={handleGenerate}
-              canGenerate={photo !== null && projects.length > 0 && (craftMode !== 'harmony' || timberAccents.length > 0) && isContactReady(clientName, clientEmail)}
+              canGenerate={photo !== null && projects.length > 0 && (craftMode !== 'harmony' || timberAccents.length > 0) && isContactReady(clientName, clientEmail) && planFits}
+              fitNote={fitNote}
+              onKeepSelections={() => { setHoldSelections(true); setComfortBudget(budgetThatCovers(estimate.high)); }}
               genError={genError}
               sharedVisit={sharedVisit}
             />
@@ -656,11 +752,11 @@ export const StoneAndTimberApp: React.FC = () => {
               sliderPos={sliderPos}
               setSliderPos={setSliderPos}
               craftMode={craftMode}
-              projects={projects}
-              timberAccents={craftMode === 'harmony' ? timberAccents : []}
+              projects={designProjects}
+              timberAccents={designAccents}
               palette={palette}
               comfortBudget={comfortBudget}
-              estimate={estimate}
+              estimate={designEstimate}
               shareNote={shareNote}
               onShare={() => { void shareConcept(transformedImage ?? '', setShareNote); }}
               onSubmit={handleSubmit}
