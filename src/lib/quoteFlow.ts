@@ -5,8 +5,8 @@ export const QUOTE_STATUSES = ['new', 'assigned', 'quoted', 'approved', 'booked'
 export type QuoteFlowStatus = (typeof QUOTE_STATUSES)[number];
 
 const NEXT: Record<string, readonly string[]> = {
-  new: ['assigned'],
-  pending_mason: ['assigned'],
+  new: ['assigned', 'quoted'],
+  pending_mason: ['assigned', 'quoted'],
   assigned: ['quoted'],
   quoted: ['approved', 'quoted'],
   approved: ['booked', 'assigned'],
@@ -28,6 +28,21 @@ export function quoteRequestHeading(labels: string[]): string {
       ? `${titled[0]} & ${titled[1]}`
       : `${titled.slice(0, -1).join(', ')} & ${titled[titled.length - 1]}`;
   return `Quote request: ${list}`;
+}
+
+/** A mason can price a new lead, an assigned lead, or a quote that is still being edited. */
+export function masonCanQuote(status: string): boolean {
+  return status === 'new' || status === 'pending_mason' || status === 'assigned' || status === 'quoted';
+}
+
+export function quoteClosedMessage(status: string): string {
+  if (status === 'approved' || status === 'approved_by_mason' || status === 'accepted_by_client') {
+    return 'This quote is already approved. The client has the project link.';
+  }
+  if (status === 'booked' || status === 'deposit_paid') {
+    return 'This project is already booked.';
+  }
+  return 'This quote link is not open.';
 }
 
 /** Confirmed price, mason notes, start date, and deposit stay hidden until an admin approves. */

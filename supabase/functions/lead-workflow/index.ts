@@ -18,8 +18,8 @@ const json = (body: unknown, status = 200) =>
 const MANUAL_EMAIL_NOTE = "Email not sent automatically - copy the link and send it yourself";
 
 const NEXT: Record<string, string[]> = {
-  new: ["assigned"],
-  pending_mason: ["assigned"],
+  new: ["assigned", "quoted"],
+  pending_mason: ["assigned", "quoted"],
   assigned: ["quoted"],
   quoted: ["approved", "quoted"],
   approved: ["booked", "assigned"],
@@ -28,6 +28,16 @@ const NEXT: Record<string, string[]> = {
 
 function canMove(from: string, to: string): boolean {
   return (NEXT[from] ?? []).includes(to);
+}
+
+function quoteClosedMessage(status: string): string {
+  if (status === "approved" || status === "approved_by_mason" || status === "accepted_by_client") {
+    return "This quote is already approved. The client has the project link.";
+  }
+  if (status === "booked" || status === "deposit_paid") {
+    return "This project is already booked.";
+  }
+  return "This quote link is not open.";
 }
 
 function depositCents(quoteCents: number): { depositCents: number; partnerFeeCents: number } {
@@ -302,7 +312,8 @@ Deno.serve(async (req: Request) => {
       if (!Number.isInteger(stone) || stone < 0 || !Number.isInteger(timber) || timber < 0) {
         return json({ error: "Enter the price in dollars." }, 400);
       }
-      if (!canMove(String(lead.status), "quoted")) return json({ error: "This lead is not waiting for a quote." }, 400);
+      const quoteStatus = String(lead.status ?? "");
+      if (!canMove(quoteStatus, "quoted")) return json({ error: quoteClosedMessage(quoteStatus) }, 400);
       const total = stone + timber;
       const fees = depositCents(total);
       const updated = await patchLead(String(lead.id), {

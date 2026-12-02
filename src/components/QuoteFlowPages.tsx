@@ -3,7 +3,7 @@ import { BrandLogo } from '@/components/BrandLogo';
 import { quoteWorkflow } from '@/services/quoteApi';
 import { supabase } from '@/lib/supabase';
 import { EmailSignIn } from '@/components/EmailSignIn';
-import { absoluteAppLink, clientCanSeeQuote, isAdminEmail, leadStatusLabel, MANUAL_EMAIL_NOTE, quoteRequestHeading, SUPPORT_EMAIL } from '@/lib/quoteFlow';
+import { absoluteAppLink, clientCanSeeQuote, isAdminEmail, leadStatusLabel, MANUAL_EMAIL_NOTE, quoteClosedMessage, quoteRequestHeading, SUPPORT_EMAIL } from '@/lib/quoteFlow';
 import { jobTypeLabel, PREVIEW_PLACEMENT_NOTE, type JobType } from '@/lib/pricing';
 
 interface LeadCard {
@@ -357,7 +357,7 @@ export const QuotePage: React.FC<{ token: string }> = ({ token }) => {
           }} className="w-full min-h-11 rounded-xl border border-white/10 text-sm text-stone-200">Edit quote</button>
         </div>
       )}
-      {approved && <p className="text-sm text-stone-300">This quote is approved. The client has the project link.</p>}
+      {approved && <p className="text-sm text-stone-300">{quoteClosedMessage(lead.status ?? '')}</p>}
       {showForm && <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-3">
         <label className="block text-[11px] text-stone-400">Stone price (CAD)<input value={stone} onChange={(event) => setStone(event.target.value)} inputMode="decimal" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>
         {lead.hasTimber && <label className="block text-[11px] text-stone-400">Timber price (CAD)<input value={timber} onChange={(event) => setTimber(event.target.value)} inputMode="decimal" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>}
@@ -417,7 +417,7 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
         {quoteReady ? (
           <h2 className="font-serif text-2xl font-bold text-amber-300">{lead.priceLabel || 'Price pending'}</h2>
         ) : (
-          <h2 className="font-serif text-xl font-bold text-stone-100">Your mason is preparing your quote</h2>
+          <h2 className="font-serif text-xl font-bold text-stone-100">{lead.status === 'quoted' ? 'Your mason has sent a quote, final review in progress' : 'Your mason is preparing your quote'}</h2>
         )}
         {lead.stoneLabel && <p className="text-sm text-stone-300">Stone work: {lead.stoneLabel}</p>}
         {lead.timberLabel && <p className="text-sm text-stone-300">Timber work: {lead.timberLabel}</p>}

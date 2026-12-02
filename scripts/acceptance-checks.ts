@@ -7,7 +7,7 @@ import { DAILY_DESIGN_LIMIT_COPY, isDailyDesignLimit } from '../src/lib/designLi
 import { briefForLead, JOB_LABEL, materialPrefsForLead } from '../supabase/functions/submit-lead/leadPrefs.ts';
 import { JOB_LABEL as workflowJobLabels, labelForJob } from '../supabase/functions/lead-workflow/jobLabels.ts';
 import { clientCanSeeQuote as edgeCanSeeQuote } from '../supabase/functions/lead-workflow/clientQuote.ts';
-import { canTransition, clientCanSeeQuote, depositForQuote, checkoutOffer, leadStatusLabel, quoteRequestHeading, authRedirect, isAdminEmail, parseAllowlist, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL } from '../src/lib/quoteFlow.ts';
+import { canTransition, clientCanSeeQuote, depositForQuote, checkoutOffer, leadStatusLabel, masonCanQuote, quoteClosedMessage, quoteRequestHeading, authRedirect, isAdminEmail, parseAllowlist, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL } from '../src/lib/quoteFlow.ts';
 import { destinationAfterAuth, readAuthCallback } from '../src/lib/authCallback.ts';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -579,7 +579,16 @@ if (mantelPrefs['Coverage'] !== 'Surround only' || mantelPrefs['Hearth'] !== 'Fl
 for (const step of [['new', 'assigned'], ['assigned', 'quoted'], ['quoted', 'approved'], ['approved', 'booked']] as const) {
   if (!canTransition(step[0], step[1])) throw new Error(`missing transition ${step[0]} -> ${step[1]}`);
 }
-if (canTransition('new', 'booked') || canTransition('quoted', 'booked')) throw new Error('a deposit cannot skip approval');
+if (canTransition('new', 'booked') || canTransition('quoted', 'booked') || canTransition('approved', 'quoted') || canTransition('booked', 'quoted')) {
+  throw new Error('a deposit cannot skip approval, and a closed lead cannot be quoted again');
+}
+if (!canTransition('new', 'quoted') || !masonCanQuote('new') || !masonCanQuote('assigned') || !masonCanQuote('quoted')) {
+  throw new Error('a mason must be able to quote a new or assigned lead, and edit a quote');
+}
+if (masonCanQuote('approved') || masonCanQuote('booked')) throw new Error('an approved or booked lead is not open for a quote');
+if (!quoteClosedMessage('approved').includes('already approved') || !quoteClosedMessage('booked').includes('already booked')) {
+  throw new Error('a closed quote link needs a plain message');
+}
 const bookedDeposit = depositForQuote(1_200_000);
 if (bookedDeposit.depositCents !== 72_000 || bookedDeposit.partnerFeeCents !== 72_000) {
   throw new Error(`deposit math ${bookedDeposit.depositCents}/${bookedDeposit.partnerFeeCents}`);
