@@ -59,7 +59,7 @@ const ACCENT_LEAD: Record<string, string> = {
   privacy_screen: "Cedar privacy screen",
   timber_steps: "Cedar steps",
   timber_bench: "Cedar bench",
-  timber_mantel: "Live-edge mantel",
+  timber_mantel: "Live-edge slab",
   timber_shelves: "Floating timber shelves",
   timber_nooks: "Built-in wood nooks",
 };
@@ -191,7 +191,7 @@ function shortWood(value: string): string {
 function accentDetail(job: string, source: PrefSource): string {
   if (job === "timber_mantel") {
     const style = text(source.mantelStyle);
-    const phrase = style === "rustic" ? "Rustic beam" : style === "squared" ? "Clean squared beam" : "Live-edge mantel";
+    const phrase = style === "rustic" ? "Rustic beam" : style === "squared" ? "Clean squared beam" : "Live-edge slab";
     const bits = [phrase];
     const wood = shortWood(text(source.timberType));
     if (wood && !phrase.toLowerCase().includes(wood.toLowerCase())) bits.push(wood);

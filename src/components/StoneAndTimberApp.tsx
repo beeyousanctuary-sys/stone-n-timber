@@ -81,6 +81,8 @@ import {
   stonesForJob,
   stoneRate,
   scopeFromBand,
+  projectsForSetting,
+  accentsForSetting,
   sqftForSteps,
   sqftForWall,
   sqftForBeds,
@@ -112,7 +114,7 @@ import { loadLeads, addLead, updateLeadInStorage } from '@/lib/storage';
 import { transformRoomImage } from '@/services/geminiImage';
 import { BrandLogo, STMonogram } from '@/components/BrandLogo';
 import { HomeownerForm } from '@/components/HomeownerForm';
-import { AdminLeadPage, ProjectPage, QuotePage } from '@/components/QuoteFlowPages';
+import { AdminHome, AdminLeadPage, ProjectPage, QuotePage } from '@/components/QuoteFlowPages';
 import { quoteWorkflow } from '@/services/quoteApi';
 import { designShareUrl, DESIGN_SHARE_TEXT } from '@/lib/shareDesign';
 import { isContactReady } from '@/lib/validation';
@@ -251,10 +253,17 @@ export const StoneAndTimberApp: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const loaderTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const primary = projects[0];
+  const pricedProjects = projectsForSetting(projects, setting);
+  const pricedAccents = accentsForSetting(timberAccents, setting);
+  const fallbackJob = setting === 'indoor' ? 'indoor_fireplace' : 'patio';
+  const fallbackBudget = setting === 'outdoor' && comfortBudget === 'to10' ? 'to15' : comfortBudget;
+  const activeProjects = pricedProjects.length > 0
+    ? pricedProjects
+    : [{ ...scopeFromBand(fallbackJob, 'm'), stone: stoneForPalette(fallbackJob, palette, fallbackBudget) }];
+  const primary = activeProjects[0];
   const selectedJobs: JobType[] = craftMode === 'harmony'
-    ? [...projects.map((project) => project.job), ...timberAccents]
-    : projects.map((project) => project.job);
+    ? [...activeProjects.map((project) => project.job), ...pricedAccents]
+    : activeProjects.map((project) => project.job);
   const crossCraftAddOn: CrossCraftAddOn = timberAccents.includes('pergola') ? 'timber_pergola' : 'none';
   const leadStone = primary?.stone ?? 'BC Basalt Flagstone';
 
@@ -271,17 +280,33 @@ export const StoneAndTimberApp: React.FC = () => {
     timberType,
     budget: 'tier2',
     crossCraftAddOn,
-    projectSqft: projects.reduce((sum, project) => sum + project.sqft, 0),
-    projects,
-    timberAccents: craftMode === 'harmony' ? timberAccents : [],
+    projectSqft: activeProjects.reduce((sum, project) => sum + project.sqft, 0),
+    projects: activeProjects,
+    timberAccents: craftMode === 'harmony' ? pricedAccents : [],
     privacyScreenLf,
     timberStepCount,
     indoorStyle: setting === 'indoor' ? stoneStyle : undefined,
     hearthKind: setting === 'indoor' ? hearthKind : undefined,
     mantelStyle: setting === 'indoor' ? mantelStyle : undefined,
-  }), [primary, selectedJobs, leadStone, kitchenLayout, countertopType, mantel, hearth, timberType, crossCraftAddOn, projects, timberAccents, craftMode, privacyScreenLf, timberStepCount, setting, stoneStyle, hearthKind, mantelStyle]);
+  }), [primary, selectedJobs, leadStone, kitchenLayout, countertopType, mantel, hearth, timberType, crossCraftAddOn, activeProjects, pricedAccents, craftMode, privacyScreenLf, timberStepCount, setting, stoneStyle, hearthKind, mantelStyle]);
 
   useEffect(() => { void loadLeads().then(setLeads); }, []);
+
+  useEffect(() => {
+    setProjects((prev) => {
+      const next = projectsForSetting(prev, setting);
+      if (next.length === 0) {
+        const job = setting === 'indoor' ? 'indoor_fireplace' : 'patio';
+        const budget = setting === 'outdoor' && comfortBudget === 'to10' ? 'to15' : comfortBudget;
+        return [{ ...scopeFromBand(job, 'm'), stone: stoneForPalette(job, palette, budget) }];
+      }
+      return next.length === prev.length ? prev : next;
+    });
+    setTimberAccents((prev) => {
+      const next = accentsForSetting(prev, setting);
+      return next.length === prev.length ? prev : next;
+    });
+  }, [setting, palette, comfortBudget]);
 
   useEffect(() => {
     const onPop = () => setPath(window.location.pathname);
@@ -417,7 +442,7 @@ export const StoneAndTimberApp: React.FC = () => {
     setTimberAccents((prev) => prev.includes(accent) ? prev.filter((item) => item !== accent) : [...prev, accent]);
   };
 
-  const activeAccents = craftMode === 'harmony' ? timberAccents : [];
+  const activeAccents = craftMode === 'harmony' ? pricedAccents : [];
   const fit = useMemo(() => fitToBudget({
     craft: 'stone',
     projectType: primary?.job ?? 'patio',
@@ -431,15 +456,15 @@ export const StoneAndTimberApp: React.FC = () => {
     timberType,
     budget: 'tier2',
     crossCraftAddOn,
-    projectSqft: projects.reduce((sum, project) => sum + project.sqft, 0),
-    projects,
+    projectSqft: activeProjects.reduce((sum, project) => sum + project.sqft, 0),
+    projects: activeProjects,
     timberAccents: activeAccents,
     privacyScreenLf,
     timberStepCount,
     indoorStyle: setting === 'indoor' ? stoneStyle : undefined,
     hearthKind: setting === 'indoor' ? hearthKind : undefined,
     mantelStyle: setting === 'indoor' ? mantelStyle : undefined,
-  }, palette, comfortBudget), [primary, leadStone, projects, kitchenLayout, countertopType, mantel, hearth, timberType, crossCraftAddOn, activeAccents, privacyScreenLf, timberStepCount, palette, comfortBudget, setting, stoneStyle, hearthKind, mantelStyle]);
+  }, palette, comfortBudget), [primary, leadStone, activeProjects, kitchenLayout, countertopType, mantel, hearth, timberType, crossCraftAddOn, activeAccents, privacyScreenLf, timberStepCount, palette, comfortBudget, setting, stoneStyle, hearthKind, mantelStyle]);
 
   const comfortCap = comfortBudgetCap(comfortBudget);
   const cap = revisionCap ?? comfortCap;
@@ -624,8 +649,15 @@ export const StoneAndTimberApp: React.FC = () => {
     setCraftMode('stone');
     setPalette('dark');
     setComfortBudget('to30');
+    setSetting('outdoor');
     setProjects([{ ...scopeFromBand('patio', 'm'), stone: stoneForPalette('patio', 'dark', 'to30') }]);
     setTimberAccents([]);
+    setStoneStyle('stacked');
+    setHearthKind('flush');
+    setFirebox('unsure');
+    setExistingFire(true);
+    setMantelStyle('live_edge');
+    setCeiling('9');
     setPrivacyScreenLf(16);
     setTimberStepCount(4);
     setKitchenLayout('8ft Straight Stone Island with Built-in Grill');
@@ -702,6 +734,9 @@ export const StoneAndTimberApp: React.FC = () => {
     if (isStaff) void refreshPartnerLeads();
   }, [isStaff, refreshPartnerLeads]);
 
+  if (path === '/admin') {
+    return <AdminHome email={staffEmail} role={staffRole} authChecking={authChecking} />;
+  }
   const adminMatch = path.match(/^\/admin\/leads\/([^/]+)$/);
   const quoteMatch = path.match(/^\/quote\/([^/]+)$/);
   const projectMatch = path.match(/^\/project\/([^/]+)$/);
@@ -816,14 +851,14 @@ export const StoneAndTimberApp: React.FC = () => {
               setSetting={chooseSetting}
               craftMode={craftMode}
               setCraftMode={(mode) => { setCraftMode(mode); if (mode === 'stone') setTimberAccents([]); }}
-              projects={projects}
+              projects={activeProjects}
               toggleProject={toggleProject}
               updateProject={updateProject}
               palette={palette}
               setPalette={(value) => { setHoldSelections(false); setPalette(value); }}
               comfortBudget={comfortBudget}
               setComfortBudget={(value) => { setHoldSelections(false); setComfortBudget(value); }}
-              timberAccents={timberAccents}
+              timberAccents={pricedAccents}
               toggleAccent={toggleAccent}
               privacyScreenLf={privacyScreenLf}
               setPrivacyScreenLf={setPrivacyScreenLf}

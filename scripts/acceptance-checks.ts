@@ -1,5 +1,5 @@
 import { computeCommission, STONE_TIMBER_FEE } from '../src/lib/commissionMath.ts';
-import { calculateEstimate, fitToBudget, scopeFromBand, OFFERED_CRAFT_MODES, stonesForJob, stoneForPalette, pavingVolumeFactor, projectTypeLabel, ceilingSqft, type EstimateInput, type StoneJob, type StoneType, type TimberAccent } from '../src/lib/pricing.ts';
+import { calculateEstimate, fitToBudget, scopeFromBand, OFFERED_CRAFT_MODES, stonesForJob, stoneForPalette, pavingVolumeFactor, projectTypeLabel, ceilingSqft, projectsForSetting, accentsForSetting, type EstimateInput, type StoneJob, type StoneType, type TimberAccent } from '../src/lib/pricing.ts';
 import { buildConceptPrompt } from '../supabase/functions/gemini-transform/prompt.ts';
 import { reviewPhoto } from '../src/lib/photoCheck.ts';
 import { designShareUrl } from '../src/lib/shareDesign.ts';
@@ -343,6 +343,43 @@ if (screenBrief.privacyScreenLf !== 16) throw new Error('a selected privacy scre
 if ('timberStepCount' in screenBrief) throw new Error('unselected timber steps should stay off the brief');
 
 if (projectTypeLabel('fireplace') !== 'Outdoor fireplace') throw new Error('the yard fireplace must be labelled Outdoor fireplace');
+const leakedProjects = projectsForSetting([
+  { ...scopeFromBand('patio', 's', 'BC Basalt Flagstone'), stone: 'BC Basalt Flagstone' },
+  { ...scopeFromBand('indoor_fireplace', 'm', 'Basalt Thin Veneer'), stone: 'Basalt Thin Veneer' },
+], 'indoor');
+if (leakedProjects.some((project) => project.job === 'patio') || leakedProjects.length !== 1) {
+  throw new Error('indoor pricing must drop an outdoor patio');
+}
+const leakedAccents = accentsForSetting(['gazebo', 'timber_mantel'], 'indoor');
+if (leakedAccents.includes('gazebo') || !leakedAccents.includes('timber_mantel')) {
+  throw new Error('indoor accents must drop a gazebo and keep the mantel');
+}
+const indoorOnly = calculateEstimate({
+  craft: 'stone',
+  projectType: 'indoor_fireplace',
+  selectedJobs: ['indoor_fireplace', 'timber_mantel'],
+  stone: 'Basalt Thin Veneer',
+  pavingType: 'Basalt Thin Veneer',
+  kitchenLayout: '8ft Straight Stone Island with Built-in Grill',
+  countertopType: 'Flamed Black Granite',
+  mantel: 'Full Stone / No Mantel',
+  hearth: 'None / Flush Floor',
+  timberType: 'Live-Edge Western Red Cedar',
+  budget: 'tier2',
+  crossCraftAddOn: 'none',
+  projectSqft: leakedProjects[0].sqft,
+  projects: leakedProjects,
+  timberAccents: leakedAccents,
+  privacyScreenLf: 16,
+  timberStepCount: 4,
+  indoorStyle: 'stacked',
+  hearthKind: 'none',
+  mantelStyle: 'live_edge',
+});
+if (indoorOnly.lineItems.some((item) => /patio/i.test(item.label))) {
+  throw new Error(`indoor estimate still includes a patio: ${indoorOnly.lineItems.map((item) => item.label).join(', ')}`);
+}
+if (projectsForSetting(leakedProjects, 'outdoor').length !== 0) throw new Error('outdoor pricing must drop an indoor fireplace');
 if (ceilingSqft('8') !== 90 || ceilingSqft('vaulted') !== 150) throw new Error('ceiling height should change the floor-to-ceiling area');
 const mantelPrefs = materialPrefsForLead({
   jobs: ['indoor_fireplace', 'timber_mantel', 'timber_shelves'],
@@ -359,7 +396,7 @@ const mantelPrefs = materialPrefsForLead({
   existingFire: true,
 });
 if (mantelPrefs['timber_mantel'] || mantelPrefs['timber_shelves']) throw new Error(`raw accent keys leaked: ${JSON.stringify(mantelPrefs)}`);
-if (mantelPrefs['Timber mantel'] !== 'Live-edge mantel, Western Red Cedar, Natural Cedar tone') {
+if (mantelPrefs['Timber mantel'] !== 'Live-edge slab, Western Red Cedar, Natural Cedar tone') {
   throw new Error(`mantel label: ${JSON.stringify(mantelPrefs)}`);
 }
 if (mantelPrefs['Floating shelves'] !== 'Floating timber shelves, Western Red Cedar, Natural Cedar tone' && !String(mantelPrefs['Floating shelves']).startsWith('Floating timber shelves')) {

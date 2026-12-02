@@ -28,6 +28,28 @@ function extFor(contentType: string): string {
   return "jpg";
 }
 
+function cleanOrigin(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  try {
+    return new URL(trimmed).origin;
+  } catch {
+    return trimmed.replace(/\/$/, "");
+  }
+}
+
+function isPreviewOrigin(value: string): boolean {
+  return /webcontainer|local-credentialless|bolt\.new|stackblitz|localhost|127\.0\.0\.1/i.test(value);
+}
+
+function reviewOrigin(req: Request): string {
+  const configured = cleanOrigin(Deno.env.get("APP_ORIGIN") || "");
+  const requestOrigin = cleanOrigin(req.headers.get("origin") || req.headers.get("referer") || "");
+  if (configured && !isPreviewOrigin(configured)) return configured;
+  if (requestOrigin) return requestOrigin;
+  return cleanOrigin(Deno.env.get("SITE_URL") || "");
+}
+
 function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")
@@ -260,7 +282,7 @@ Deno.serve(async (req: Request) => {
         <li><strong>Estimated range:</strong> ${formatDollars(estimateLowCents)} – ${formatDollars(estimateHighCents)}</li>
         <li><strong>Lead ID:</strong> ${escapeHtml(saved.id)}</li>
       </ul>
-      <p><a href="${escapeHtml(`${(Deno.env.get("APP_ORIGIN") || Deno.env.get("SITE_URL") || "").replace(/\/$/, "")}/admin/leads/${saved.id}`)}">Review &amp; assign</a></p>
+      <p><a href="${escapeHtml(`${reviewOrigin(req)}/admin`)}">Review &amp; assign</a></p>
       ${notes ? `<p><strong>Notes:</strong><br/>${escapeHtml(notes).replaceAll("\n", "<br/>")}</p>` : ""}
       ${tradeRows ? `<p><strong>Work by trade</strong></p><ul>${tradeRows}</ul>` : ""}
       ${prefRows ? `<p><strong>Material preferences</strong></p><ul>${prefRows}</ul>` : ""}
@@ -290,7 +312,7 @@ Deno.serve(async (req: Request) => {
             from: Deno.env.get("MAIL_FROM") || "Stone & Timber <onboarding@resend.dev>",
             to: [notifyEmail],
             reply_to: Deno.env.get("MAIL_REPLY_TO") || email,
-            subject: `New lead: ${name} — ${jobs.join(", ") || "project"} (${location || "Island"})`,
+            subject: `New lead: ${name} — ${jobs.map((job) => labelForJob(job)).join(", ") || "project"} (${location || "Island"})`,
             html,
           }),
         });
