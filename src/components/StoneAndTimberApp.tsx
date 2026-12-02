@@ -119,7 +119,10 @@ import { HomeownerForm } from '@/components/HomeownerForm';
 import { AdminHome, AdminLeadPage, ProjectPage, QuotePage } from '@/components/QuoteFlowPages';
 import { quoteWorkflow } from '@/services/quoteApi';
 import { designShareUrl, DESIGN_SHARE_TEXT } from '@/lib/shareDesign';
-import { authRedirect } from '@/lib/quoteFlow';
+import { isAdminEmail } from '@/lib/quoteFlow';
+import { clearAuthReturn, destinationAfterAuth, establishSession, hasAuthCallback, peekAuthReturn } from '@/lib/authCallback';
+import type { Session } from '@supabase/supabase-js';
+import { EmailSignIn } from '@/components/EmailSignIn';
 import { isContactReady } from '@/lib/validation';
 import { isStaffRole, isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { submitLeadToServer } from '@/services/submitLead';
@@ -249,8 +252,8 @@ export const StoneAndTimberApp: React.FC = () => {
   const [revisionCap, setRevisionCap] = useState<number | null>(() => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('revise') === 'preview' ? 32000 : null));
   const [revisionSent, setRevisionSent] = useState(false);
   const [authChecking, setAuthChecking] = useState(true);
-  const [magicLinkEmail, setMagicLinkEmail] = useState('');
-  const [magicLinkMessage, setMagicLinkMessage] = useState<string | null>(null);
+  const [signingIn, setSigningIn] = useState(() => typeof window !== 'undefined' && hasAuthCallback(window.location.href));
+  const arrivedWithCallback = useRef(typeof window !== 'undefined' && hasAuthCallback(window.location.href));
   const [path, setPath] = useState(() => (typeof window !== 'undefined' ? window.location.pathname : '/'));
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -320,20 +323,46 @@ export const StoneAndTimberApp: React.FC = () => {
   useEffect(() => {
     if (!supabase) {
       setAuthChecking(false);
+      setSigningIn(false);
       return;
     }
     const client = supabase;
-    const sync = async () => {
-      const { data } = await client.auth.getSession();
-      const role = data.session?.user.app_metadata?.role;
+    let cancel = false;
+    const apply = (session: Session | null) => {
+      const role = session?.user.app_metadata?.role;
       setIsStaff(isStaffRole(role));
       setStaffRole(typeof role === 'string' ? role : null);
-      setStaffEmail(data.session?.user.email ?? null);
-      setAuthChecking(false);
+      setStaffEmail(session?.user.email ?? null);
     };
-    void sync();
-    const { data } = client.auth.onAuthStateChange(() => { void sync(); });
-    return () => data.subscription.unsubscribe();
+    void (async () => {
+      const { session } = await establishSession(client);
+      if (cancel) return;
+      apply(session);
+      const role = typeof session?.user.app_metadata?.role === 'string' ? session.user.app_metadata.role : null;
+      const next = destinationAfterAuth({
+        path: window.location.pathname,
+        hadCallback: arrivedWithCallback.current,
+        isAdmin: isAdminEmail(session?.user.email, import.meta.env.VITE_ADMIN_EMAILS ?? '', role),
+        isStaff: isStaffRole(role),
+        remembered: peekAuthReturn(),
+      });
+      clearAuthReturn();
+      if (next && next !== window.location.pathname) {
+        window.location.replace(next);
+        return;
+      }
+      if (!cancel) {
+        setAuthChecking(false);
+        setSigningIn(false);
+      }
+    })();
+    const { data } = client.auth.onAuthStateChange((_event, session) => {
+      if (!cancel) apply(session);
+    });
+    return () => {
+      cancel = true;
+      data.subscription.unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
@@ -732,19 +761,6 @@ export const StoneAndTimberApp: React.FC = () => {
     }
   }, [isStaff]);
 
-  const sendMagicLink = async () => {
-    if (!supabase) {
-      setMagicLinkMessage('Supabase is not configured yet.');
-      return;
-    }
-    setMagicLinkMessage(null);
-    const { error } = await supabase.auth.signInWithOtp({
-      email: magicLinkEmail.trim(),
-      options: { emailRedirectTo: authRedirect('/trades') },
-    });
-    setMagicLinkMessage(error ? error.message : 'Check your email');
-  };
-
   const signOutStaff = async () => {
     await supabase?.auth.signOut();
     setActivePortal('homeowner');
@@ -766,6 +782,14 @@ export const StoneAndTimberApp: React.FC = () => {
   useEffect(() => {
     if (isStaff) void refreshPartnerLeads();
   }, [isStaff, refreshPartnerLeads]);
+
+  if (authChecking && signingIn) {
+    return (
+      <div className="min-h-screen bg-[#0B0C0E] text-stone-100 flex items-center justify-center px-6">
+        <p className="text-sm text-stone-200">Signing you in…</p>
+      </div>
+    );
+  }
 
   if (path === '/admin') {
     return <AdminHome email={staffEmail} role={staffRole} authChecking={authChecking} />;
@@ -858,22 +882,26 @@ export const StoneAndTimberApp: React.FC = () => {
         </div>
       </header>
 
-      {path === '/trades' && !isStaff && (
+      {path === '/trades' && authChecking && (
+        <main className="max-w-xl mx-auto px-4 pt-10"><p className="text-sm text-stone-200">Signing you in…</p></main>
+      )}
+      {path === '/trades' && !authChecking && staffEmail && !isStaff && (
+        <main className="max-w-xl mx-auto px-4 pt-10">
+          <div className="bg-[#121316] rounded-3xl p-6 border border-white/10 space-y-3">
+            <h2 className="font-serif text-2xl font-bold text-stone-100">This email isn't on the trades desk</h2>
+            <p className="text-sm text-stone-300 leading-relaxed">Signed in as {staffEmail}.</p>
+            <button type="button" onClick={() => void signOutStaff()} className="w-full min-h-11 rounded-xl border border-white/10 text-sm">Sign out</button>
+          </div>
+        </main>
+      )}
+      {path === '/trades' && !authChecking && !staffEmail && !isStaff && (
         <main className="max-w-xl mx-auto px-4 pt-10 space-y-5">
           <div className="bg-[#121316] rounded-3xl p-6 border border-white/10 space-y-4">
             <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-amber-300">Trades sign-in</p>
             <h2 className="font-serif text-2xl font-bold text-stone-100">Mason desk</h2>
             <p className="text-sm text-stone-400 leading-relaxed">Sign in with a magic link. Access is limited to authorized partners.</p>
             {!isSupabaseConfigured && <p className="text-xs text-amber-300">Supabase is not configured in this environment yet.</p>}
-            <label className="block">
-              <span className="text-[11px] text-stone-400 uppercase tracking-wider">Email</span>
-              <input value={magicLinkEmail} onChange={(e) => setMagicLinkEmail(e.target.value)} type="email" autoComplete="email"
-                className="mt-1.5 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none" placeholder="you@company.com" />
-            </label>
-            <button onClick={() => void sendMagicLink()} disabled={!isSupabaseConfigured || magicLinkMessage === 'Check your email'}
-              className="w-full py-3 rounded-2xl bg-amber-600 text-white font-semibold text-sm hover:bg-amber-500 transition disabled:opacity-40">{magicLinkMessage === 'Check your email' ? 'Check your email' : 'Email me a sign-in link'}</button>
-            {magicLinkMessage && <p className="text-xs text-stone-300">{magicLinkMessage}</p>}
-            {authChecking && <p className="text-[11px] text-stone-500">Checking session…</p>}
+            <EmailSignIn returnPath="/trades" />
           </div>
         </main>
       )}

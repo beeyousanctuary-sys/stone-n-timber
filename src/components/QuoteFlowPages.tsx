@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BrandLogo } from '@/components/BrandLogo';
 import { quoteWorkflow } from '@/services/quoteApi';
-import { isSupabaseConfigured, supabase } from '@/lib/supabase';
-import { absoluteAppLink, authRedirect, clientCanSeeQuote, isAdminEmail, leadStatusLabel, MANUAL_EMAIL_NOTE, quoteRequestHeading, SUPPORT_EMAIL } from '@/lib/quoteFlow';
+import { supabase } from '@/lib/supabase';
+import { EmailSignIn } from '@/components/EmailSignIn';
+import { absoluteAppLink, clientCanSeeQuote, isAdminEmail, leadStatusLabel, MANUAL_EMAIL_NOTE, quoteRequestHeading, SUPPORT_EMAIL } from '@/lib/quoteFlow';
 import { jobTypeLabel, type JobType } from '@/lib/pricing';
 
 interface LeadCard {
@@ -107,36 +108,23 @@ function LeadLinks({ quoteUrl, projectUrl }: { quoteUrl?: string; projectUrl?: s
   );
 }
 
-function AdminMagicLink({ email }: { email: string }) {
-  const [sent, setSent] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
-  const send = async () => {
-    if (!supabase) {
-      setNote('Supabase is not configured yet.');
-      return;
-    }
-    setSending(true);
-    setNote(null);
-    const { error } = await supabase.auth.signInWithOtp({
-      email: email.trim(),
-      options: { emailRedirectTo: authRedirect('/admin') },
-    });
-    setSending(false);
-    if (error) {
-      setNote(error.message);
-      return;
-    }
-    setSent(true);
-    setNote('Check your email');
-  };
+function SigningIn() {
   return (
-    <>
-      <button type="button" disabled={!isSupabaseConfigured || sending || sent} onClick={() => void send()} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm disabled:opacity-40">
-        {sent ? 'Check your email' : sending ? 'Sending…' : 'Email me a sign-in link'}
-      </button>
-      {note && <p className="text-xs text-stone-300">{note}</p>}
-    </>
+    <Shell>
+      <p className="text-sm text-stone-200">Signing you in…</p>
+    </Shell>
+  );
+}
+
+function NotAdmin({ email }: { email: string }) {
+  return (
+    <Shell>
+      <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-3">
+        <h2 className="font-serif text-xl font-bold">This email isn't an admin</h2>
+        <p className="text-sm text-stone-300 leading-relaxed">Signed in as {email}. This address is not on the admin allowlist.</p>
+        <button type="button" onClick={() => void supabase?.auth.signOut()} className="w-full min-h-11 rounded-xl border border-white/10 text-sm text-stone-200">Sign out</button>
+      </div>
+    </Shell>
   );
 }
 
@@ -179,7 +167,6 @@ export const AdminHome: React.FC<{ email: string | null; role: string | null; au
   const admin = isAdminEmail(email, allow, role);
   const [leads, setLeads] = useState<{ id: string; name: string; status: string; jobs: string; quoteUrl?: string; projectUrl?: string }[]>([]);
   const [message, setMessage] = useState<string | null>(null);
-  const [signInEmail, setSignInEmail] = useState('');
 
   useEffect(() => {
     if (!admin) return;
@@ -188,15 +175,15 @@ export const AdminHome: React.FC<{ email: string | null; role: string | null; au
       .catch((err) => setMessage(err.message));
   }, [admin]);
 
-  if (authChecking || !admin) {
+  if (authChecking) return <SigningIn />;
+  if (email && !admin) return <NotAdmin email={email} />;
+  if (!admin) {
     return (
       <Shell>
         <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-3">
           <h2 className="font-serif text-xl font-bold">Admin sign in</h2>
           <p className="text-xs text-stone-400">Use the same magic link as the trades desk. Only an allowlisted admin can review leads.</p>
-          {email && !admin && <p className="text-xs text-stone-300">This account cannot review leads.</p>}
-          <input value={signInEmail} onChange={(event) => setSignInEmail(event.target.value)} type="email" placeholder="Email" className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
-          <AdminMagicLink email={signInEmail} />
+          <EmailSignIn returnPath="/admin" />
           {message && <p className="text-xs text-stone-300">{message}</p>}
         </div>
       </Shell>
@@ -230,7 +217,6 @@ export const AdminLeadPage: React.FC<{ leadId: string; email: string | null; rol
   const [carpenterEmail, setCarpenterEmail] = useState('');
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [signInEmail, setSignInEmail] = useState('');
 
   useEffect(() => {
     if (preview || !admin) return;
@@ -273,20 +259,18 @@ export const AdminLeadPage: React.FC<{ leadId: string; email: string | null; rol
     }
   };
 
-  if (!preview && (authChecking || (!admin && !email))) {
+  if (!preview && authChecking) return <SigningIn />;
+  if (!preview && email && !admin) return <NotAdmin email={email} />;
+  if (!preview && !admin) {
     return (
       <Shell>
         <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-3">
           <h2 className="font-serif text-xl font-bold">Admin sign in</h2>
           <p className="text-xs text-stone-400">Use the same magic link as the trades desk. Only an allowlisted admin can assign leads.</p>
-          <input value={signInEmail} onChange={(event) => setSignInEmail(event.target.value)} type="email" placeholder="Email" className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
-          <AdminMagicLink email={signInEmail} />
+          <EmailSignIn returnPath="/admin" />
         </div>
       </Shell>
     );
-  }
-  if (!admin) {
-    return <Shell><p className="text-sm text-stone-300">This account cannot review leads.</p></Shell>;
   }
   if (!lead) return <Shell><p className="text-sm text-stone-400">{message || 'Loading the lead…'}</p></Shell>;
 
