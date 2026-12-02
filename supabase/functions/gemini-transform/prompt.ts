@@ -79,7 +79,7 @@ function accentLines(input: ConceptPromptInput): string {
       );
     } else if (accent === "timber_bench") {
       lines.push(
-        `A ${wood} bench, clearly visible. If a patio is listed, set the bench on that patio. If not, set it on the existing ground. Do not add a stone plinth, knee wall, paved pad, or any other stone structure under or around the bench. Any footing is hidden and is not new stonework.`,
+        `A ${wood} bench, clearly visible, facing the fire pit when there is one, otherwise facing the view. If a patio is listed, set the bench on that patio. If not, set it on the existing ground. Do not block a door or a gate. Do not add a stone plinth, knee wall, paved pad, or any other stone structure under or around the bench. Any footing is hidden and is not new stonework.`,
       );
     } else {
       lines.push(`A clearly visible ${ACCENT_LABEL[accent] ?? accent} in ${wood}, built with the stone.`);
@@ -95,7 +95,7 @@ function hasPiece(pieces: { label: string }[], pattern: RegExp): boolean {
 function placement(label: string, pieces: { label: string }[]): string {
   const key = label.toLowerCase();
   if (key.includes("pathway") || key.includes("path")) {
-    return "Lay a walkway about 3 to 5 feet wide, running to a door, gate, or the fence. Do not widen it into a patio, and do not add extra paving where it meets a patio.";
+    return "Lay a walkway about 3 to 5 feet wide that connects two meaningful points. By default it runs from the house door, the back steps, or the side gate to the patio or the fire pit. It must not dead-end at a fence, a lawn, or empty ground. Do not widen it into a patio, and do not add extra paving where it meets a patio.";
   }
   if (key.includes("wall")) {
     return "Build one low stone wall along the slope or the fence. Keep it under about 4 feet tall. Do not terrace the whole yard.";
@@ -108,7 +108,7 @@ function placement(label: string, pieces: { label: string }[]): string {
   }
   if (key.includes("fire")) {
     if (hasPiece(pieces, /patio/i)) {
-      return "Build one stone fire pit sitting on the patio already listed. Do not add a separate stone apron or pad. The patio is the base.";
+      return "Build one stone fire pit on or beside the patio, about 3 metres clear of the house, fences, and trees, and reachable from the path. Do not add a separate stone apron or pad. The patio is the base.";
     }
     return "There is no patio. Build one stone fire pit and a surround pad of the requested size as its paved base. Leave the ground beyond that pad bare.";
   }
@@ -118,7 +118,29 @@ function placement(label: string, pieces: { label: string }[]): string {
   if (key.includes("kitchen")) {
     return "Build one outdoor kitchen against the house wall or the fence. Do not place it in the middle of the yard.";
   }
-  return "Lay the stone as one pad. A good default is against the fence or the concrete edge, not wall-to-wall across the yard.";
+  return "Lay the patio against the house or the main exit, such as the back door or the back steps. Do not float it in the middle of the lawn and do not push it against the neighbour's fence. It is one pad of the named size, not wall-to-wall across the yard.";
+}
+
+function layoutRules(input: ConceptPromptInput, pieces: { label: string }[]): string {
+  const notesFirst = input.notes.trim()
+    ? "If the homeowner notes ask for a different arrangement, follow the notes. Otherwise use these layout rules."
+    : "Use these layout rules.";
+  const lines = [
+    "LAYOUT: Arrange the pieces so someone can walk through the yard naturally. Keep existing trees and features. Do not block a door or a gate.",
+    notesFirst,
+    "The patio sits adjacent to the house or the main exit.",
+  ];
+  if (hasPiece(pieces, /path/i)) {
+    lines.push("A pathway must connect meaningful points. By default it runs from the house door, the back steps, or the side gate to the patio or the fire pit. It never dead-ends at a fence, a lawn, or nothing.");
+  }
+  if (hasPiece(pieces, /fire/i)) {
+    lines.push("The fire pit sits on or beside the patio, about 3 metres clear of the house, fences, and trees, and someone can reach it from the path.");
+  }
+  if (input.timberAccents.includes("timber_bench")) {
+    lines.push("Benches face the fire pit or the view, and they do not block a door or a gate.");
+  }
+  lines.push("Keep every piece at the square footage named above. Do not stretch a small path or patio across the whole yard.");
+  return lines.join(" ");
 }
 
 function piecesOf(input: ConceptPromptInput): PromptPiece[] {
@@ -241,7 +263,7 @@ export function buildConceptPrompt(input: ConceptPromptInput): string {
     "",
     accentBlock,
     "",
-    "LAYOUT: Propose one practical layout a mason would build for the pieces above. Keep it simple.",
+    layoutRules(input, pieces),
     input.extraMaterials?.trim() ? `MATERIALS: ${input.extraMaterials.trim()}` : "",
     notes,
     "",
@@ -269,6 +291,9 @@ Return JSON only:
     : "none";
   const colours = pieces.map((piece) => `${piece.stoneLabel}: ${piece.colour}`).join("; ");
   const areas = pieces.map((piece) => `${piece.label} about ${Math.round(piece.sqft)} sq ft`).join(", ");
+  const pathCheck = hasPiece(pieces, /path/i)
+    ? "Fail if a pathway does not connect two features or an entry, such as a door, steps, a gate, the patio, or the fire pit, or if the path dead-ends at a fence, a lawn, or empty ground."
+    : "";
 
   return `You are checking a backyard design concept against the original photo.
 The concept was supposed to add: ${areas}.
@@ -279,6 +304,7 @@ Notes: ${input.notes.trim() || "none"}.
 
 Pass only if the new stone matches those areas, the stone colour is right, and every required timber piece is visible.
 Fail if the yard was paved wall to wall, if the house, fence, trees, sky, or chairs were changed, if extra plants, paths, or structures were added, if a stone apron or pad was added around a fire pit that already sits on a patio, if a stone base was added for a timber bench, if a required timber piece is missing, if a pergola or gazebo stands on bare soil, or if the stone colour is clearly wrong.
+${pathCheck}
 
 Return JSON only:
 {"passed":true,"critique":"one sentence","missingAccents":[]}`;

@@ -1013,7 +1013,7 @@ export function calculateEstimate(input: EstimateInput): Estimate {
         addOnTotal += Math.round((low + high) / 2);
       } else if (accent === 'timber_bench') {
         const [low, high] = band(BENCH_LOW, BENCH_HIGH);
-        lines.push({ label: `Cedar bench — ${input.timberType}`, detail: 'Timber bench on the patio or existing ground. Footings are included. No separate stone base.', low, high, trade: 'timber' });
+        lines.push({ label: `Cedar bench — ${input.timberType}, footings included`, detail: 'Timber bench on the patio or existing ground, footings included. No separate stone base.', low, high, trade: 'timber' });
         addOnTotal += Math.round((low + high) / 2);
       } else if (accent === 'timber_mantel') {
         const [rawLow, rawHigh] = MANTEL_STYLE_PRICE[input.mantelStyle ?? 'live_edge'];
@@ -1146,6 +1146,9 @@ export const ESTIMATE_DISCLAIMER_INDOOR =
 
 export const INDOOR_PHOTO_GUIDANCE =
   'Stand back so the whole fireplace wall is in frame, straight on, lights on.';
+
+export const PREVIEW_PLACEMENT_NOTE =
+  'This preview shows the layout and style. Your local mason will fine-tune placement with you on the site walkthrough, keeping roughly the same size and square footage, before any work starts.';
 
 export const ESTIMATE_DISCLAIMER =
   'This is an estimate to plan the design. The final quote is confirmed after a site visit. It does not include GST, permits, or engineering for walls over 4 ft. A 6% design and reservation deposit is added when the bid is confirmed, and it is credited in full toward the project.';

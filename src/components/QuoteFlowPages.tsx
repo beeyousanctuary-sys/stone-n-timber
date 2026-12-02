@@ -4,7 +4,7 @@ import { quoteWorkflow } from '@/services/quoteApi';
 import { supabase } from '@/lib/supabase';
 import { EmailSignIn } from '@/components/EmailSignIn';
 import { absoluteAppLink, clientCanSeeQuote, isAdminEmail, leadStatusLabel, MANUAL_EMAIL_NOTE, quoteRequestHeading, SUPPORT_EMAIL } from '@/lib/quoteFlow';
-import { jobTypeLabel, type JobType } from '@/lib/pricing';
+import { jobTypeLabel, PREVIEW_PLACEMENT_NOTE, type JobType } from '@/lib/pricing';
 
 interface LeadCard {
   id?: string;
@@ -412,6 +412,7 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
     <Shell>
       <p className="text-[11px] uppercase tracking-wider text-amber-300">Your project</p>
       <Photos lead={lead} />
+      {lead.conceptUrl && <p className="text-[11px] text-stone-500 leading-relaxed">{PREVIEW_PLACEMENT_NOTE}</p>}
       <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-2">
         {quoteReady ? (
           <h2 className="font-serif text-2xl font-bold text-amber-300">{lead.priceLabel || 'Price pending'}</h2>
