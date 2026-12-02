@@ -117,6 +117,11 @@ import { transformRoomImage } from '@/services/geminiImage';
 import { BrandLogo, STMonogram } from '@/components/BrandLogo';
 import { HomeownerForm } from '@/components/HomeownerForm';
 import { AdminHome, AdminLeadPage, ProjectPage, QuotePage } from '@/components/QuoteFlowPages';
+import { AdminSourcesPage } from '@/components/AdminSourcesPage';
+import { RefundPolicyPage } from '@/components/RefundPolicyPage';
+import { ReferralGate } from '@/components/ReferralGate';
+import { SiteFooter } from '@/components/SiteFooter';
+import { captureLandingSource } from '@/lib/leadSource';
 import { quoteWorkflow } from '@/services/quoteApi';
 import { designShareUrl, DESIGN_SHARE_TEXT } from '@/lib/shareDesign';
 import { authRedirect } from '@/lib/quoteFlow';
@@ -313,6 +318,7 @@ export const StoneAndTimberApp: React.FC = () => {
 
   useEffect(() => {
     const onPop = () => setPath(window.location.pathname);
+    captureLandingSource();
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
@@ -767,6 +773,12 @@ export const StoneAndTimberApp: React.FC = () => {
     if (isStaff) void refreshPartnerLeads();
   }, [isStaff, refreshPartnerLeads]);
 
+  if (path === '/refund-policy') return <RefundPolicyPage />;
+  const referralMatch = path.match(/^\/b\/([^/]+)$/);
+  if (referralMatch) return <ReferralGate slug={decodeURIComponent(referralMatch[1])} />;
+  if (path === '/admin/sources') {
+    return <AdminSourcesPage email={staffEmail} role={staffRole} authChecking={authChecking} />;
+  }
   if (path === '/admin') {
     return <AdminHome email={staffEmail} role={staffRole} authChecking={authChecking} />;
   }
@@ -985,6 +997,7 @@ export const StoneAndTimberApp: React.FC = () => {
           {step === 'submitted' && submittedLead && (
             <SubmittedStatusCard lead={submittedLead} onAccept={handleClientAccept} onNewProject={resetForm} />
           )}
+          <SiteFooter />
         </main>
       )}
 

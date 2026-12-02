@@ -28,6 +28,21 @@ function extFor(contentType: string): string {
   return "jpg";
 }
 
+function cleanSource(input: unknown): Record<string, string> {
+  if (!input || typeof input !== "object") return {};
+  const source: Record<string, string> = {};
+  for (const key of ["src", "placement", "utm_source", "utm_medium", "utm_campaign"]) {
+    const value = (input as Record<string, unknown>)[key];
+    if (typeof value === "string" && value.trim()) source[key] = value.trim().slice(0, 120);
+  }
+  return source;
+}
+
+function cleanPartnerId(input: unknown): string | null {
+  const value = String(input ?? "").trim();
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value) ? value : null;
+}
+
 function cleanOrigin(value: string): string {
   const trimmed = value.trim();
   if (!trimmed) return "";
@@ -216,7 +231,9 @@ Deno.serve(async (req: Request) => {
     }
 
     const saved = JSON.parse(rpcText) as { id: string; accessToken: string; status: string };
-    await fetch(`${supabaseUrl}/rest/v1/leads?id=eq.${saved.id}`, {
+    const source = cleanSource(body.source);
+    const referredBy = cleanPartnerId(body.referredByPartnerId);
+    const patchLead = async (fields: Record<string, unknown>) => fetch(`${supabaseUrl}/rest/v1/leads?id=eq.${saved.id}`, {
       method: "PATCH",
       headers: {
         Authorization: `Bearer ${serviceKey}`,
@@ -224,8 +241,10 @@ Deno.serve(async (req: Request) => {
         "Content-Type": "application/json",
         Prefer: "return=minimal",
       },
-      body: JSON.stringify({ status: "new" }),
-    }).catch(() => undefined);
+      body: JSON.stringify(fields),
+    });
+    const attributed = await patchLead({ status: "new", source, referred_by_partner_id: referredBy });
+    if (!attributed.ok) await patchLead({ status: "new" }).catch(() => undefined);
 
     const signPath = async (path: string) => {
       const res = await fetch(`${supabaseUrl}/storage/v1/object/sign/lead-photos/${path}`, {

@@ -1,4 +1,5 @@
-import { computeCommission, dollarsToCents, centsToDollars, STONE_TIMBER_FEE } from './commissionMath.ts';
+import { dollarsToCents, centsToDollars, STONE_TIMBER_FEE } from './commissionMath.ts';
+import { computeBookingForBrief } from '../utils/bookingFees.ts';
 
 // ============================================================ //
 // CRAFT, JOBS, AND STONE                                      //
@@ -781,11 +782,22 @@ export interface MasonBid {
 
 export function calculateClientTotal(contractorNet: number): number {
   if (contractorNet <= 0) return 0;
-  return centsToDollars(computeCommission(dollarsToCents(contractorNet)).clientTotalCents);
+  return centsToDollars(computeBookingForBrief('stone_timber', dollarsToCents(contractorNet), { availableCreditCents: 0 }).clientTotalCents);
 }
 
 export function commissionForQuote(contractorNet: number) {
-  return computeCommission(dollarsToCents(Math.max(0, contractorNet)));
+  const quoteCents = dollarsToCents(Math.max(0, contractorNet));
+  const booking = computeBookingForBrief('stone_timber', quoteCents, { availableCreditCents: 0 });
+  return {
+    quoteCents,
+    clientFeeCents: booking.clientFeeCents,
+    partnerFeeCents: booking.partnerFeeCents,
+    clientTotalCents: booking.clientTotalCents,
+    depositCents: booking.depositCents,
+    dueCents: quoteCents,
+    partnerNetCents: booking.partnerNetCents,
+    grossCents: booking.grossCents,
+  };
 }
 
 export interface EstimateInput {

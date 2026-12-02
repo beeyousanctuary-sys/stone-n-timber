@@ -1,7 +1,9 @@
+import { computeBookingForBrief } from "./bookingFees.ts";
 import { clientCanSeeQuote } from "./clientQuote.ts";
 import { labelForJob } from "./jobLabels.ts";
 import { appOrigin, escapeHtml, money, sendMail } from "./mail.ts";
 import { stripeProvider } from "./payments.ts";
+import { assertPolicyAccepted, hashIp, policyAcceptanceRow } from "./policyAccept.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -30,11 +32,28 @@ function canMove(from: string, to: string): boolean {
   return (NEXT[from] ?? []).includes(to);
 }
 
-function depositCents(quoteCents: number): { depositCents: number; partnerFeeCents: number } {
+function feesFor(quoteCents: number, referralRateApplies: boolean) {
+  const booking = computeBookingForBrief("stone_timber", quoteCents, { availableCreditCents: 0, referralRateApplies });
   return {
-    depositCents: Math.round((quoteCents * 600) / 10_000),
-    partnerFeeCents: Math.round((quoteCents * 600) / 10_000),
+    depositCents: booking.depositCents,
+    partnerFeeCents: booking.partnerFeeCents,
+    onlineDueCents: booking.onlineDueCents,
+    referralRateApplied: booking.referralRateApplied,
   };
+}
+
+async function referralApplies(lead: Record<string, unknown>): Promise<boolean> {
+  const assigned = String(lead.assigned_partner_id ?? "");
+  const referred = String(lead.referred_by_partner_id ?? "");
+  if (!assigned || assigned !== referred) return false;
+  const rows = await rest(`partners?id=eq.${encodeURIComponent(assigned)}&select=referral_rate_enabled&limit=1`);
+  const row = Array.isArray(rows) ? rows[0] : null;
+  return row?.referral_rate_enabled === true;
+}
+
+function clientIp(req: Request): string {
+  const forwarded = req.headers.get("x-forwarded-for") ?? req.headers.get("cf-connecting-ip") ?? "";
+  return forwarded.split(",")[0]?.trim() || "unknown";
 }
 
 function service() {
@@ -140,7 +159,11 @@ async function present(lead: Record<string, unknown>, audience: "admin" | "quote
   const split = splitLabels(lead);
   const paid = lead.deposit_status === "paid" || lead.status === "booked";
   const quoteCents = Number(lead.quote_total_cents ?? 0);
-  const fees = quoteCents > 0 ? depositCents(quoteCents) : { depositCents: 0, partnerFeeCents: 0 };
+  const referralRateApplied = await referralApplies(lead);
+  const fees = quoteCents > 0 ? feesFor(quoteCents, referralRateApplied) : { depositCents: 0, partnerFeeCents: 0, onlineDueCents: 0, referralRateApplied };
+  const referredId = String(lead.referred_by_partner_id ?? "");
+  const referredRows = referredId ? await rest(`partners?id=eq.${encodeURIComponent(referredId)}&select=id,name,email&limit=1`) : [];
+  const referred = Array.isArray(referredRows) ? referredRows[0] as { name?: string; email?: string } | undefined : undefined;
   const base = {
     id: lead.id,
     status: lead.status,
@@ -176,6 +199,10 @@ async function present(lead: Record<string, unknown>, audience: "admin" | "quote
       tradesPhone: lead.tradesperson_phone ?? "",
       quoteUrl: `${origin}/quote/${lead.quote_token}`,
       projectUrl: `${origin}/project/${lead.project_token}`,
+      referralRateApplied,
+      referredByName: referred?.name ?? "",
+      referredByEmail: referred?.email ?? "",
+      suggestReferral: Boolean(referred) && String(lead.assigned_partner_id ?? "") !== String(lead.referred_by_partner_id ?? ""),
     };
   }
   if (audience === "quote") {
@@ -187,6 +214,8 @@ async function present(lead: Record<string, unknown>, audience: "admin" | "quote
       clientPhone: "",
       tradesName: lead.tradesperson_name ?? "",
       tradesPhone: lead.tradesperson_phone ?? "",
+      referralRateApplied,
+      partnerFeeCents: fees.partnerFeeCents,
     };
   }
   const visible = clientCanSeeQuote(String(lead.status ?? ""));
@@ -227,9 +256,61 @@ Deno.serve(async (req: Request) => {
     const origin = appOrigin(req);
     const adminEmail = Deno.env.get("LEAD_NOTIFY_EMAIL") || "rockstarmasonryltd@gmail.com";
 
-    if (action === "adminList" || action === "adminGet" || action === "assign" || action === "approve") {
+    if (action === "resolveReferral") {
+      const slug = String(body.slug ?? "").trim().toLowerCase();
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return json({ error: "This referral link is not valid." }, 404);
+      const rows = await rest(`partners?referral_slug=eq.${encodeURIComponent(slug)}&select=id,name&limit=1`);
+      const partner = Array.isArray(rows) ? rows[0] : null;
+      if (!partner?.id) return json({ error: "This referral link is not valid." }, 404);
+      return json({ partnerId: partner.id, name: partner.name });
+    }
+
+    if (action === "adminList" || action === "adminGet" || action === "assign" || action === "approve" || action === "adminSources" || action === "adminPartners" || action === "adminSavePartner") {
       const user = await caller(req);
       if (!isAdmin(user)) return json({ error: "Sign in as an admin to review leads." }, 401);
+      if (action === "adminSources") {
+        const rows = await rest("leads?select=source,status,deposit_status&order=created_at.desc&limit=500");
+        const groups = new Map<string, { source: string; placement: string; leads: number; quoted: number; approved: number; depositsPaid: number }>();
+        for (const row of Array.isArray(rows) ? rows : []) {
+          const source = (row.source ?? {}) as Record<string, string>;
+          const sourceName = String(source.src || source.utm_source || "direct");
+          const placement = String(source.placement || "(none)");
+          const key = `${sourceName}\u0000${placement}`;
+          const bucket = groups.get(key) ?? { source: sourceName, placement, leads: 0, quoted: 0, approved: 0, depositsPaid: 0 };
+          bucket.leads += 1;
+          const status = String(row.status ?? "");
+          if (["quoted", "approved", "approved_by_mason", "accepted_by_client", "booked", "deposit_paid"].includes(status)) bucket.quoted += 1;
+          if (["approved", "approved_by_mason", "accepted_by_client", "booked", "deposit_paid"].includes(status)) bucket.approved += 1;
+          if (row.deposit_status === "paid" || status === "booked" || status === "deposit_paid") bucket.depositsPaid += 1;
+          groups.set(key, bucket);
+        }
+        return json({ rows: [...groups.values()] });
+      }
+      if (action === "adminPartners") {
+        const rows = await rest("partners?select=id,name,email,phone,referral_slug,referral_rate_enabled,created_at&order=created_at.desc");
+        return json({ partners: Array.isArray(rows) ? rows : [] });
+      }
+      if (action === "adminSavePartner") {
+        const name = String(body.name ?? "").trim();
+        const email = String(body.email ?? "").trim().toLowerCase();
+        const phone = String(body.phone ?? "").trim();
+        const slug = String(body.slug ?? "").trim().toLowerCase();
+        if (name.length < 2) return json({ error: "Enter the mason's name." }, 400);
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Enter the mason's email." }, 400);
+        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return json({ error: "Use a slug like north-shore-mason." }, 400);
+        const saved = await rest("partners", {
+          method: "POST",
+          headers: { Prefer: "return=representation" },
+          body: JSON.stringify({
+            name: name.slice(0, 120),
+            email,
+            phone: phone ? phone.slice(0, 40) : null,
+            referral_slug: slug,
+            referral_rate_enabled: body.referralRateEnabled === true,
+          }),
+        });
+        return json({ partner: Array.isArray(saved) ? saved[0] : saved });
+      }
       if (action === "adminList") {
         const rows = await rest("leads?select=id,name,status,jobs,quote_token,project_token,created_at&order=created_at.desc&limit=50");
         const leads = (Array.isArray(rows) ? rows : []).map((row) => ({
@@ -254,10 +335,13 @@ Deno.serve(async (req: Request) => {
         if (!canMove(String(lead.status), "assigned") && lead.status !== "assigned") {
           return json({ error: "This lead can no longer be assigned." }, 400);
         }
+        const partnerRows = await rest(`partners?email=eq.${encodeURIComponent(mason)}&select=id&limit=1`);
+        const partner = Array.isArray(partnerRows) ? partnerRows[0] : null;
         const updated = await patchLead(String(lead.id), {
           status: "assigned",
           mason_email: mason,
           carpenter_email: carpenter || null,
+          assigned_partner_id: partner?.id ?? null,
         });
         const link = `${origin}/quote/${updated.quote_token}`;
         const html = `<h2>A Stone &amp; Timber lead is ready for your price</h2>
@@ -303,7 +387,7 @@ Deno.serve(async (req: Request) => {
       }
       if (!canMove(String(lead.status), "quoted")) return json({ error: "This lead is not waiting for a quote." }, 400);
       const total = stone + timber;
-      const fees = depositCents(total);
+      const fees = feesFor(total, await referralApplies(lead));
       const updated = await patchLead(String(lead.id), {
         status: "quoted",
         quote_stone_cents: stone,
@@ -354,16 +438,27 @@ Deno.serve(async (req: Request) => {
       }
 
       if (String(lead.status) !== "approved") return json({ error: "The quote needs approval before a deposit." }, 400);
+      const policyError = assertPolicyAccepted(body.policyAccepted, body.policyVersion);
+      if (policyError) return json({ error: policyError }, 400);
+      await rest("policy_acceptances", {
+        method: "POST",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify(policyAcceptanceRow(
+          String(lead.id),
+          await hashIp(clientIp(req), Deno.env.get("IP_HASH_SALT") ?? ""),
+          req.headers.get("user-agent") ?? "",
+        )),
+      });
       const provider = stripeProvider();
       if (!provider.configured) {
         return json({ available: false, message: "Deposit payments opening soon, we'll contact you" });
       }
       const total = Number(lead.quote_total_cents ?? 0);
-      const fees = depositCents(total);
+      const fees = feesFor(total, await referralApplies(lead));
       const session = await provider.createCheckout({
         leadId: String(lead.id),
         projectToken: String(lead.project_token),
-        amountCents: fees.depositCents,
+        amountCents: fees.onlineDueCents,
         description: "Design & reservation deposit, credited in full toward your project",
         successUrl: `${origin}/project/${lead.project_token}?paid=1`,
         cancelUrl: `${origin}/project/${lead.project_token}`,

@@ -58,6 +58,8 @@ await shot('mobile-390-quote', 390, 844, `${base}/quote/preview`, async (page) =
   const names = await page.getByText('Alex', { exact: true }).count();
   const detail = await page.getByText('250 sq ft', { exact: false }).count();
   if (!header || names !== 1 || detail !== 1) throw new Error('the quote header should be a short title, with the name and summary shown once');
+  const referralLine = await page.getByText('Clients you send through your link: 3% instead of 6%.').count();
+  if (!referralLine) throw new Error('the mason quote should explain the referral rate');
   await page.getByRole('button', { name: 'Submit quote' }).click();
   const sent = await page.getByRole('heading', { name: 'Quote sent' }).count();
   const sub = await page.getByText("We'll let you know when the client books.").count();
@@ -65,7 +67,13 @@ await shot('mobile-390-quote', 390, 844, `${base}/quote/preview`, async (page) =
   const edit = await page.getByRole('button', { name: 'Edit quote' }).count();
   if (!sent || !sub || form || !edit) throw new Error('submitting a quote should replace the form with a success state');
 });
-await shot('mobile-390-project', 390, 844, `${base}/project/preview`);
+async function depositLocked(page) {
+  const pay = page.getByRole('button', { name: 'Pay deposit to lock in your project' });
+  if (await pay.isEnabled()) throw new Error('the deposit button must stay disabled until the policy is accepted');
+  await page.getByRole('checkbox', { name: 'I have read and agree to the deposit and credit policy.' }).check();
+  if (await pay.isDisabled()) throw new Error('the deposit button should enable after the policy is accepted');
+}
+await shot('mobile-390-project', 390, 844, `${base}/project/preview`, depositLocked);
 await shot('mobile-390-preparing', 390, 844, `${base}/project/preparing`, async (page) => {
   const waiting = await page.getByText('Your mason is preparing your quote').count();
   const deposit = await page.getByRole('button', { name: 'Pay deposit to lock in your project' }).count();
@@ -80,7 +88,18 @@ await shot('tablet-768-quote', 768, 1024, `${base}/quote/preview`);
 await shot('tablet-768-project', 768, 1024, `${base}/project/preview`);
 await shot('desktop-1280-form', 1280, 800, `${base}/`);
 await shot('desktop-1280-quote', 1280, 800, `${base}/quote/preview`);
-await shot('desktop-1280-project', 1280, 800, `${base}/project/preview`);
+await shot('desktop-1280-project', 1280, 800, `${base}/project/preview`, depositLocked);
+await shot('mobile-390-policy', 390, 844, `${base}/refund-policy`, async (page) => {
+  const text = await page.getByText('Your deposit is credited in full toward your total.').count();
+  const designer = await page.getByText('Design your backyard').count();
+  if (!text || designer) throw new Error('the refund policy page should show the deposit policy');
+});
+await shot('desktop-1280-policy', 1280, 800, `${base}/refund-policy`);
+await shot('mobile-390-sources', 390, 844, `${base}/admin/sources`, async (page) => {
+  const signIn = await page.getByRole('heading', { name: 'Admin sign in' }).count();
+  const designer = await page.getByText('Design your backyard').count();
+  if (!signIn || designer) throw new Error('/admin/sources should show admin sign-in');
+});
 
 async function stickyCovers(name, width, height, url) {
   const page = await browser.newPage({ viewport: { width, height } });

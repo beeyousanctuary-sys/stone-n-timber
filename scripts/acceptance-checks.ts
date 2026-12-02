@@ -1,4 +1,9 @@
 import { computeCommission, STONE_TIMBER_FEE } from '../src/lib/commissionMath.ts';
+import { computeBookingForBrief } from '../src/utils/bookingFees.ts';
+import { computeBookingForBrief as edgeBooking } from '../supabase/functions/lead-workflow/bookingFees.ts';
+import { assertPolicyAccepted, hashIp, policyAcceptanceRow, POLICY_TEXT as edgePolicyText, POLICY_VERSION as edgePolicyVersion } from '../supabase/functions/lead-workflow/policyAccept.ts';
+import { POLICY_APPROVAL, POLICY_TEXT, POLICY_VERSION } from '../src/lib/depositPolicy.ts';
+import { captureLeadSource, readReferralId, rememberReferral, ATTRIBUTION_MAX_AGE_MS, type AttributionStore } from '../src/lib/leadSource.ts';
 import { calculateEstimate, fitToBudget, shrinkToBudget, changesVersus, scopeFromBand, OFFERED_CRAFT_MODES, stonesForJob, stoneForPalette, pavingVolumeFactor, projectTypeLabel, ceilingSqft, projectsForSetting, accentsForSetting, type EstimateInput, type StoneJob, type StoneType, type TimberAccent } from '../src/lib/pricing.ts';
 import { buildConceptPrompt } from '../supabase/functions/gemini-transform/prompt.ts';
 import { reviewPhoto } from '../src/lib/photoCheck.ts';
@@ -32,6 +37,84 @@ if (STONE_TIMBER_FEE.founding !== false) throw new Error('founding rate must be 
 if (STONE_TIMBER_FEE.remit !== 'after_signing') throw new Error('remit must be after_signing');
 
 console.log('acceptance-checks: $12,000 quote → 720/720/12,720/720/12,000/gross 1,440 OK');
+
+function expectBooking(label: string, actual: ReturnType<typeof computeBookingForBrief>, expected: Partial<ReturnType<typeof computeBookingForBrief>>) {
+  for (const [key, value] of Object.entries(expected)) {
+    if (actual[key as keyof typeof actual] !== value) {
+      throw new Error(`${label} ${key}: expected ${value}, got ${actual[key as keyof typeof actual]}`);
+    }
+  }
+}
+const plain = computeBookingForBrief('stone_timber', 1_200_000);
+expectBooking('plain', plain, { clientFeeCents: 72_000, partnerFeeCents: 72_000, depositCents: 72_000, grossCents: 144_000, onlineDueCents: 72_000, creditAppliedCents: 0, referralRateApplied: false });
+const referred = computeBookingForBrief('stone_timber', 1_200_000, { referralRateApplies: true, availableCreditCents: 0 });
+expectBooking('referral', referred, { clientFeeCents: 72_000, depositCents: 72_000, partnerFeeCents: 36_000, grossCents: 108_000, partnerNetCents: 1_164_000, onlineDueCents: 72_000 });
+if (referred.clientFeeCents !== plain.clientFeeCents || referred.depositCents !== plain.depositCents) {
+  throw new Error('a referral rate must not change the client fee');
+}
+const partialCredit = computeBookingForBrief('stone_timber', 1_200_000, { availableCreditCents: 50_000 });
+expectBooking('credit 50000', partialCredit, { creditAppliedCents: 50_000, onlineDueCents: 22_000 });
+const fullCredit = computeBookingForBrief('stone_timber', 1_200_000, { availableCreditCents: 90_000 });
+expectBooking('credit 90000', fullCredit, { creditAppliedCents: 72_000, onlineDueCents: 0 });
+const edgePlain = edgeBooking('stone_timber', 1_200_000, { referralRateApplies: true, availableCreditCents: 50_000 });
+if (edgePlain.partnerFeeCents !== 36_000 || edgePlain.onlineDueCents !== 22_000) {
+  throw new Error('the edge fee helper drifted from the app helper');
+}
+if (POLICY_VERSION !== '2026-12-02' || edgePolicyVersion !== POLICY_VERSION || edgePolicyText !== POLICY_TEXT) {
+  throw new Error('the deposit policy text or version drifted');
+}
+if (POLICY_APPROVAL !== 'owner-approval-pending') throw new Error('the deposit policy must stay marked owner-approval-pending');
+if (POLICY_TEXT.toLowerCase().includes('refundable')) throw new Error('the policy must not call the deposit refundable');
+if (assertPolicyAccepted(false, POLICY_VERSION) === null || assertPolicyAccepted(true, 'old') === null) {
+  throw new Error('checkout must reject a deposit until the current policy is accepted');
+}
+if (assertPolicyAccepted(true, POLICY_VERSION) !== null) throw new Error('a matching acceptance should be allowed');
+const hashed = await hashIp('203.0.113.8', 'salt');
+const hashedAgain = await hashIp('203.0.113.9', 'salt');
+if (!/^[0-9a-f]{64}$/.test(hashed) || hashed === hashedAgain || hashed === await hashIp('203.0.113.8', 'other')) {
+  throw new Error('ip hashes must be salted sha-256 and must not store the raw address');
+}
+const row = policyAcceptanceRow('lead-1', hashed, 'Mozilla');
+if (row.lead_id !== 'lead-1' || row.policy_version !== POLICY_VERSION || row.ip_hash !== hashed || row.user_agent !== 'Mozilla') {
+  throw new Error('an acceptance row was not shaped for storage');
+}
+const workflowSource = readFileSync(new URL('../supabase/functions/lead-workflow/index.ts', import.meta.url), 'utf8');
+const acceptAt = workflowSource.indexOf('assertPolicyAccepted');
+const insertAt = workflowSource.indexOf('policy_acceptances');
+if (acceptAt < 0 || insertAt < acceptAt || !workflowSource.includes('policyAcceptanceRow')) {
+  throw new Error('checkout must store a policy acceptance before charging');
+}
+const migration = readFileSync(new URL('../supabase/migrations/20261202193000_sources_partners_policy.sql', import.meta.url), 'utf8');
+for (const table of ['policy_acceptances', 'partners']) {
+  if (!new RegExp(`alter table public\\.${table} enable row level security`, 'i').test(migration)) {
+    throw new Error(`${table} must enable row level security`);
+  }
+  if (!new RegExp(`revoke all on table public\\.${table} from anon`, 'i').test(migration)) {
+    throw new Error(`anon must not be able to read ${table}`);
+  }
+}
+if (/create policy[\s\S]*to anon/i.test(migration)) throw new Error('anon must not receive a policy on the new tables');
+const memory: Record<string, string> = {};
+const store: AttributionStore = {
+  get: (key) => memory[key] ?? null,
+  set: (key, value) => { memory[key] = value; },
+  remove: (key) => { delete memory[key]; },
+};
+const first = captureLeadSource('?src=yard&placement=card-stoneyard-01&utm_source=ig&utm_medium=social&utm_campaign=spring', store, 1_000);
+if (first?.src !== 'yard' || first.placement !== 'card-stoneyard-01' || first.utm_campaign !== 'spring') {
+  throw new Error('the first landing should capture source fields');
+}
+const keptSource = captureLeadSource('?src=other', store, 1_000 + ATTRIBUTION_MAX_AGE_MS - 1);
+if (keptSource?.src !== 'yard') throw new Error('source attribution must stay for 30 days');
+const replaced = captureLeadSource('?src=later', store, 1_000 + ATTRIBUTION_MAX_AGE_MS + 1);
+if (replaced?.src !== 'later') throw new Error('source attribution should refresh after 30 days');
+rememberReferral('11111111-1111-4111-8111-111111111111', store, 5_000);
+if (readReferralId(store, 5_000 + ATTRIBUTION_MAX_AGE_MS - 1) !== '11111111-1111-4111-8111-111111111111') {
+  throw new Error('a referral should be remembered for 30 days');
+}
+if (readReferralId(store, 5_000 + ATTRIBUTION_MAX_AGE_MS + 1) !== null) {
+  throw new Error('a referral should expire after 30 days');
+}
 
 function priceJob(job: StoneJob, sqft: number, stone: StoneType, accents: TimberAccent[] = []): ReturnType<typeof calculateEstimate> {
   const input: EstimateInput = {

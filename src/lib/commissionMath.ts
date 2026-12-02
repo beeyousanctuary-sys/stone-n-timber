@@ -1,4 +1,5 @@
 /** Stone & Timber fee model (blueprint v2): 6% + 6%, remit after signing, no founding rate. */
+import { computeBooking, type FeeRate } from '../utils/commissionMath.ts';
 
 export const STONE_TIMBER_FEE = {
   clientBps: 600,
@@ -24,23 +25,17 @@ export function computeCommission(
   clientBps: number = STONE_TIMBER_FEE.clientBps,
   partnerBps: number = STONE_TIMBER_FEE.partnerBps,
 ): CommissionBreakdown {
-  if (!Number.isInteger(quoteCents) || quoteCents < 0) {
-    throw new Error('quoteCents must be a non-negative integer');
-  }
-  if (!Number.isInteger(clientBps) || !Number.isInteger(partnerBps) || clientBps < 0 || partnerBps < 0) {
-    throw new Error('basis points must be non-negative integers');
-  }
-  const clientFeeCents = Math.round((quoteCents * clientBps) / 10_000);
-  const partnerFeeCents = Math.round((quoteCents * partnerBps) / 10_000);
+  const rate: FeeRate = { clientBps, partnerBps };
+  const booking = computeBooking('stone_timber', quoteCents, rate);
   return {
-    quoteCents,
-    clientFeeCents,
-    partnerFeeCents,
-    clientTotalCents: quoteCents + clientFeeCents,
-    depositCents: clientFeeCents,
-    dueCents: quoteCents,
-    partnerNetCents: quoteCents - partnerFeeCents,
-    grossCents: clientFeeCents + partnerFeeCents,
+    quoteCents: booking.partnerQuoteCents,
+    clientFeeCents: booking.clientFeeCents,
+    partnerFeeCents: booking.partnerFeeCents,
+    clientTotalCents: booking.clientTotalCents,
+    depositCents: booking.depositCents,
+    dueCents: booking.partnerQuoteCents,
+    partnerNetCents: booking.partnerNetCents,
+    grossCents: booking.grossCents,
   };
 }
 

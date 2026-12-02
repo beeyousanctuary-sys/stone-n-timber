@@ -1,4 +1,5 @@
-import { computeCommission, dollarsToCents } from './commissionMath.ts';
+import { dollarsToCents } from './commissionMath.ts';
+import { computeBookingForBrief } from '../utils/bookingFees.ts';
 
 /** Inbox to booked. Admin approval sits between a quote and a deposit. */
 export const QUOTE_STATUSES = ['new', 'assigned', 'quoted', 'approved', 'booked'] as const;
@@ -58,14 +59,14 @@ export interface DepositQuote {
   dueCents: number;
 }
 
-/** Design & reservation deposit: 6% of the confirmed quote, in integer cents. Partner 6% is recorded, not charged here. */
-export function depositForQuote(quoteCents: number): DepositQuote {
-  const fees = computeCommission(quoteCents);
+/** Design & reservation deposit: 6% of the confirmed quote, in integer cents. Partner 6% is recorded, not charged here. Credits are not applied yet. */
+export function depositForQuote(quoteCents: number, referralRateApplies = false): DepositQuote {
+  const fees = computeBookingForBrief('stone_timber', quoteCents, { availableCreditCents: 0, referralRateApplies });
   return {
-    quoteCents: fees.quoteCents,
+    quoteCents: fees.partnerQuoteCents,
     depositCents: fees.depositCents,
     partnerFeeCents: fees.partnerFeeCents,
-    dueCents: fees.dueCents,
+    dueCents: fees.partnerQuoteCents,
   };
 }
 
