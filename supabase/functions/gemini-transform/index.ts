@@ -50,19 +50,32 @@ function promptInputFromBody(body: Record<string, unknown>): ConceptPromptInput 
     : timberAccents.length > 0 ? "harmony" : "stone";
 
   const extra: string[] = [];
-  if (projectType === "fireplace") {
+  const rawProjects = Array.isArray(body.projects) ? body.projects : [];
+  const projects = rawProjects.map((item) => {
+    const row = item as Record<string, unknown>;
+    const job = String(row.job ?? row.label ?? "patio");
+    return {
+      label: labels[job] ?? String(row.label ?? job),
+      sqft: Number(row.sqft) || 0,
+      stoneLabel: String(row.stone ?? row.stoneLabel ?? "BC Basalt Flagstone"),
+      colour: String(row.colour ?? "the natural colour of that stone"),
+    };
+  }).filter((item) => item.sqft > 0);
+
+  if (projects.some((item) => item.label.includes("fireplace")) || projectType === "fireplace") {
     extra.push(`Mantel: ${body.mantelType ?? "none"}. Hearth: ${body.hearthType ?? "none"}.`);
   }
-  if (projectType === "outdoor_kitchen") {
+  if (projects.some((item) => item.label.includes("kitchen")) || projectType === "outdoor_kitchen") {
     extra.push(`Kitchen layout: ${body.kitchenLayout ?? "straight island"}. Counter: ${body.countertopType ?? "stone"}.`);
   }
 
   return {
-    designMode: body.designMode === "custom" ? "custom" : "auto",
+    designMode: "auto",
     craftMode,
     projectLabel: labels[projectType] ?? String(body.projectLabel ?? projectType),
-    projectSqft: Number(body.projectSqft) || 250,
-    stoneLabel: String(body.stoneType ?? body.pavingType ?? "BC Basalt"),
+    projectSqft: Number(body.projectSqft) || projects.reduce((sum, item) => sum + item.sqft, 0) || 250,
+    stoneLabel: String(body.stoneType ?? body.pavingType ?? projects[0]?.stoneLabel ?? "BC Basalt Flagstone"),
+    projects,
     timberAccents: craftMode === "stone" ? [] : timberAccents,
     timberType: String(body.timberType ?? "Live-Edge Western Red Cedar"),
     timberTone: String(body.timberTone ?? "Natural Cedar"),
@@ -115,7 +128,7 @@ Deno.serve(async (req: Request) => {
 
     const base64Data = originalImageBase64.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, "");
     const promptInput = promptInputFromBody(body);
-    const hasScope = Number(body.projectSqft) > 0;
+    const hasScope = (promptInput.projects?.length ?? 0) > 0 || Number(body.projectSqft) > 0;
     const engineeredPrompt = hasScope ? buildConceptPrompt(promptInput) : (contextualPrompt || buildConceptPrompt(promptInput));
 
     const imageModel = "gemini-3.1-flash-image";
@@ -216,7 +229,7 @@ Deno.serve(async (req: Request) => {
               ? parsed.critique
               : (passed ? "Scoped to the requested area." : "The first pass covered too much of the yard.");
             if (!passed) {
-              const correction = `${engineeredPrompt}\n\nThe previous edit failed a scope check: ${verificationResult.critique}. Redo it. Keep the stone to about ${promptInput.projectSqft} square feet. Leave the rest of the yard, the fence, and the house as photographed. Show every requested timber piece.`;
+              const correction = `${engineeredPrompt}\n\nThe previous edit failed a check: ${verificationResult.critique}. Redo it. Keep each stone piece at the square footage already stated. Match the named stone colour. Put any pergola or gazebo on the new stone, not on bare ground. Leave the rest of the yard, the fence, and the house as photographed.`;
               const regenResponse = await fetch(generateUrl, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },

@@ -97,3 +97,24 @@ Victoria jobs are usually supplied from those South Coast yards plus local build
 12. [Haddington Island Stoneworks](https://www.haddingtonisland.com/) and [Adera Natural Stone Supply](https://www.aderastone.com/fabrication/), Burnaby. Quarry reopened 2004; andesite sold as flagstone, pavers, ledgestone, and slabs. Hardy Island granite is the companion coastal granite, fabricated through the same trade.
 
 Not used as the basis, because they sit far below the Victoria and Vancouver contractor guides: [The Sharp Design, Parksville](https://thesharpdesign.ca/blog/masonry-patio-installation-cost/) (natural stone about $16–$35) and [Hughes Landscaping, Fraser Valley](https://hugheslandscaping.ca/paver-patio-installation-cost-per-square-foot-2026-guide/) (natural stone about $12–$26).
+
+## Which stone is offered where
+
+Northwest Landscape & Stone Supply (Burnaby, Abbotsford, Squamish) stocks BC basalt as flagstone, stepping stone, wallstone, and steps, plus San Juan slate flagstone, mica sandstone flagstone (Cowboy Coffee, Gold Rush, Sockeye), and local river rock and granite boulders. The Boulder Patch in Squamish lists basalt wallstone and steps. Haddington Island andesite is sold as flagstone, pavers, and ashlar by Adera in Burnaby. It is a specialty order, not a walk-in pallet, so the app uses it when a comfortable budget of $30k or more allows a premium stone. Rundle is Canmore sandstone that BC yards bring in for patios. Cultured veneer is a manufactured cladding from building suppliers, so it is only offered on a fireplace or outdoor kitchen.
+
+| Job | Stones |
+| --- | --- |
+| Patio, pathway, fire-pit apron | Flagstone only: BC basalt, Rundle, San Juan slate, mica sandstone, Haddington flagstone |
+| Retaining wall, garden beds | Wall stone: basalt wall rock, coastal granite, fieldstone and river rock, Haddington ashlar |
+| Fireplace, outdoor kitchen | Thin veneer, including cultured stone |
+| Stone steps | Slab treads: basalt or granite |
+
+A colour palette plus the comfortable budget picks one of those stones. Under $30k uses the least expensive match. $30k–$50k and $50k+ can use the premium match (Haddington, or granite where basalt is the standard dark stone).
+
+## Large areas
+
+A 2,000 sq ft patio at the full basalt rate would be about $116,000–$164,000 ($58–$82 a foot). Canadian landscapers describe a lower rate on a large simple pad because the crew's setup is spread over more area. Ontario guides for 2026 put a small patio several dollars a foot above a 500 sq ft pad ([Project Landscaping](https://project-landscaping.ca/patio-renovation-cost-in-ontario/), [Interlocking Company](https://interlockingcompany.ca/guides/how-much-does-an-interlock-patio-cost-gta)). No Victoria flagstone yard publishes a volume table. This estimator takes 8% off the paving rate from 500 sq ft and 12% off from 1,000 sq ft. A 250 sq ft patio is unchanged. A 2,000 sq ft basalt patio is about $102,100–$144,300.
+
+## Swatches
+
+Each stone in `public/stones/` has its own close-up. They are original reference textures made for this app so the colours are not shared files. They are not photographs of a quarry pallet and they are not copied from a supplier catalog. The bold monogram in `public/logo-mark-bold.png` is the original ST mark with a heavier stroke for the favicon and the phone header. The thin original remains in `public/logo-mark.png` and `public/IMG_1164.jpeg`.
