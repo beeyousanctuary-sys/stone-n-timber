@@ -3,6 +3,7 @@ import { calculateEstimate, fitToBudget, scopeFromBand, OFFERED_CRAFT_MODES, sto
 import { buildConceptPrompt } from '../supabase/functions/gemini-transform/prompt.ts';
 import { reviewPhoto } from '../src/lib/photoCheck.ts';
 import { designShareUrl } from '../src/lib/shareDesign.ts';
+import { materialPrefsForLead } from '../supabase/functions/submit-lead/leadPrefs.ts';
 
 function assertEqual(label: string, actual: number, expected: number) {
   if (actual !== expected) {
@@ -93,7 +94,7 @@ const scoped = buildConceptPrompt({
   estimateHigh: patio.high,
   notes: 'only a 250 sq ft patio',
 });
-for (const phrase of ['250', 'only a 250 sq ft patio', 'fence', 'chair', 'concrete', 'Do not pave', 'rest of the yard', 'This project is stone only', 'dark charcoal', '16 by 16']) {
+for (const phrase of ['250', 'only a 250 sq ft patio', 'fence', 'chair', 'concrete', 'Do not pave', 'rest of the yard', 'This project is stone only', 'dark charcoal', '16 by 16', 'neatly mown']) {
   if (!scoped.includes(phrase)) throw new Error(`scope prompt missing: ${phrase}`);
 }
 
@@ -156,5 +157,39 @@ const share = designShareUrl('https://stone.example');
 if (!share.includes('design=yours') || share.includes('@') || share.includes('lead')) {
   throw new Error(`share link should be public only: ${share}`);
 }
+
+const prefs = materialPrefsForLead({
+  jobs: ['patio', 'firepit', 'gazebo'],
+  craft: 'harmony',
+  projects: [
+    { job: 'patio', sqft: 250, stone: 'BC Basalt Flagstone' },
+    { job: 'firepit', sqft: 80, stone: 'BC Basalt Flagstone' },
+  ],
+  stoneStyle: 'BC Basalt Flagstone',
+  pavingType: 'BC Basalt Flagstone',
+  timberType: 'Live-Edge Western Red Cedar',
+  timberTone: 'Natural Cedar',
+  palette: 'dark',
+  comfortBudget: 'to50',
+  projectSqft: 330,
+  kitchenLayout: '8ft Straight Stone Island with Built-in Grill',
+  countertopType: 'Flamed Black Granite',
+  mantelType: 'Live-Edge Western Red Cedar',
+  hearthType: 'Flamed Black Basalt Slab',
+  privacyScreenLf: 16,
+  timberStepCount: 4,
+  crossCraftAddOn: 'none',
+  colorProfile: 'Coastal Charcoal / Basalt',
+  stoneProfile: 'Open to Trades Recommendation',
+});
+const prefText = JSON.stringify(prefs);
+for (const leftover of ['kitchenLayout', 'countertopType', 'mantelType', 'hearthType', 'privacyScreenLf', 'timberStepCount', 'crossCraftAddOn', 'Kitchen', 'Mantel', 'Hearth', 'Privacy screen']) {
+  if (prefText.includes(leftover)) throw new Error(`material prefs still include ${leftover}: ${prefText}`);
+}
+if (!prefs['Patio']?.includes('250') || !prefs['Fire pit']?.includes('80')) throw new Error(`project lines missing: ${prefText}`);
+if (prefs['Timber'] !== 'Live-Edge Western Red Cedar') throw new Error(`timber missing: ${prefText}`);
+if (prefs['Palette'] !== 'Dark charcoal') throw new Error(`palette label: ${prefText}`);
+if (prefs['Budget'] !== '$30k – $50k') throw new Error(`budget label: ${prefText}`);
+if (prefs['Project size'] !== '330 sq ft') throw new Error(`size label: ${prefText}`);
 
 console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; estate high ${estate.high}; scope prompt OK`);

@@ -1,3 +1,5 @@
+import { materialPrefsForLead } from "./leadPrefs.ts";
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
@@ -58,10 +60,32 @@ Deno.serve(async (req: Request) => {
     const jobs = Array.isArray(body.jobs) ? body.jobs.map((j: unknown) => String(j)) : [];
     const budgetTier = String(body.budgetTier ?? "").trim();
     const notes = String(body.notes ?? "").trim();
-    const materialPrefs = body.materialPrefs ?? {};
+    const rawPrefs = (body.materialPrefs ?? {}) as Record<string, unknown>;
+    const brief = body.brief ?? {};
+    const materialPrefs = materialPrefsForLead({
+      jobs,
+      craft,
+      projects: Array.isArray(brief.projects) ? brief.projects : undefined,
+      stoneStyle: rawPrefs.stoneStyle,
+      pavingType: rawPrefs.pavingType,
+      timberType: rawPrefs.timberType,
+      timberTone: rawPrefs.timberTone,
+      palette: brief.palette ?? rawPrefs.palette,
+      comfortBudget: brief.comfortBudget ?? rawPrefs.comfortBudget,
+      budgetTier,
+      colorProfile: rawPrefs.colorProfile,
+      stoneProfile: rawPrefs.stoneProfile,
+      projectSqft: brief.projectSqft ?? rawPrefs.projectSqft,
+      kitchenLayout: rawPrefs.kitchenLayout,
+      countertopType: rawPrefs.countertopType,
+      mantelType: rawPrefs.mantelType,
+      hearthType: rawPrefs.hearthType,
+      privacyScreenLf: rawPrefs.privacyScreenLf,
+      timberStepCount: rawPrefs.timberStepCount,
+      crossCraftAddOn: rawPrefs.crossCraftAddOn,
+    });
     const estimateLowCents = Number.isFinite(body.estimateLowCents) ? Math.round(body.estimateLowCents) : null;
     const estimateHighCents = Number.isFinite(body.estimateHighCents) ? Math.round(body.estimateHighCents) : null;
-    const brief = body.brief ?? {};
     const beforeImageBase64 = String(body.beforeImageBase64 ?? "");
     const conceptImageBase64 = String(body.conceptImageBase64 ?? "");
 

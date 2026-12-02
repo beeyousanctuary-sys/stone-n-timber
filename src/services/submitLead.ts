@@ -1,5 +1,6 @@
 import { requireSupabase } from '@/lib/supabase';
 import type { Lead } from '@/lib/pricing';
+import { materialPrefsForLead } from '../../supabase/functions/submit-lead/leadPrefs';
 
 export interface SubmitLeadResult {
   id: string;
@@ -42,25 +43,28 @@ export async function submitLeadToServer(input: SubmitLeadInput): Promise<Submit
       jobs: lead.selectedJobs,
       budgetTier: lead.budget,
       notes: lead.notes,
-      materialPrefs: {
+      materialPrefs: materialPrefsForLead({
+        jobs: lead.selectedJobs,
+        craft: lead.craftMode,
+        projects: lead.projects,
         stoneStyle: lead.stoneStyle,
         pavingType: lead.pavingType,
+        timberType: lead.timberType,
+        timberTone: lead.timberTone,
+        palette: lead.palette,
+        comfortBudget: lead.comfortBudget,
+        budgetTier: lead.budget,
+        colorProfile: lead.colorProfile,
+        stoneProfile: lead.stoneProfile,
+        projectSqft: lead.projectSqft,
         kitchenLayout: lead.kitchenLayout,
         countertopType: lead.countertopType,
         mantelType: lead.mantelType,
         hearthType: lead.hearthType,
-        timberType: lead.timberType,
-        colorProfile: lead.colorProfile,
-        stoneProfile: lead.stoneProfile,
-        timberTone: lead.timberTone,
-        crossCraftAddOn: lead.crossCraftAddOn,
-        projectSqft: lead.projectSqft,
-        timberAccents: lead.timberAccents,
         privacyScreenLf: lead.privacyScreenLf,
         timberStepCount: lead.timberStepCount,
-        palette: lead.palette,
-        comfortBudget: lead.comfortBudget,
-      },
+        crossCraftAddOn: lead.crossCraftAddOn,
+      }),
       estimateLowCents,
       estimateHighCents,
       brief: {

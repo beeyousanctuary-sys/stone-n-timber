@@ -139,9 +139,9 @@ export function buildConceptPrompt(input: ConceptPromptInput): string {
     "",
     "SCOPE: Build only the pieces listed. Do not add stone beyond those areas.",
     ...scopeLines,
-    "Do not pave, gravel, or cover the rest of the yard.",
-    "Leave bare soil, leaves, grass, the fence, trees, the house, and any concrete outside the new work exactly as photographed.",
-    "Do not remove chairs or other objects unless they sit inside the new footprint. If one is in the way, move it to the edge of the new stone.",
+    "Do not pave, gravel, or add paths or other hardscape on the rest of the yard.",
+    "LAWN: Where the ground outside the new stone is bare dirt, dust, or patchy worn grass, turn it into healthy, neatly mown green lawn and tidy the edges where that lawn meets the stone, concrete, and fence. Keep the lawn subtle and realistic. Do not add gardens, shrubs, flower beds, or any other planting.",
+    "Leave the house, fence, trees, sky, camera angle, and existing objects such as chairs exactly as photographed. Do not remove chairs or other objects unless they sit inside the new footprint. If one is in the way, move it to the edge of the new stone.",
     "",
     `BUDGET: This scope is estimated at ${dollars(input.estimateLow)} to ${dollars(input.estimateHigh)} CAD installed. Match that budget. Do not add extra patios, walls, kitchens, fireplaces, or structures beyond what is listed here.`,
     "",
@@ -166,12 +166,12 @@ export function buildScopeCritiquePrompt(input: ConceptPromptInput): string {
   return `You are checking a backyard design concept against the original photo.
 The concept was supposed to add: ${areas}.
 Stone colour must match: ${colours}.
-The rest of the yard, fence, trees, and house should still match the original photo.
+The house, fence, trees, sky, and chairs should still match the original photo. A tidy green lawn on former bare dirt is expected and is not a failure.
 Required timber pieces that must be visible, standing on the new stone rather than on bare ground: ${required}.
 Notes: ${input.notes.trim() || "none"}.
 
 Pass only if the new stone matches those areas, the stone colour is right, and every required timber piece is visible on the stone.
-Fail if the yard was paved wall to wall, if the fence or house disappeared, if a required timber piece is missing, if a pergola or gazebo stands on bare soil, or if the stone colour is clearly wrong.
+Fail if the yard was paved wall to wall, if the house, fence, trees, sky, or chairs were changed, if extra plants, paths, or structures were added, if a required timber piece is missing, if a pergola or gazebo stands on bare soil, or if the stone colour is clearly wrong.
 
 Return JSON only:
 {"passed":true,"critique":"one sentence","missingAccents":[]}`;
