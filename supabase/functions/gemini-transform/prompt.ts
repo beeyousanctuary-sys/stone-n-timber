@@ -2,6 +2,8 @@
 // The browser sends the same fields and may attach a copy for a function
 // that has not been redeployed yet.
 
+import { paletteIsWarm, resolveStoneColour } from "./stoneColour.ts";
+
 export type PromptCraftMode = "stone" | "harmony" | "timber";
 export type PromptDesignMode = "auto" | "custom";
 
@@ -28,6 +30,7 @@ export interface ConceptPromptInput {
   estimateLow: number;
   estimateHigh: number;
   notes: string;
+  palette?: string;
   extraMaterials?: string;
   coverage?: string;
   ceiling?: string;
@@ -52,9 +55,12 @@ function dollars(n: number): string {
   return `$${rounded.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`;
 }
 
-function footprintSentence(sqft: number): string {
+function footprintSentence(sqft: number, label: string): string {
+  if (/path/i.test(label)) {
+    return `${sqft} square feet is a walk about 3 to 4 feet wide. It starts at the house, deck, or entry and stops at the patio or the fire pit. It is not a line to the back fence.`;
+  }
   const side = Math.max(4, Math.round(Math.sqrt(Math.max(sqft, 1))));
-  return `${sqft} square feet is about ${side} by ${side} feet, or a short run along the fence. That is a portion of the yard, not the whole enclosure.`;
+  return `${sqft} square feet is about ${side} by ${side} feet. That is a portion of the yard, not the whole enclosure.`;
 }
 
 function accentLines(input: ConceptPromptInput): string {
@@ -95,7 +101,7 @@ function hasPiece(pieces: { label: string }[], pattern: RegExp): boolean {
 function placement(label: string, pieces: { label: string }[]): string {
   const key = label.toLowerCase();
   if (key.includes("pathway") || key.includes("path")) {
-    return "Lay a walkway about 3 to 5 feet wide that connects two meaningful points. By default it runs from the house door, the back steps, or the side gate to the patio or the fire pit. It must not dead-end at a fence, a lawn, or empty ground. Do not widen it into a patio, and do not add extra paving where it meets a patio.";
+    return "Lay a walkway about 3 to 4 feet wide. It MUST start at the house, the deck, the back door, the back steps, or a visible gate (the near edge of the photo, where the camera is standing) and lead to the patio and the fire pit. It never dead-ends at a fence, a property line, a blank wall, a lawn, or nothing. Do not run it straight to the neighbour's fence. A fence is a destination only when a gate is already visible there. Do not widen it into a patio, and do not add extra paving where it meets a patio.";
   }
   if (key.includes("wall")) {
     return "Build one low stone wall along the slope or the fence. Keep it under about 4 feet tall. Do not terrace the whole yard.";
@@ -123,24 +129,33 @@ function placement(label: string, pieces: { label: string }[]): string {
 
 function layoutRules(input: ConceptPromptInput, pieces: { label: string }[]): string {
   const notesFirst = input.notes.trim()
-    ? "If the homeowner notes ask for a different arrangement, follow the notes. Otherwise use these layout rules."
-    : "Use these layout rules.";
+    ? "Homeowner notes may change the arrangement only when they still leave a walkable path. They never send a path into a fence, a property line, or a blank wall unless they name a gate that is visible in the photo."
+    : "There are no homeowner notes to override this layout.";
   const lines = [
-    "LAYOUT: Arrange the pieces so someone can walk through the yard naturally. Keep existing trees and features. Do not block a door or a gate.",
+    "HARD LAYOUT CONSTRAINTS — follow these before any other instruction:",
+    "The camera is at the house, deck, or entry. That near edge is where people enter the yard. The wood fence across the back is the neighbour's boundary, not a destination.",
+    "Arrange the pieces so someone can walk through the yard naturally. Keep existing trees and features. Do not block a door or a gate.",
     notesFirst,
-    "The patio sits adjacent to the house or the main exit.",
+    "The patio sits adjacent to the house or the main exit, in the foreground, not against the back fence and not floating in the middle of the lawn.",
   ];
   if (hasPiece(pieces, /path/i)) {
-    lines.push("A pathway must connect meaningful points. By default it runs from the house door, the back steps, or the side gate to the patio or the fire pit. It never dead-ends at a fence, a lawn, or nothing.");
+    lines.push("A pathway must connect meaningful points. It starts at the house door, the deck, the back steps, or a visible gate and leads to the patio and the fire pit. It never dead-ends at a fence, a property line, a blank wall, a lawn, or nothing. Do not aim it at the back fence.");
   }
   if (hasPiece(pieces, /fire/i)) {
-    lines.push("The fire pit sits on or beside the patio, about 3 metres clear of the house, fences, and trees, and someone can reach it from the path.");
+    lines.push("The fire pit sits on or beside the patio, about 3 metres clear of the house, fences, and trees, and someone can reach it from the path without crossing a fence.");
   }
   if (input.timberAccents.includes("timber_bench")) {
     lines.push("Benches face the fire pit or the view, and they do not block a door or a gate.");
   }
-  lines.push("Keep every piece at the square footage named above. Do not stretch a small path or patio across the whole yard.");
-  return lines.join(" ");
+  lines.push("Keep every piece at the square footage named below. Do not stretch a small path or patio across the whole yard, and do not extend a path to the fence to fill the frame.");
+  return lines.join("\n");
+}
+
+function layoutRepeat(pieces: { label: string }[]): string {
+  if (!hasPiece(pieces, /path/i)) {
+    return "FINAL LAYOUT CHECK: The patio stays against the house or the main exit. Do not push the work to the back fence.";
+  }
+  return "FINAL LAYOUT CHECK: The path starts at the house, deck, or entry and ends at the patio and the fire pit. If the path ends at a fence, a property line, or a blank wall with no gate, the image is wrong and must be redone. Do not run the path straight to the neighbour's fence.";
 }
 
 function piecesOf(input: ConceptPromptInput): PromptPiece[] {
@@ -149,7 +164,7 @@ function piecesOf(input: ConceptPromptInput): PromptPiece[] {
     label: input.projectLabel || "patio",
     sqft: input.projectSqft || 250,
     stoneLabel: input.stoneLabel || "BC Basalt Flagstone",
-    colour: "the natural colour of that stone",
+    colour: resolveStoneColour(input.stoneLabel || "BC Basalt Flagstone").prompt,
   }];
 }
 
@@ -177,7 +192,8 @@ function buildIndoorConceptPrompt(input: ConceptPromptInput): string {
         : "The stone is thin stacked ledgestone.";
   const stoneLines = surrounds.map((piece) => {
     const sqft = Math.max(1, Math.round(piece.sqft || 0));
-    return `- Reface the fireplace at the same size and position, about ${sqft} square feet, in ${piece.stoneLabel}. ${coverageText} ${styleText} Colour: ${piece.colour}.`;
+    const colour = resolveStoneColour(piece.stoneLabel, piece.colour).prompt;
+    return `- Reface the fireplace at the same size and position, about ${sqft} square feet, in ${piece.stoneLabel}. ${coverageText} ${styleText} Colour: ${colour}.`;
   });
   if (input.hearthKind === "flush") stoneLines.push("- Set a flush hearth slab level with the floor. Do not build a bench.");
   if (input.hearthKind === "raised") stoneLines.push("- Build a raised stone hearth bench in front of the fireplace.");
@@ -221,23 +237,37 @@ function buildIndoorConceptPrompt(input: ConceptPromptInput): string {
 
 export function buildConceptPrompt(input: ConceptPromptInput): string {
   if (input.setting === "indoor") return buildIndoorConceptPrompt(input);
-  const pieces = piecesOf(input);
-  const stoneOnly = input.craftMode !== "harmony" || input.timberAccents.length === 0;
+  const pieces = piecesOf(input).map((piece) => {
+    const resolved = resolveStoneColour(piece.stoneLabel, piece.colour);
+    return { ...piece, colour: resolved.prompt, family: resolved.family };
+  });
+  const warm = paletteIsWarm(input.palette) || (pieces.some((piece) => piece.family === "warm") && !pieces.some((piece) => piece.family === "dark"));
+  const stoneOnly = input.timberAccents.length === 0;
   const accentBlock = stoneOnly
     ? "TIMBER: Do not add a pergola, gazebo, deck, cedar screen, timber stairs, or timber bench. This project is stone only."
-    : `TIMBER ACCENTS — each of these must be clearly visible. Do not replace the listed stone with timber, and do not add stone that is not listed:\n${accentLines(input)}`;
+    : `TIMBER ACCENTS — each of these must be clearly visible. Do not replace the listed stone with timber, and do not add stone that is not listed.\nREQUIRED TIMBER: ${input.timberAccents.map((accent) => ACCENT_LABEL[accent] ?? accent).join(", ")}.\n${accentLines(input)}`;
 
   const scopeLines = pieces.map((piece) => {
     const sqft = Math.max(1, Math.round(piece.sqft || 0));
     const fireOnPatio = /fire/i.test(piece.label) && hasPiece(pieces, /patio/i);
     const description = fireOnPatio
       ? `- ${piece.label}: one masonry fire pit in ${piece.stoneLabel}, set on the patio. Do not pave a separate pad around it. ${placement(piece.label, pieces)}`
-      : `- ${piece.label}: about ${sqft} square feet in ${piece.stoneLabel}. ${footprintSentence(sqft)} ${placement(piece.label, pieces)}`;
+      : `- ${piece.label}: about ${sqft} square feet in ${piece.stoneLabel}. ${footprintSentence(sqft, piece.label)} ${placement(piece.label, pieces)}`;
+    const lock = piece.family === "dark" && !warm
+      ? `If that colour is dark charcoal or nearly black, keep it dark charcoal, almost black. Do not lighten it to a medium grey or a pale grey.`
+      : warm
+        ? `No dark grey, charcoal, or black stone on this piece.`
+        : `Do not substitute a different colour family.`;
     return [
       description,
-      `  COLOUR LOCK: The ${piece.stoneLabel} must read as ${piece.colour}. If that colour is dark charcoal or nearly black, keep it dark charcoal, almost black. Do not lighten it to a medium grey or a pale grey. Do not substitute a different colour.`,
+      `  COLOUR LOCK: The ${piece.label} is ${piece.stoneLabel}. Every stone in this piece is ${piece.colour}. ${lock}`,
     ].join("\n");
   });
+  const colourLine = warm
+    ? "COLOUR: Warm buff palette. The patio, pathway, and fire pit are warm golden buff, tan and brown, with mica sparkle where the stone is mica sandstone. No dark grey, charcoal, or black stone."
+    : pieces.some((piece) => piece.family === "dark")
+      ? "COLOUR: Hold the named stone colour. A dark charcoal patio stays nearly black, not a lighter grey."
+      : "COLOUR: Hold the named stone colour on every piece. Do not substitute a different colour family.";
   const overlapNote = hasPiece(pieces, /patio/i) && hasPiece(pieces, /path/i)
     ? "The pathway is its own walk. Do not add extra stone along the patio edge, and do not merge the path into a larger patio."
     : "";
@@ -249,10 +279,12 @@ export function buildConceptPrompt(input: ConceptPromptInput): string {
   return [
     "Edit this exact photograph. Produce a photorealistic design concept of the same camera view. Do not create a new scene, a new house, or a bird's-eye plan.",
     "",
+    layoutRules(input, pieces),
+    "",
     "SCALE: Judge size from objects already in the photo. A patio chair is about 2 feet wide. A fence panel is about 6 to 8 feet wide. A door is about 7 feet tall. A concrete slab edge is a hard line you can measure against. When this photo shows a wood fence, chairs, and a concrete edge, use those. Do not assume the stone covers every foot of ground you can see.",
     "",
     "SCOPE: Build only the pieces listed. Do not add stone beyond those areas.",
-    "COLOUR: Hold the named stone colour. A dark charcoal patio stays nearly black, not a lighter grey.",
+    colourLine,
     ...scopeLines,
     overlapNote,
     "Do not pave, gravel, or add paths or other hardscape on the rest of the yard.",
@@ -263,7 +295,7 @@ export function buildConceptPrompt(input: ConceptPromptInput): string {
     "",
     accentBlock,
     "",
-    layoutRules(input, pieces),
+    layoutRepeat(pieces),
     input.extraMaterials?.trim() ? `MATERIALS: ${input.extraMaterials.trim()}` : "",
     notes,
     "",
@@ -285,27 +317,38 @@ Fail if the fireplace moved or grew into a new wall, if the room, furniture, flo
 Return JSON only:
 {"passed":true,"critique":"one sentence","missingAccents":[]}`;
   }
-  const pieces = piecesOf(input);
-  const required = input.craftMode === "harmony" && input.timberAccents.length > 0
+  const pieces = piecesOf(input).map((piece) => {
+    const resolved = resolveStoneColour(piece.stoneLabel, piece.colour);
+    return { ...piece, colour: resolved.prompt, family: resolved.family };
+  });
+  const required = input.timberAccents.length > 0
     ? input.timberAccents.map((accent) => ACCENT_LABEL[accent] ?? accent).join(", ")
     : "none";
-  const colours = pieces.map((piece) => `${piece.stoneLabel}: ${piece.colour}`).join("; ");
+  const colours = pieces.map((piece) => `${piece.label} / ${piece.stoneLabel}: ${piece.colour}`).join("; ");
   const areas = pieces.map((piece) => `${piece.label} about ${Math.round(piece.sqft)} sq ft`).join(", ");
+  const warm = paletteIsWarm(input.palette) || (pieces.some((piece) => piece.family === "warm") && !pieces.some((piece) => piece.family === "dark"));
+  const colourRule = warm
+    ? "The dominant hardscape colour must match the warm family: golden buff, tan, honey, or brown. Dark grey, charcoal, or black stone is a failure. Set colourMatches to false when the stone reads charcoal or black."
+    : pieces.some((piece) => piece.family === "dark")
+      ? "A dark charcoal stone that looks medium or light grey is a failure. Set colourMatches to false when a dark stone was lightened."
+      : "The dominant hardscape colour must match the named family. Set colourMatches to false when it does not.";
   const pathCheck = hasPiece(pieces, /path/i)
-    ? "Fail if a pathway does not connect two features or an entry, such as a door, steps, a gate, the patio, or the fire pit, or if the path dead-ends at a fence, a lawn, or empty ground."
-    : "";
+    ? `Answer this explicitly: does the path end at a fence or boundary without a gate? If yes, set pathEndsAtFence to true and passed to false.
+Fail if a pathway does not connect two features or an entry, such as a door, steps, a gate, the patio, or the fire pit, or if the path dead-ends at a fence, a lawn, or empty ground.
+The path must start at the house, deck, or entry (the near edge of the original photo) and lead to the patio and the fire pit.`
+    : "There is no pathway. Set pathEndsAtFence to false.";
 
-  return `You are checking a backyard design concept against the original photo.
+  return `You are checking a backyard design concept. The first image is the original photo. The second image is the edit.
 The concept was supposed to add: ${areas}.
-Stone colour must match: ${colours}. A dark charcoal stone that looks medium or light grey is a failure.
+Stone colour must match: ${colours}. ${colourRule}
 The house, fence, trees, sky, and chairs should still match the original photo. A tidy green lawn on former bare dirt is expected and is not a failure.
 Required timber pieces that must be visible: ${required}. A pergola or gazebo stands on the new stone. A timber bench may sit on the listed patio or the existing ground, and must not have a new stone plinth or pad of its own.
 Notes: ${input.notes.trim() || "none"}.
 
-Pass only if the new stone matches those areas, the stone colour is right, and every required timber piece is visible.
+Pass only if the new stone matches those areas, the dominant hardscape colour matches the palette family, the path does not end at a fence, and every required timber piece is visible.
 Fail if the yard was paved wall to wall, if the house, fence, trees, sky, or chairs were changed, if extra plants, paths, or structures were added, if a stone apron or pad was added around a fire pit that already sits on a patio, if a stone base was added for a timber bench, if a required timber piece is missing, if a pergola or gazebo stands on bare soil, or if the stone colour is clearly wrong.
 ${pathCheck}
 
 Return JSON only:
-{"passed":true,"critique":"one sentence","missingAccents":[]}`;
+{"passed":false,"pathEndsAtFence":false,"colourMatches":true,"critique":"one sentence","missingAccents":[]}`;
 }
