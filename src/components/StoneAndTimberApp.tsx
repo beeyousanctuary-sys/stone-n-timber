@@ -118,7 +118,7 @@ import { loadLeads, addLead, updateLeadInStorage } from '@/lib/storage';
 import { transformRoomImage } from '@/services/geminiImage';
 import { BrandLogo, STMonogram } from '@/components/BrandLogo';
 import { HomeownerForm } from '@/components/HomeownerForm';
-import { AdminHome, AdminLeadPage, ProjectPage, QuotePage } from '@/components/QuoteFlowPages';
+import { AdminHome, AdminLeadPage, ConnectPage, ProjectPage, QuotePage } from '@/components/QuoteFlowPages';
 import { quoteWorkflow } from '@/services/quoteApi';
 import { designShareUrl, DESIGN_SHARE_TEXT } from '@/lib/shareDesign';
 import { isAdminEmail } from '@/lib/quoteFlow';
@@ -809,6 +809,8 @@ export const StoneAndTimberApp: React.FC = () => {
   const adminMatch = path.match(/^\/admin\/leads\/([^/]+)$/);
   const quoteMatch = path.match(/^\/quote\/([^/]+)$/);
   const projectMatch = path.match(/^\/project\/([^/]+)$/);
+  const connectMatch = path.match(/^\/connect\/([^/]+)$/);
+  if (connectMatch) return <ConnectPage token={decodeURIComponent(connectMatch[1])} />;
   if (adminMatch) {
     return <AdminLeadPage leadId={decodeURIComponent(adminMatch[1])} email={staffEmail} role={staffRole} authChecking={authChecking} />;
   }

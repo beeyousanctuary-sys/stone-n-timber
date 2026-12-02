@@ -8,7 +8,9 @@ import { DAILY_DESIGN_LIMIT_COPY, isDailyDesignLimit } from '../src/lib/designLi
 import { briefForLead, JOB_LABEL, materialPrefsForLead } from '../supabase/functions/submit-lead/leadPrefs.ts';
 import { JOB_LABEL as workflowJobLabels, labelForJob } from '../supabase/functions/lead-workflow/jobLabels.ts';
 import { clientCanSeeQuote as edgeCanSeeQuote } from '../supabase/functions/lead-workflow/clientQuote.ts';
-import { canTransition, clientCanSeeQuote, depositForQuote, checkoutOffer, leadStatusLabel, masonCanQuote, quoteClosedMessage, quoteRequestHeading, authRedirect, isAdminEmail, parseAllowlist, PARTNER_TERMS, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL } from '../src/lib/quoteFlow.ts';
+import { canTransition, clientCanSeeQuote, depositForQuote, checkoutOffer, leadStatusLabel, masonCanQuote, quoteClosedMessage, quoteRequestHeading, authRedirect, isAdminEmail, parseAllowlist, PARTNER_TERMS, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL, validContactEmail, validPhone } from '../src/lib/quoteFlow.ts';
+import { parseMasonContact, tradesForClient, validContactEmail as edgeEmail, validPhone as edgePhone } from '../supabase/functions/lead-workflow/contact.ts';
+import { adminConnectMail, adminRecipients } from '../supabase/functions/stripe-webhook/depositNotice.ts';
 import { destinationAfterAuth, readAuthCallback } from '../src/lib/authCallback.ts';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -646,6 +648,37 @@ const workflow = readFileSync(new URL('../supabase/functions/lead-workflow/index
 const quoteBranch = workflow.slice(workflow.indexOf('if (audience === "quote")'), workflow.indexOf('const visible = clientCanSeeQuote'));
 if (!quoteBranch || /projectUrl|project_token/.test(quoteBranch) || !workflow.includes('return json(masonSafe({ ok: true, lead:')) {
   throw new Error('a mason quote response must not include the client project link');
+}
+if (!validContactEmail('jobs@harbourstone.example') || validContactEmail('not-an-email') || !validPhone('(250) 555-0148') || validPhone('555-0148')) {
+  throw new Error('mason contact needs a real email and a phone with at least 10 digits');
+}
+if (validContactEmail('jobs@harbourstone.example') !== edgeEmail('jobs@harbourstone.example') || validPhone('2505550148') !== edgePhone('2505550148')) {
+  throw new Error('the quote form and the server disagree on contact validation');
+}
+const missingCompany = parseMasonContact({ company: 'A', contactEmail: 'jobs@harbourstone.example', phone: '250-555-0148' });
+const goodContact = parseMasonContact({ company: 'Harbour Stone Co.', contactEmail: 'jobs@harbourstone.example', phone: '250-555-0148', address: '12 Wharf Street' });
+if (missingCompany.ok || !goodContact.ok) throw new Error('the server must require a company name, email, and phone');
+const hidden = tradesForClient(false, { tradesperson_company: 'Harbour Stone Co.', tradesperson_email: 'jobs@harbourstone.example', tradesperson_phone: '250-555-0148', tradesperson_address: '12 Wharf Street' });
+if (hidden.tradesCompany || hidden.tradesEmail || hidden.tradesPhone || hidden.tradesAddress) {
+  throw new Error('the client must not see mason contact before the deposit is paid');
+}
+const shown = tradesForClient(true, { tradesperson_company: 'Harbour Stone Co.', tradesperson_email: 'jobs@harbourstone.example', tradesperson_phone: '250-555-0148', tradesperson_address: '12 Wharf Street' });
+if (shown.tradesCompany !== 'Harbour Stone Co.' || shown.tradesEmail !== 'jobs@harbourstone.example' || !shown.tradesAddress.includes('Wharf')) {
+  throw new Error('after the deposit the client sees the mason company, email, phone, and address');
+}
+const notice = adminConnectMail({ origin: 'https://example.com', token: 'connect-token', clientName: 'Alex Morgan' });
+if (!notice.html.includes('https://example.com/connect/connect-token') || /\/project\//.test(notice.html)) {
+  throw new Error('the admin deposit email must carry the mason connected link and not the client project link');
+}
+if (adminRecipients('BeeyouSanctuary@gmail.com, other@example.com', 'fallback@example.com').join(',') !== 'beeyousanctuary@gmail.com,other@example.com') {
+  throw new Error('deposit mail should go to ADMIN_EMAILS');
+}
+const contactMigration = readFileSync(new URL('../supabase/migrations/20261202223000_mason_contact.sql', import.meta.url), 'utf8');
+if (!/tradesperson_company/.test(contactMigration) || !/mason_connect_token/.test(contactMigration)) {
+  throw new Error('mason contact needs an idempotent company column and a connect token');
+}
+if (!workflow.includes('parseMasonContact') || !workflow.includes('action === "connectGet"') || !workflow.includes('masonSafe({ lead: await present(lead, "connect"')) {
+  throw new Error('the connect link must be a separate token and must not return the client project link');
 }
 if (!quoteClosedMessage('booked').includes('already booked')) {
   throw new Error('a booked quote link needs a plain message');

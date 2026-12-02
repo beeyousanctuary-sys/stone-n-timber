@@ -101,6 +101,15 @@ export const SUPPORT_EMAIL = 'stoneandtimbermarketplace@gmail.com';
 
 export const MANUAL_EMAIL_NOTE = 'Email not sent automatically - copy the link and send it yourself';
 
+export function validContactEmail(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+}
+
+export function validPhone(value: string): boolean {
+  const digits = value.replace(/\D/g, '');
+  return digits.length >= 10 && digits.length <= 15;
+}
+
 export function leadStatusLabel(status: string): string {
   switch (status) {
     case 'new':
