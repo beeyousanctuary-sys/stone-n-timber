@@ -94,6 +94,7 @@ import {
   comfortBudgetLabel,
   fitToBudget,
   shrinkToBudget,
+  changesVersus,
   comfortBudgetCap,
   budgetThatCovers,
   MANTEL_OPTIONS,
@@ -499,13 +500,16 @@ export const StoneAndTimberApp: React.FC = () => {
   const designEstimate = useShrink ? shrink.estimate : estimate;
   const designCraft: Exclude<CraftMode, 'timber'> = designAccents.length > 0 ? 'harmony' : 'stone';
   const planFits = revisionCap ? designEstimate.high <= revisionCap : true;
-  const removals = fit.changes.filter((change) => change.startsWith('leaving off') || change.includes('instead of a gazebo'));
+  const fitDeltas = changesVersus(
+    { projects: designProjects, timberAccents: designAccents },
+    fit,
+  );
   const fitNote = revisionCap
     ? `Approved price $${revisionCap.toLocaleString('en-CA')}. ${designEstimate.high > revisionCap ? 'Reduce the design until the estimate fits that price.' : 'This design fits. Send it back to your tradesperson.'}`
-    : !holdSelections && (designEstimate.high > cap || useShrink)
-    ? designEstimate.high > cap
-      ? `Your selections run ${formatRange(designEstimate.low, designEstimate.high)}, which is above your ${comfortBudgetLabel(comfortBudget)} budget. Everything you chose stays in the design${useShrink && shrink.changes.length ? `, with ${shrink.changes.join(', ')}` : ''}.${removals.length ? ` Fit to my budget would mean ${removals.join(', ')}.` : ''}`
-      : `To keep every piece you chose, the design uses ${shrink.changes.join(', ')}.`
+    : !holdSelections && designEstimate.high > cap
+    ? `Your selections run ${formatRange(designEstimate.low, designEstimate.high)}, which is above your ${comfortBudgetLabel(comfortBudget)} budget. Everything you chose is still in your design.${fitDeltas.length ? ` Fit to my budget: ${fitDeltas.join('. ')}.` : ''}`
+    : !holdSelections && useShrink
+    ? `To keep every piece you chose, the design uses ${shrink.changes.join(', ')}.`
     : null;
 
   const handleGenerate = async () => {
@@ -937,7 +941,7 @@ export const StoneAndTimberApp: React.FC = () => {
               onGenerate={handleGenerate}
               canGenerate={photo !== null && projects.length > 0 && (craftMode !== 'harmony' || timberAccents.length > 0) && isContactReady(clientName, clientEmail) && planFits}
               fitNote={fitNote}
-              onFitToBudget={designEstimate.high > cap && !holdSelections && !revisionCap && removals.length > 0 ? () => {
+              onFitToBudget={designEstimate.high > cap && !holdSelections && !revisionCap && fitDeltas.length > 0 ? () => {
                 setProjects(fit.projects);
                 setTimberAccents(fit.timberAccents);
                 if (fit.timberAccents.length === 0) setCraftMode('stone');
@@ -1150,7 +1154,7 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
             </div>
           ))}
         </div>
-        {overBudget && <p className="text-[11px] text-amber-200 leading-relaxed">This estimate is above your {comfortBudgetLabel(comfortBudget)} budget. Everything you chose stays in this design.</p>}
+        {overBudget && <p className="text-[11px] text-amber-200 leading-relaxed">This estimate is above your {comfortBudgetLabel(comfortBudget)} budget. Everything you chose is still in your design.</p>}
         {setting === 'indoor' ? (
           <>
             <p className="text-xs text-stone-400 leading-relaxed">{ESTIMATE_DISCLAIMER_INDOOR}</p>

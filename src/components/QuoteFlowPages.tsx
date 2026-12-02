@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { BrandLogo } from '@/components/BrandLogo';
 import { quoteWorkflow } from '@/services/quoteApi';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
-import { absoluteAppLink, clientCanSeeQuote, isAdminEmail, leadStatusLabel, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL } from '@/lib/quoteFlow';
+import { absoluteAppLink, clientCanSeeQuote, isAdminEmail, leadStatusLabel, MANUAL_EMAIL_NOTE, quoteRequestHeading, SUPPORT_EMAIL } from '@/lib/quoteFlow';
+import { jobTypeLabel, type JobType } from '@/lib/pricing';
 
 interface LeadCard {
   id?: string;
@@ -35,6 +36,7 @@ interface LeadCard {
   quoteCents?: number;
   quoteStoneCents?: number | null;
   quoteTimberCents?: number | null;
+  jobs?: string[];
 }
 
 const previewLead = (kind: 'admin' | 'quote' | 'project'): LeadCard => ({
@@ -42,7 +44,8 @@ const previewLead = (kind: 'admin' | 'quote' | 'project'): LeadCard => ({
   status: kind === 'project' ? 'approved' : kind === 'quote' ? 'assigned' : 'new',
   name: kind === 'quote' ? 'Alex' : 'Alex Morgan',
   location: 'Victoria',
-  summary: 'Patio · 250 sq ft, BC Basalt Flagstone · Gazebo · Palette: Dark charcoal',
+  summary: 'Patio · 250 sq ft, BC Basalt Flagstone · Fire pit · 80 sq ft · Pergola · Palette: Dark charcoal',
+  jobs: ['patio', 'firepit', 'pergola'],
   beforeUrl: '/stones/basalt-flagstone.jpg',
   conceptUrl: '/stones/rundle-flagstone.jpg',
   stoneLabel: '$14,500 – $20,500',
@@ -315,15 +318,16 @@ export const QuotePage: React.FC<{ token: string }> = ({ token }) => {
   if (!lead) return <Shell><p className="text-sm text-stone-400">{message || 'Loading the brief…'}</p></Shell>;
   const approved = clientCanSeeQuote(lead.status ?? '');
   const showForm = !approved && (editing || (!sent && lead.status !== 'quoted'));
+  const heading = quoteRequestHeading((lead.jobs ?? []).map((job) => jobTypeLabel(job as JobType)));
   return (
     <Shell>
-      <h2 className="font-serif text-xl font-bold text-stone-100">Quote request: {lead.summary}</h2>
-      <p className="text-sm text-stone-300">{lead.name}</p>
+      <h2 className="font-serif text-xl font-bold text-stone-100">{heading}</h2>
       <Photos lead={lead} />
       <Brief lead={lead} />
       {!showForm && !approved && (
-        <div className="bg-[#121316] rounded-3xl p-5 border border-emerald-500/30 space-y-3">
-          <h3 className="text-sm font-semibold text-emerald-200">Quote sent. We'll let you know when the client books.</h3>
+        <div className="rounded-3xl border border-emerald-400/50 bg-emerald-950/50 p-6 space-y-3 text-center">
+          <h2 className="font-serif text-2xl font-bold text-emerald-200">Quote sent</h2>
+          <p className="text-sm text-stone-100">We'll let you know when the client books.</p>
           <button type="button" onClick={() => {
             setEditing(true);
             const dollars = (cents?: number | null) => (cents ? String(cents / 100) : '');
