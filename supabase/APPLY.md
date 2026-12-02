@@ -51,28 +51,23 @@ No other migration.
 
 ## Client project mail and the 48-hour deposit reminder
 
-Apply `supabase/migrations/20261202234500_deposit_reminder.sql`. It adds `deposit_reminder_sent_at`. The hourly job is scheduled only after `pg_cron` and `pg_net` are enabled and these two database settings exist:
+Apply `supabase/migrations/20261202234500_deposit_reminder.sql`. It adds `deposit_reminder_sent_at`.
+
+`pg_cron` and `pg_net` are already enabled. Deploy `deposit-reminder` with JWT verification off and set its function secret `REMINDER_SECRET`. Do not run `alter database postgres set app.deposit_reminder_url`: Bolt's database role is not a superuser, and that statement fails with `42501`.
+
+Store the same secret in Vault, then apply `supabase/migrations/20261203010000_deposit_reminder_cron.sql`. The migration calls `https://khxlznvrdtrntyrxgxde.supabase.co/functions/v1/deposit-reminder` hourly with header `x-reminder-secret`. The job reads the secret from Vault when it runs. If that Vault secret is missing, the migration does nothing.
 
 ```sql
-alter database postgres set app.deposit_reminder_url = 'https://<project-ref>.supabase.co/functions/v1/deposit-reminder';
-alter database postgres set app.deposit_reminder_secret = '<same value as the REMINDER_SECRET function secret>';
+select vault.create_secret('<REMINDER_SECRET>', 'deposit_reminder_secret');
 ```
 
-Re-run the migration after those settings (it is idempotent) or schedule the job by hand:
+Confirm the job after the migration:
 
 ```sql
-select cron.schedule(
-  'deposit-reminder-hourly',
-  '15 * * * *',
-  $$select net.http_post(
-    url := 'https://<project-ref>.supabase.co/functions/v1/deposit-reminder',
-    headers := jsonb_build_object('Content-Type','application/json','x-reminder-secret','<REMINDER_SECRET>'),
-    body := '{}'::jsonb
-  );$$
-);
+select jobid, jobname, schedule, command from cron.job where jobname = 'deposit-reminder-hourly';
 ```
 
-Set the function secret `REMINDER_SECRET` to that same value. Deploy `deposit-reminder` with JWT verification off. Redeploy `submit-lead`, `lead-workflow`, and `stripe-webhook`. Republish the client. `gemini-transform` is unchanged.
+Redeploy `submit-lead`, `lead-workflow`, and `stripe-webhook`. Republish the client. `gemini-transform` is unchanged. `APP_ORIGIN` must be the published site so the reminder link is right.
 
 ## Redeploy after indoor fireplaces and the trade split
 

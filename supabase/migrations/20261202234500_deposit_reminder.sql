@@ -7,13 +7,9 @@ alter table public.leads add column if not exists deposit_reminder_sent_at times
 comment on column public.leads.deposit_reminder_sent_at is
   'When the single client reminder for an unpaid approved quote was sent.';
 
--- Hourly schedule, only when pg_cron and pg_net are available and the owner
--- has set the two database settings. Re-running this migration replaces the job.
---
---   alter database postgres set app.deposit_reminder_url = 'https://<project>.supabase.co/functions/v1/deposit-reminder';
---   alter database postgres set app.deposit_reminder_secret = '<REMINDER_SECRET>';
---
--- The function checks x-reminder-secret and does not email the mason.
+-- The hourly job is scheduled by 20261203010000_deposit_reminder_cron.sql.
+-- Do not use alter database for the URL or secret: Bolt's postgres role is
+-- not a superuser and that statement fails with 42501.
 
 do $cron$
 declare

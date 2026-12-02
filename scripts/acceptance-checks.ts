@@ -728,6 +728,13 @@ const canonicalMail = readFileSync(new URL('../supabase/functions/lead-workflow/
 if (mailCopies.some((copy) => copy !== canonicalMail)) throw new Error('client mail helper copies drifted');
 const reminderMigration = readFileSync(new URL('../supabase/migrations/20261202234500_deposit_reminder.sql', import.meta.url), 'utf8');
 if (!/add column if not exists deposit_reminder_sent_at/i.test(reminderMigration)) throw new Error('the reminder needs an idempotent timestamp');
+const reminderCron = readFileSync(new URL('../supabase/migrations/20261203010000_deposit_reminder_cron.sql', import.meta.url), 'utf8');
+if (!reminderCron.includes('https://khxlznvrdtrntyrxgxde.supabase.co/functions/v1/deposit-reminder') || !reminderCron.includes('vault.decrypted_secrets') || !reminderCron.includes("name = 'deposit_reminder_secret'") || !reminderCron.includes('x-reminder-secret') || !reminderCron.includes('cron.schedule')) {
+  throw new Error('the reminder cron must call the project function with the Vault secret');
+}
+if (/alter database/i.test(reminderCron) || !/secret is null/.test(reminderCron)) {
+  throw new Error('the reminder cron must skip when the Vault secret is missing and must not need superuser settings');
+}
 const reminderFn = readFileSync(new URL('../supabase/functions/deposit-reminder/index.ts', import.meta.url), 'utf8');
 if (!reminderFn.includes('x-reminder-secret') || !reminderFn.includes('deposit_reminder_sent_at') || reminderFn.includes('mason_email')) {
   throw new Error('the reminder must be secret-gated, sent once, and must not email the mason');
