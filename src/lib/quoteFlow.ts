@@ -106,17 +106,22 @@ function isLocalOrigin(value: string): boolean {
   return /localhost|127\.0\.0\.1/i.test(value);
 }
 
-/** Magic-link return URL. A published APP_ORIGIN wins over a localhost page so Supabase does not fall back to Site URL localhost. */
+/** Magic-link return URL. The page the person is on is already allowed by Supabase. A different configured origin is used only from localhost. */
 export function authRedirect(path: string, origins?: { configured?: string; pageOrigin?: string }): string {
   const configured = String(origins?.configured ?? import.meta.env.VITE_APP_ORIGIN ?? '').replace(/\/$/, '');
   const page = String(origins?.pageOrigin ?? (typeof window !== 'undefined' ? window.location.origin : '')).replace(/\/$/, '');
-  const origin = configured && !isLocalOrigin(configured)
-    ? configured
-    : page && !isLocalOrigin(page)
-      ? page
-      : (configured || page);
+  const origin = page && !isLocalOrigin(page)
+    ? page
+    : configured && !isLocalOrigin(configured)
+      ? configured
+      : (page || configured);
   const route = path.startsWith('/') ? path : `/${path}`;
   return `${origin}${route}`;
+}
+
+/** Comma, space, or semicolon separated. Blank entries are dropped. */
+export function parseAllowlist(raw: string): string[] {
+  return raw.split(/[\s,;]+/).map((item) => item.trim().toLowerCase()).filter(Boolean);
 }
 
 /** Absolute link for the admin to copy. Prefer a server URL, then VITE_APP_ORIGIN, then this page's origin. */
@@ -133,7 +138,7 @@ export function checkoutOffer(hasStripeSecret: boolean): { available: boolean; m
 }
 
 export function isAdminEmail(email: string | null | undefined, allowlist: string, role?: string | null): boolean {
-  const listed = allowlist.split(',').map((item) => item.trim().toLowerCase()).filter(Boolean);
+  const listed = parseAllowlist(allowlist);
   const normalized = (email ?? '').trim().toLowerCase();
   if (normalized && listed.includes(normalized)) return true;
   return role === 'admin';

@@ -36,7 +36,10 @@ await shot('mobile-390-indoor', 390, 844, `${base}/`, async (page) => {
 await shot('tablet-768-indoor', 768, 1024, `${base}/`, (page) => page.getByRole('button', { name: 'Indoor' }).click());
 await shot('mobile-390-swatches', 390, 844, `${base}/`, (page) => page.getByRole('button', { name: 'Prefer a specific stone?' }).click());
 await shot('mobile-390-result', 390, 844, `${base}/?preview=concept`);
-await shot('mobile-390-trades', 390, 844, `${base}/trades`);
+await shot('mobile-390-trades', 390, 844, `${base}/trades`, async (page) => {
+  const code = await page.getByRole('button', { name: 'Use a 6-digit code instead' }).count();
+  if (!code) throw new Error('trades sign-in should offer a 6-digit code');
+});
 await shot('tablet-768-form', 768, 1024, `${base}/`);
 await shot('tablet-768-result', 768, 1024, `${base}/?preview=concept`);
 await shot('tablet-768-trades', 768, 1024, `${base}/trades`);
@@ -44,6 +47,9 @@ await shot('mobile-390-admin-home', 390, 844, `${base}/admin`, async (page) => {
   const signIn = await page.getByRole('heading', { name: 'Admin sign in' }).count();
   const designer = await page.getByText('Design your backyard').count();
   if (!signIn || designer) throw new Error(' /admin should show sign-in, not the designer');
+  await page.getByRole('button', { name: 'Use a 6-digit code instead' }).click();
+  const field = await page.getByPlaceholder('6-digit code').count();
+  if (!field) throw new Error('the admin sign-in should accept a 6-digit code');
 });
 await shot('tablet-768-admin-home', 768, 1024, `${base}/admin`);
 await shot('mobile-390-admin', 390, 844, `${base}/admin/leads/preview`, async (page) => {

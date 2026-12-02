@@ -127,10 +127,11 @@ async function caller(req: Request): Promise<{ email: string; role: string } | n
 function isAdmin(user: { email: string; role: string } | null): boolean {
   if (!user) return false;
   const listed = (Deno.env.get("ADMIN_EMAILS") ?? "")
-    .split(",")
+    .split(/[\s,;]+/)
     .map((item) => item.trim().toLowerCase())
     .filter(Boolean);
-  if (listed.length > 0) return listed.includes(user.email.trim().toLowerCase());
+  const email = user.email.trim().toLowerCase();
+  if (email && listed.includes(email)) return true;
   return user.role === "admin";
 }
 

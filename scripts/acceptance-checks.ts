@@ -6,7 +6,8 @@ import { designShareUrl } from '../src/lib/shareDesign.ts';
 import { briefForLead, JOB_LABEL, materialPrefsForLead } from '../supabase/functions/submit-lead/leadPrefs.ts';
 import { JOB_LABEL as workflowJobLabels, labelForJob } from '../supabase/functions/lead-workflow/jobLabels.ts';
 import { clientCanSeeQuote as edgeCanSeeQuote } from '../supabase/functions/lead-workflow/clientQuote.ts';
-import { canTransition, clientCanSeeQuote, depositForQuote, checkoutOffer, leadStatusLabel, quoteRequestHeading, authRedirect, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL } from '../src/lib/quoteFlow.ts';
+import { canTransition, clientCanSeeQuote, depositForQuote, checkoutOffer, leadStatusLabel, quoteRequestHeading, authRedirect, isAdminEmail, parseAllowlist, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL } from '../src/lib/quoteFlow.ts';
+import { destinationAfterAuth, readAuthCallback } from '../src/lib/authCallback.ts';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -167,8 +168,39 @@ if (!/there is no patio/i.test(lonePit) || !/surround pad/i.test(lonePit)) {
 if (authRedirect('/admin', { configured: 'https://stone.example', pageOrigin: 'http://localhost:5173' }) !== 'https://stone.example/admin') {
   throw new Error('admin magic link must prefer the published origin over localhost');
 }
+if (authRedirect('/admin', { configured: 'https://other.example', pageOrigin: 'https://beeyousanctuary-sys-m4h6.bolt.host' }) !== 'https://beeyousanctuary-sys-m4h6.bolt.host/admin') {
+  throw new Error('a live page must send the magic link back to itself, not a different configured origin');
+}
 if (authRedirect('/admin', { configured: '', pageOrigin: 'https://stone.example' }) !== 'https://stone.example/admin') {
   throw new Error('admin magic link must use the page origin when no published origin is set');
+}
+const hashLink = readAuthCallback('https://stone.example/#access_token=tok&refresh_token=ref&type=magiclink');
+if (hashLink.accessToken !== 'tok' || hashLink.refreshToken !== 'ref') throw new Error('the homepage must read an implicit access token from the hash');
+const codeLink = readAuthCallback('https://stone.example/admin?code=abc');
+if (codeLink.code !== 'abc') throw new Error('admin must read a PKCE code');
+if (destinationAfterAuth({ path: '/', hadCallback: true, isAdmin: true, isStaff: true, remembered: null }) !== '/admin') {
+  throw new Error('an admin who lands on the homepage with a magic-link hash must be sent to /admin');
+}
+if (destinationAfterAuth({ path: '/', hadCallback: true, isAdmin: false, isStaff: true, remembered: '/trades' }) !== '/trades') {
+  throw new Error('a trades sign-in that lands on the homepage must be sent to /trades');
+}
+if (destinationAfterAuth({ path: '/admin', hadCallback: true, isAdmin: true, isStaff: true, remembered: '/admin' }) !== null) {
+  throw new Error('an admin already on /admin should stay there');
+}
+if (destinationAfterAuth({ path: '/', hadCallback: false, isAdmin: true, isStaff: true, remembered: null }) !== null) {
+  throw new Error('a stored session on the homepage must not redirect by itself');
+}
+if (!isAdminEmail(' BeeYouSanctuary@gmail.com ', 'other@example.com, beeyousanctuary@gmail.com', null)) {
+  throw new Error('admin allowlist must ignore case and spaces');
+}
+if (!isAdminEmail('beeyousanctuary@gmail.com', 'beeyousanctuary@gmail.com rock@example.com', null)) {
+  throw new Error('admin allowlist must accept space-separated emails');
+}
+if (isAdminEmail('visitor@example.com', 'beeyousanctuary@gmail.com', null)) {
+  throw new Error('a signed-in visitor must not pass the admin check');
+}
+if (parseAllowlist(' a@b.com; c@d.com,\n e@f.com ').join('|') !== 'a@b.com|c@d.com|e@f.com') {
+  throw new Error('allowlist parsing drifted');
 }
 
 const indoorPrompt = buildConceptPrompt({
