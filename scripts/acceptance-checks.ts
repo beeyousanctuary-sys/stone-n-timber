@@ -1,12 +1,13 @@
 import { computeCommission, STONE_TIMBER_FEE } from '../src/lib/commissionMath.ts';
 import { calculateEstimate, fitToBudget, shrinkToBudget, changesVersus, scopeFromBand, OFFERED_CRAFT_MODES, stonesForJob, stoneForPalette, pavingVolumeFactor, projectTypeLabel, ceilingSqft, projectsForSetting, accentsForSetting, type EstimateInput, type StoneJob, type StoneType, type TimberAccent } from '../src/lib/pricing.ts';
-import { buildConceptPrompt } from '../supabase/functions/gemini-transform/prompt.ts';
+import { buildConceptPrompt, buildScopeCritiquePrompt } from '../supabase/functions/gemini-transform/prompt.ts';
 import { reviewPhoto } from '../src/lib/photoCheck.ts';
 import { designShareUrl } from '../src/lib/shareDesign.ts';
+import { DAILY_DESIGN_LIMIT_COPY, isDailyDesignLimit } from '../src/lib/designLimit.ts';
 import { briefForLead, JOB_LABEL, materialPrefsForLead } from '../supabase/functions/submit-lead/leadPrefs.ts';
 import { JOB_LABEL as workflowJobLabels, labelForJob } from '../supabase/functions/lead-workflow/jobLabels.ts';
 import { clientCanSeeQuote as edgeCanSeeQuote } from '../supabase/functions/lead-workflow/clientQuote.ts';
-import { canTransition, clientCanSeeQuote, depositForQuote, checkoutOffer, leadStatusLabel, quoteRequestHeading, authRedirect, isAdminEmail, parseAllowlist, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL } from '../src/lib/quoteFlow.ts';
+import { canTransition, clientCanSeeQuote, depositForQuote, checkoutOffer, leadStatusLabel, masonCanQuote, quoteClosedMessage, quoteRequestHeading, authRedirect, isAdminEmail, parseAllowlist, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL } from '../src/lib/quoteFlow.ts';
 import { destinationAfterAuth, readAuthCallback } from '../src/lib/authCallback.ts';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -150,6 +151,28 @@ if (/build one stone fire pit and a stone apron/i.test(seated)) throw new Error(
 if (!/do not add a separate stone apron/i.test(seated)) throw new Error('the prompt should say the patio is the fire pit base');
 if (!/do not add a stone plinth/i.test(seated)) throw new Error('a timber bench must not gain a stone base in the render');
 if (!/do not add extra stone along the patio edge/i.test(seated)) throw new Error('a path and a patio must not grow an extra paved edge');
+if (!/never dead-ends at a fence/i.test(seated) || !/adjacent to the house or the main exit/i.test(seated)) {
+  throw new Error('the layout prompt must connect the path and keep the patio by the house');
+}
+if (!/about 3 metres clear/i.test(seated) || !/benches face the fire pit or the view/i.test(seated)) {
+  throw new Error('the layout prompt must place the fire pit and the bench');
+}
+if (!/does not connect two features or an entry/i.test(buildScopeCritiquePrompt({
+  craftMode: 'harmony',
+  projects: [{ label: 'pathway', sqft: 40, stoneLabel: 'BC Basalt Flagstone', colour: 'dark charcoal' }, { label: 'patio', sqft: 120, stoneLabel: 'BC Basalt Flagstone', colour: 'dark charcoal' }],
+  timberAccents: [],
+  timberType: 'Live-Edge Western Red Cedar',
+  timberTone: 'Natural Cedar',
+  privacyScreenLf: 16,
+  timberStepCount: 4,
+  estimateLow: 8_000,
+  estimateHigh: 14_000,
+  notes: '',
+}))) throw new Error('the checker should flag a pathway that does not connect');
+if (isDailyDesignLimit('Please try again tomorrow.') !== true || isDailyDesignLimit('The design could not be prepared.') !== false) {
+  throw new Error('the daily design limit should be recognized only from the existing email cap');
+}
+if (!DAILY_DESIGN_LIMIT_COPY.includes("You've made 3 designs today")) throw new Error('daily limit copy drifted');
 const lonePit = buildConceptPrompt({
   craftMode: 'stone',
   projects: [{ label: 'fire pit', sqft: 40, stoneLabel: 'BC Basalt Flagstone', colour: 'dark charcoal, nearly black' }],
@@ -287,7 +310,7 @@ if (ownerMix.lineItems.some((item) => /surround pad/i.test(item.label))) {
   throw new Error('a fire pit on a patio must not add a surround pad');
 }
 const benchLine = ownerMix.lineItems.find((item) => /bench/i.test(item.label));
-if (!benchLine || !/no separate stone base/i.test(benchLine.detail ?? '') || !/cedar bench/i.test(benchLine.label)) {
+if (!benchLine || !/no separate stone base/i.test(benchLine.detail ?? '') || !/cedar bench/i.test(benchLine.label) || !/footings included/i.test(benchLine.label)) {
   throw new Error('a timber bench must stay timber, without a stone base');
 }
 if (ownerMix.lineItems.some((item) => /plinth|bench base/i.test(item.label))) {
@@ -556,7 +579,16 @@ if (mantelPrefs['Coverage'] !== 'Surround only' || mantelPrefs['Hearth'] !== 'Fl
 for (const step of [['new', 'assigned'], ['assigned', 'quoted'], ['quoted', 'approved'], ['approved', 'booked']] as const) {
   if (!canTransition(step[0], step[1])) throw new Error(`missing transition ${step[0]} -> ${step[1]}`);
 }
-if (canTransition('new', 'booked') || canTransition('quoted', 'booked')) throw new Error('a deposit cannot skip approval');
+if (canTransition('new', 'booked') || canTransition('quoted', 'booked') || canTransition('approved', 'quoted') || canTransition('booked', 'quoted')) {
+  throw new Error('a deposit cannot skip approval, and a closed lead cannot be quoted again');
+}
+if (!canTransition('new', 'quoted') || !masonCanQuote('new') || !masonCanQuote('assigned') || !masonCanQuote('quoted')) {
+  throw new Error('a mason must be able to quote a new or assigned lead, and edit a quote');
+}
+if (masonCanQuote('approved') || masonCanQuote('booked')) throw new Error('an approved or booked lead is not open for a quote');
+if (!quoteClosedMessage('approved').includes('already approved') || !quoteClosedMessage('booked').includes('already booked')) {
+  throw new Error('a closed quote link needs a plain message');
+}
 const bookedDeposit = depositForQuote(1_200_000);
 if (bookedDeposit.depositCents !== 72_000 || bookedDeposit.partnerFeeCents !== 72_000) {
   throw new Error(`deposit math ${bookedDeposit.depositCents}/${bookedDeposit.partnerFeeCents}`);

@@ -66,6 +66,7 @@ import {
   leadBudgetWindow,
   formatRange,
   ESTIMATE_DISCLAIMER,
+  PREVIEW_PLACEMENT_NOTE,
   ESTIMATE_DISCLAIMER_INDOOR,
   LAWN_ILLUSTRATION_NOTE,
   INDOOR_SCOPE_NOTE,
@@ -129,6 +130,7 @@ import { submitLeadToServer } from '@/services/submitLead';
 import { fetchPartnerLeads, updatePartnerLead } from '@/services/partnerLeads';
 import { formatCadFromCents } from '@/lib/commissionMath';
 import { reviewPhoto, sharpnessScore } from '@/lib/photoCheck';
+import { DAILY_DESIGN_LIMIT_COPY, isDailyDesignLimit } from '@/lib/designLimit';
 
 const LOCATION_OPTIONS = [
   'Victoria / Oak Bay',
@@ -244,6 +246,7 @@ export const StoneAndTimberApp: React.FC = () => {
 
   const [leads, setLeads] = useState<Lead[]>([]);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [atDesignLimit, setAtDesignLimit] = useState(false);
   const [submitBusy, setSubmitBusy] = useState(false);
   const [isStaff, setIsStaff] = useState(false);
   const [staffEmail, setStaffEmail] = useState<string | null>(null);
@@ -687,7 +690,13 @@ export const StoneAndTimberApp: React.FC = () => {
       setSubmittedLead(saved);
       setStep('submitted');
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : 'Could not send your brief. Please try again.');
+      const message = err instanceof Error ? err.message : 'Could not send your brief. Please try again.';
+      if (isDailyDesignLimit(message)) {
+        setAtDesignLimit(true);
+        setSubmitError(null);
+      } else {
+        setSubmitError(message);
+      }
     } finally {
       setSubmitBusy(false);
     }
@@ -705,6 +714,7 @@ export const StoneAndTimberApp: React.FC = () => {
     setClientEmail('');
     setPhone('');
     setSubmitError(null);
+    setAtDesignLimit(false);
     setPhotoError(null);
     setPhotoWarning(null);
     setHoldSelections(false);
@@ -1004,6 +1014,7 @@ export const StoneAndTimberApp: React.FC = () => {
               canSubmit={isContactReady(clientName, clientEmail)}
               submitBusy={submitBusy}
               submitError={submitError}
+              atDesignLimit={atDesignLimit}
               clientName={clientName}
               setClientName={setClientName}
               clientEmail={clientEmail}
@@ -1124,6 +1135,7 @@ interface ConceptRevealProps {
   canSubmit: boolean;
   submitBusy: boolean;
   submitError: string | null;
+  atDesignLimit?: boolean;
   clientName: string;
   setClientName: (name: string) => void;
   clientEmail: string;
@@ -1133,7 +1145,7 @@ interface ConceptRevealProps {
 const ConceptReveal: React.FC<ConceptRevealProps> = ({
   photo, transformedImage, imageAspectRatio, sliderPos, setSliderPos,
   craftMode, setting = 'outdoor', projects, timberAccents, palette, comfortBudget, estimate, shareNote, onShare, onSubmit,
-  canSubmit, submitBusy, submitError, clientName, setClientName, clientEmail, setClientEmail,
+  canSubmit, submitBusy, submitError, atDesignLimit = false, clientName, setClientName, clientEmail, setClientEmail,
 }) => {
   const comfortHigh = COMFORT_BUDGETS.find((item) => item.id === comfortBudget)?.high ?? 30000;
   const overBudget = estimate.high > comfortHigh;
@@ -1151,7 +1163,10 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
           <h3 className="text-sm font-semibold text-stone-200 flex items-center gap-1.5"><Sparkles size={16} className="text-amber-500" /> Before / after</h3>
           <p className="text-[11px] text-stone-400">Drag the center handle to compare</p>
         </div>
-        <BeforeAfterSlider originalPhoto={photo ?? ''} transformedImage={transformedImage ?? ''} sliderPos={sliderPos} setSliderPos={setSliderPos} aspectRatio={imageAspectRatio} />
+        <div id="your-designs">
+          <BeforeAfterSlider originalPhoto={photo ?? ''} transformedImage={transformedImage ?? ''} sliderPos={sliderPos} setSliderPos={setSliderPos} aspectRatio={imageAspectRatio} />
+        </div>
+        <p className="text-[11px] text-stone-500 leading-relaxed">{PREVIEW_PLACEMENT_NOTE}</p>
       </div>
 
       <div className="bg-[#121316] rounded-2xl p-4 border border-white/10 space-y-3">
@@ -1227,12 +1242,21 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
             <p className="text-[11px] text-stone-400 mt-1 leading-relaxed">We will send your concept, the photo of your space, and your brief to a local mason for review.</p>
           </div>
         </div>
-        {submitError && (
+        {atDesignLimit && (
+          <div className="rounded-xl border border-amber-500/30 bg-amber-950/40 p-3 space-y-3">
+            <p className="text-sm text-amber-100 leading-relaxed">{DAILY_DESIGN_LIMIT_COPY}</p>
+            <button type="button" onClick={() => {
+              document.getElementById('your-designs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              document.getElementById('send-step')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }} className="w-full min-h-11 rounded-xl bg-amber-600 text-white text-sm font-semibold">Review my designs</button>
+          </div>
+        )}
+        {submitError && !atDesignLimit && (
           <div className="bg-red-950/40 border border-red-600/30 rounded-xl p-3">
             <p className="text-xs text-red-200">{submitError}</p>
           </div>
         )}
-        <button onClick={onSubmit} disabled={!canSubmit || submitBusy}
+        <button id="send-step" onClick={onSubmit} disabled={!canSubmit || submitBusy}
           className={`w-full py-4 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 transition shadow-lg shadow-amber-600/20 ${canSubmit && !submitBusy ? 'bg-amber-600 text-white hover:bg-amber-500' : 'bg-[#21252D] text-stone-500 cursor-not-allowed border border-white/5'}`}>
           {submitBusy ? <Loader2 size={18} className="animate-spin" /> : <Rocket size={18} />}
           {submitBusy ? 'Sending your brief…' : submitError ? 'Try again' : 'Request a verified trades bid'}

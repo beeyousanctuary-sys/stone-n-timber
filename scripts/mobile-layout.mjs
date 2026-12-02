@@ -73,7 +73,7 @@ await shot('mobile-390-quote', 390, 844, `${base}/quote/preview`, async (page) =
 });
 await shot('mobile-390-project', 390, 844, `${base}/project/preview`);
 await shot('mobile-390-preparing', 390, 844, `${base}/project/preparing`, async (page) => {
-  const waiting = await page.getByText('Your mason is preparing your quote').count();
+  const waiting = await page.getByText('Your mason has sent a quote, final review in progress').count();
   const deposit = await page.getByRole('button', { name: 'Pay deposit to lock in your project' }).count();
   const confirmed = await page.getByText('$32,000').count();
   const timber = await page.getByText('Timber work:').count();
