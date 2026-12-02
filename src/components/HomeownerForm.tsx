@@ -52,6 +52,9 @@ export interface HomeownerFormProps {
   photo: string | null;
   setPhoto: (photo: string | null) => void;
   photoError: string | null;
+  photoWarning: string | null;
+  fitNote: string | null;
+  onKeepSelections: () => void;
   fileInputRef: React.RefObject<HTMLInputElement>;
   handlePhotoSelect: (file: File) => void;
   handleDrop: (event: React.DragEvent) => void;
@@ -72,7 +75,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
     timberStepCount, setTimberStepCount, mantel, setMantel, hearth, setHearth, kitchenLayout, setKitchenLayout,
     countertopType, setCountertopType, timberType, setTimberType, timberTone, setTimberTone,
     location, setLocation, locations, clientName, setClientName, clientEmail, setClientEmail, phone, setPhone,
-    photo, setPhoto, photoError, fileInputRef, handlePhotoSelect, handleDrop, notes, setNotes,
+    photo, setPhoto, photoError, photoWarning, fitNote, onKeepSelections, fileInputRef, handlePhotoSelect, handleDrop, notes, setNotes,
     onGenerate, canGenerate, genError, sharedVisit,
   } = props;
   const [showStones, setShowStones] = useState(false);
@@ -135,6 +138,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
           </div>
         )}
         {photoError && <p className="text-xs text-red-300 leading-relaxed">{photoError}</p>}
+        {photoWarning && <p className="text-xs text-amber-200 leading-relaxed">{photoWarning}</p>}
       </Section>
 
       <Section title="Craft mix" icon={<Hammer size={14} className="text-amber-500" />}>
@@ -286,6 +290,15 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
         <Trust label="Reviewed by a mason" />
         <Trust label="Your photo stays with the brief" />
       </div>
+
+      {fitNote && (
+        <div className="rounded-2xl border border-amber-500/40 bg-amber-950/40 p-4 space-y-3">
+          <p className="text-sm text-amber-100 leading-relaxed">{fitNote}</p>
+          <button type="button" onClick={onKeepSelections} className="text-sm font-medium text-amber-300 underline underline-offset-2">
+            Keep my selections and raise the budget
+          </button>
+        </div>
+      )}
 
       <div>
         <button type="button" onClick={onGenerate} disabled={!canGenerate}

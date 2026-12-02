@@ -1,19 +1,31 @@
-/** Reject photos that are too small to judge a yard, or that look out of focus. */
+/** Hard-block only thumbnail-sized photos. A normal 640×480 shot can continue. */
 
-const MIN_SHORT_SIDE = 640;
-const MIN_LONG_SIDE = 960;
-const MIN_SHARPNESS = 6;
+const HARD_SHORT_SIDE = 480;
+const SOFT_SHORT_SIDE = 1000;
+/** Neighbor-difference score. Too blunt to reject a photo, so it only warns. */
+const SOFT_SHARPNESS = 6;
 
-export function photoProblem(width: number, height: number, sharpness: number): string | null {
+export interface PhotoReview {
+  blocked: string | null;
+  warning: string | null;
+}
+
+export function reviewPhoto(width: number, height: number, sharpness: number): PhotoReview {
   const shortSide = Math.min(width, height);
-  const longSide = Math.max(width, height);
-  if (shortSide < MIN_SHORT_SIDE || longSide < MIN_LONG_SIDE) {
-    return 'This photo is too small. Photograph the area you want built, in daylight, with the fence, a door, or a chair in the frame.';
+  if (shortSide < HARD_SHORT_SIDE) {
+    return {
+      blocked: 'This photo is too small. Use a photo of the area you want built, not a thumbnail.',
+      warning: null,
+    };
   }
-  if (sharpness < MIN_SHARPNESS) {
-    return 'This photo looks blurry. Hold the phone steady and take another in daylight.';
+  const warnings: string[] = [];
+  if (shortSide < SOFT_SHORT_SIDE) {
+    warnings.push('This photo is a bit small. A larger daylight photo will give a clearer design, and you can still continue.');
   }
-  return null;
+  if (sharpness < SOFT_SHARPNESS) {
+    warnings.push('This photo may be soft. A steadier shot is clearer, and you can still continue.');
+  }
+  return { blocked: null, warning: warnings.join(' ') || null };
 }
 
 export function sharpnessScore(pixels: Uint8ClampedArray, width: number, height: number): number {

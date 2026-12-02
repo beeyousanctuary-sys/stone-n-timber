@@ -1,7 +1,7 @@
 import { computeCommission, STONE_TIMBER_FEE } from '../src/lib/commissionMath.ts';
-import { calculateEstimate, OFFERED_CRAFT_MODES, stonesForJob, stoneForPalette, pavingVolumeFactor, type EstimateInput, type StoneJob, type StoneType, type TimberAccent } from '../src/lib/pricing.ts';
+import { calculateEstimate, fitToBudget, scopeFromBand, OFFERED_CRAFT_MODES, stonesForJob, stoneForPalette, pavingVolumeFactor, type EstimateInput, type StoneJob, type StoneType, type TimberAccent } from '../src/lib/pricing.ts';
 import { buildConceptPrompt } from '../supabase/functions/gemini-transform/prompt.ts';
-import { photoProblem } from '../src/lib/photoCheck.ts';
+import { reviewPhoto } from '../src/lib/photoCheck.ts';
 import { designShareUrl } from '../src/lib/shareDesign.ts';
 
 function assertEqual(label: string, actual: number, expected: number) {
@@ -114,9 +114,44 @@ if (!mixed.toLowerCase().includes('gazebo') || !mixed.includes('not on bare soil
 }
 if (mixed.includes('This project is stone only')) throw new Error('harmonized prompt must not forbid timber');
 
-if (photoProblem(400, 300, 20) == null) throw new Error('a tiny photo should be rejected');
-if (photoProblem(1600, 1200, 2) == null) throw new Error('a blurry photo should be rejected');
-if (photoProblem(1600, 1200, 20) != null) throw new Error('a clear photo should be accepted');
+const tiny = reviewPhoto(400, 300, 20);
+if (!tiny.blocked) throw new Error('a thumbnail should be rejected');
+const normal = reviewPhoto(640, 480, 20);
+if (normal.blocked) throw new Error('a 640×480 photo must be allowed');
+if (!normal.warning) throw new Error('a 640×480 photo should warn that it is small');
+const soft = reviewPhoto(1600, 1200, 2);
+if (soft.blocked) throw new Error('a soft photo must still be allowed');
+if (!soft.warning) throw new Error('a soft photo should warn');
+if (reviewPhoto(1600, 1200, 20).warning) throw new Error('a clear large photo needs no warning');
+
+const patioScope = { ...scopeFromBand('patio', 'm', 'BC Basalt Flagstone'), stone: 'BC Basalt Flagstone' as const };
+const pitScope = { ...scopeFromBand('firepit', 'm', 'BC Basalt Flagstone'), stone: 'BC Basalt Flagstone' as const };
+const overPlan: EstimateInput = {
+  craft: 'stone',
+  projectType: 'patio',
+  selectedJobs: ['patio', 'firepit', 'gazebo'],
+  stone: 'BC Basalt Flagstone',
+  pavingType: 'BC Basalt Flagstone',
+  kitchenLayout: '8ft Straight Stone Island with Built-in Grill',
+  countertopType: 'Flamed Black Granite',
+  mantel: 'Full Stone / No Mantel',
+  hearth: 'None / Flush Floor',
+  timberType: 'Live-Edge Western Red Cedar',
+  budget: 'tier2',
+  crossCraftAddOn: 'none',
+  projectSqft: patioScope.sqft + pitScope.sqft,
+  projects: [patioScope, pitScope],
+  timberAccents: ['gazebo'],
+  privacyScreenLf: 16,
+  timberStepCount: 4,
+};
+const originalPlan = calculateEstimate(overPlan);
+if (originalPlan.high <= 50_000) throw new Error(`expected the sample plan to exceed $50k, high was ${originalPlan.high}`);
+const fitted = fitToBudget(overPlan, 'dark', 'to50');
+if (!fitted.fits || fitted.estimate.high > 50_000) {
+  throw new Error(`fitted plan still exceeds $50k (${fitted.estimate.high}): ${fitted.changes.join('; ')}`);
+}
+if (fitted.changes.length === 0) throw new Error('the fit should explain what changed');
 const share = designShareUrl('https://stone.example');
 if (!share.includes('design=yours') || share.includes('@') || share.includes('lead')) {
   throw new Error(`share link should be public only: ${share}`);

@@ -993,3 +993,124 @@ export function defaultBidLineItems(vr: VerificationResult | undefined, fallback
 export function sumBidLineItems(items: BidLineItem[]): number {
   return items.reduce((sum, item) => sum + item.amount, 0);
 }
+
+export function comfortBudgetCap(id: ComfortBudget): number {
+  return COMFORT_BUDGETS.find((item) => item.id === id)?.high ?? 50_000;
+}
+
+export function budgetThatCovers(high: number): ComfortBudget {
+  return COMFORT_BUDGETS.find((item) => item.high >= high)?.id ?? 'over50';
+}
+
+export interface BudgetFit {
+  projects: ProjectScope[];
+  timberAccents: TimberAccent[];
+  changes: string[];
+  estimate: Estimate;
+  fits: boolean;
+  changed: boolean;
+}
+
+function cheapestPaletteStone(job: StoneJob, palette: PaletteId): StoneType {
+  const ranked = PALETTE_STONES[palette][JOB_STONE_USE[job]];
+  return ranked.find((id) => !PREMIUM_STONES.has(id)) ?? ranked[0] ?? defaultStoneFor(job);
+}
+
+function stepProjectDown(project: ProjectScope): ProjectScope | null {
+  const presets = SIZE_OPTIONS[project.job].filter((option) => option.band !== 'custom');
+  const smaller = presets.filter((option) => option.sqft < project.sqft).sort((a, b) => b.sqft - a.sqft);
+  const next = smaller[0];
+  if (!next) return null;
+  const stepped = scopeFromBand(project.job, next.band, project.stone);
+  return { ...stepped, stone: project.stone, stoneLocked: project.stoneLocked };
+}
+
+function accentHighCost(accent: TimberAccent, screenLf: number, stepCount: number): number {
+  switch (accent) {
+    case 'gazebo': return GAZEBO_HIGH;
+    case 'pergola': return PERGOLA_HIGH;
+    case 'privacy_screen': return Math.max(4, screenLf) * SCREEN_HIGH_PER_LF;
+    case 'timber_steps': return Math.max(1, stepCount) * TIMBER_STEP_HIGH;
+    case 'timber_bench': return BENCH_HIGH;
+  }
+}
+
+function quotePlan(base: EstimateInput, projects: ProjectScope[], accents: TimberAccent[]): Estimate {
+  const primary = projects[0];
+  return calculateEstimate({
+    ...base,
+    projects,
+    timberAccents: accents,
+    selectedJobs: projects.map((project) => project.job),
+    projectType: primary?.job ?? base.projectType,
+    stone: primary?.stone ?? base.stone,
+    pavingType: primary?.stone ?? base.pavingType,
+    projectSqft: projects.reduce((sum, project) => sum + project.sqft, 0),
+  });
+}
+
+/** Bring a plan's high end inside the comfortable budget. Original picks stay on the form. */
+export function fitToBudget(base: EstimateInput, palette: PaletteId, comfortBudget: ComfortBudget): BudgetFit {
+  const cap = comfortBudgetCap(comfortBudget);
+  let projects = base.projects.map((project) => ({ ...project }));
+  let accents = [...base.timberAccents];
+  const changes: string[] = [];
+  const price = () => quotePlan(base, projects, accents);
+  const starting = price();
+  if (starting.high <= cap) {
+    return { projects, timberAccents: accents, changes, estimate: starting, fits: true, changed: false };
+  }
+
+  for (let index = 0; index < projects.length; index += 1) {
+    const project = projects[index];
+    const cheaper = cheapestPaletteStone(project.job, palette);
+    if (cheaper === project.stone) continue;
+    const trial = projects.map((item, itemIndex) => itemIndex === index ? { ...item, stone: cheaper } : item);
+    if (quotePlan(base, trial, accents).high >= quotePlan(base, projects, accents).high) continue;
+    changes.push(`using ${cheaper} instead of ${project.stone} on the ${projectTypeLabel(project.job).toLowerCase()}`);
+    projects = trial;
+  }
+
+  let guard = 0;
+  while (price().high > cap && guard < 12) {
+    guard += 1;
+    const index = projects
+      .map((project, itemIndex) => ({ project, itemIndex, down: stepProjectDown(project) }))
+      .filter((item) => item.down)
+      .sort((a, b) => b.project.sqft - a.project.sqft)[0];
+    const down = index?.down;
+    if (!index || !down) break;
+    const from = SIZE_OPTIONS[index.project.job].find((option) => option.band === index.project.band)?.label.toLowerCase() ?? index.project.band;
+    const to = SIZE_OPTIONS[index.project.job].find((option) => option.band === down.band)?.label.toLowerCase() ?? down.band;
+    changes.push(`a ${to} ${projectTypeLabel(index.project.job).toLowerCase()} instead of a ${from} one`);
+    projects = projects.map((project, itemIndex) => itemIndex === index.itemIndex ? down : project);
+  }
+
+  guard = 0;
+  while (price().high > cap && accents.length > 0 && guard < 6) {
+    guard += 1;
+    if (accents.includes('gazebo')) {
+      accents = accents.filter((accent) => accent !== 'gazebo');
+      if (!accents.includes('pergola')) {
+        accents = [...accents, 'pergola'];
+        changes.push('a pergola instead of a gazebo');
+      } else {
+        changes.push('leaving off the gazebo');
+      }
+      continue;
+    }
+    const costliest = [...accents].sort((a, b) => accentHighCost(b, base.privacyScreenLf, base.timberStepCount) - accentHighCost(a, base.privacyScreenLf, base.timberStepCount))[0];
+    accents = accents.filter((accent) => accent !== costliest);
+    changes.push(`leaving off the ${jobTypeLabel(costliest).toLowerCase()}`);
+  }
+
+  const estimate = price();
+  return {
+    projects,
+    timberAccents: accents,
+    changes,
+    estimate,
+    fits: estimate.high <= cap,
+    changed: changes.length > 0,
+  };
+}
