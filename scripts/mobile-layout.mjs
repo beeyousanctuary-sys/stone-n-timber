@@ -55,8 +55,9 @@ await shot('tablet-768-admin-home', 768, 1024, `${base}/admin`);
 await shot('mobile-390-admin', 390, 844, `${base}/admin/leads/preview`, async (page) => {
   const mason = await page.getByRole('button', { name: 'Copy mason quote link' }).count();
   const client = await page.getByRole('button', { name: 'Copy client project link' }).count();
+  const connected = await page.getByRole('button', { name: 'Copy mason connected link' }).count();
   const help = await page.getByText('Send the mason link after assigning.').count();
-  if (!mason || !client || !help) throw new Error('admin lead should offer copyable links');
+  if (!mason || !client || !connected || !help) throw new Error('admin lead should offer copyable links');
   await page.getByRole('button', { name: 'Copy mason quote link' }).click();
 });
 await shot('mobile-390-quote', 390, 844, `${base}/quote/preview`, async (page) => {
@@ -67,7 +68,13 @@ await shot('mobile-390-quote', 390, 844, `${base}/quote/preview`, async (page) =
   const submit = page.getByRole('button', { name: 'Submit quote' });
   if (await submit.isEnabled()) throw new Error('submit must wait for the partner terms');
   await page.getByRole('checkbox', { name: /I agree that, in exchange for this referred client/ }).check();
-  if (await submit.isDisabled()) throw new Error('submit should enable after the partner terms are accepted');
+  if (await submit.isEnabled()) throw new Error('submit must wait for company, email, and phone');
+  await page.getByLabel('Company name').fill('Harbour Stone Co.');
+  await page.getByLabel('Contact email').fill('not-an-email');
+  await page.getByLabel('Phone number').fill('250-555-0148');
+  if (await submit.isEnabled()) throw new Error('submit must wait for a valid email');
+  await page.getByLabel('Contact email').fill('jobs@harbourstone.example');
+  if (await submit.isDisabled()) throw new Error('submit should enable after contact details and partner terms');
   await submit.click();
   const sent = await page.getByRole('heading', { name: 'Quote sent. Thank you.' }).count();
   const copy = await page.getByRole('button', { name: 'Copy client project link' }).count();
@@ -75,7 +82,25 @@ await shot('mobile-390-quote', 390, 844, `${base}/quote/preview`, async (page) =
   const edit = await page.getByRole('button', { name: 'Edit quote' }).count();
   if (!sent || copy || form || !edit) throw new Error('the mason success panel must not include the client link');
 });
-await shot('mobile-390-project', 390, 844, `${base}/project/preview`);
+await shot('mobile-390-project', 390, 844, `${base}/project/preview`, async (page) => {
+  const mason = await page.getByText('Harbour Stone').count();
+  const pay = await page.getByRole('button', { name: 'Pay deposit to lock in your project' }).count();
+  if (mason || !pay) throw new Error('the client project page hides the mason until the deposit is paid');
+});
+await shot('mobile-390-paid', 390, 844, `${base}/project/paid`, async (page) => {
+  const company = await page.getByText('Harbour Stone Co.').count();
+  const email = await page.getByText('jobs@harbourstone.example').count();
+  const phone = await page.getByText('250-555-0148').count();
+  const address = await page.getByText('12 Wharf Street, Victoria').count();
+  if (!company || !email || !phone || !address) throw new Error('after the deposit the client sees the mason contact');
+});
+await shot('mobile-390-connect', 390, 844, `${base}/connect/preview`, async (page) => {
+  const email = await page.getByText('alex@example.com').count();
+  const phone = await page.getByText('250-555-0100').count();
+  const project = await page.getByRole('button', { name: 'Copy client project link' }).count();
+  const heading = await page.getByRole('heading', { name: 'Alex Morgan' }).count();
+  if (!email || !phone || !heading || project) throw new Error('the connected page shows the client and not the project link');
+});
 await shot('mobile-390-preparing', 390, 844, `${base}/project/preparing`, async (page) => {
   const waiting = await page.getByText('Your mason has sent a quote, final review in progress').count();
   const deposit = await page.getByRole('button', { name: 'Pay deposit to lock in your project' }).count();

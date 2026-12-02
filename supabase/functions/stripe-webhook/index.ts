@@ -1,9 +1,7 @@
+import { adminConnectMail, adminRecipients } from "./depositNotice.ts";
+
 function escapeHtml(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-}
-
-function money(cents: number): string {
-  return `$${(cents / 100).toLocaleString("en-CA", { maximumFractionDigits: 0 })}`;
 }
 
 async function sendMail(to: string[], subject: string, html: string) {
@@ -87,16 +85,26 @@ Deno.serve(async (req: Request) => {
   const updated = Array.isArray(updatedRows) ? updatedRows[0] : lead;
   const origin = (Deno.env.get("APP_ORIGIN") || Deno.env.get("SITE_URL") || "").replace(/\/$/, "");
   const projectLink = origin ? `${origin}/project/${updated.project_token}` : "";
+  const company = String(updated.tradesperson_company || updated.tradesperson_name || "Your mason");
+  const masonEmail = String(updated.tradesperson_email || updated.mason_email || "");
+  const masonPhone = String(updated.tradesperson_phone || "");
+  const masonAddress = String(updated.tradesperson_address || "");
   await sendMail([String(updated.email)], "Your project is booked", `<h2>Your design &amp; reservation deposit is received</h2>
     <p>It is credited in full toward your project.</p>
-    <p><strong>${escapeHtml(String(updated.tradesperson_name || "Your tradesperson"))}</strong><br/>
-    ${escapeHtml(String(updated.tradesperson_phone || ""))}<br/>
-    ${escapeHtml(String(updated.mason_email || ""))}</p>
+    <p><strong>${escapeHtml(company)}</strong><br/>
+    ${escapeHtml(masonEmail)}<br/>
+    ${escapeHtml(masonPhone)}<br/>
+    ${escapeHtml(masonAddress)}</p>
     ${projectLink ? `<p><a href="${projectLink}">Open your project</a></p>` : ""}`);
-  const trades = [updated.mason_email, updated.carpenter_email].filter(Boolean).map(String);
-  await sendMail(trades, `Deposit received for ${updated.name}`, `<h2>The deposit is paid</h2>
-    <p>${escapeHtml(String(updated.name))}<br/>${escapeHtml(String(updated.email))}<br/>
-    ${escapeHtml(String(updated.phone || "No phone yet"))}</p>
-    <p>Confirmed price ${escapeHtml(money(Number(updated.quote_total_cents ?? 0)))}.</p>`);
+  const admins = adminRecipients(
+    Deno.env.get("ADMIN_EMAILS") ?? "",
+    Deno.env.get("LEAD_NOTIFY_EMAIL") || "rockstarmasonryltd@gmail.com",
+  );
+  const notice = adminConnectMail({
+    origin,
+    token: String(updated.mason_connect_token ?? ""),
+    clientName: String(updated.name ?? "the client"),
+  });
+  await sendMail(admins, notice.subject, notice.html);
   return new Response("ok");
 });
