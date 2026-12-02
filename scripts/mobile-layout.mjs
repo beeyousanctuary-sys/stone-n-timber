@@ -64,12 +64,16 @@ await shot('mobile-390-quote', 390, 844, `${base}/quote/preview`, async (page) =
   const names = await page.getByText('Alex', { exact: true }).count();
   const detail = await page.getByText('250 sq ft', { exact: false }).count();
   if (!header || names !== 1 || detail !== 1) throw new Error('the quote header should be a short title, with the name and summary shown once');
-  await page.getByRole('button', { name: 'Submit quote' }).click();
-  const sent = await page.getByRole('heading', { name: 'Quote sent' }).count();
-  const sub = await page.getByText("We'll let you know when the client books.").count();
+  const submit = page.getByRole('button', { name: 'Submit quote' });
+  if (await submit.isEnabled()) throw new Error('submit must wait for the partner terms');
+  await page.getByRole('checkbox', { name: /I agree that, in exchange for this referred client/ }).check();
+  if (await submit.isDisabled()) throw new Error('submit should enable after the partner terms are accepted');
+  await submit.click();
+  const sent = await page.getByRole('heading', { name: 'Quote sent. Thank you.' }).count();
+  const copy = await page.getByRole('button', { name: 'Copy client project link' }).count();
   const form = await page.getByText('Stone price (CAD)').count();
   const edit = await page.getByRole('button', { name: 'Edit quote' }).count();
-  if (!sent || !sub || form || !edit) throw new Error('submitting a quote should replace the form with a success state');
+  if (!sent || copy || form || !edit) throw new Error('the mason success panel must not include the client link');
 });
 await shot('mobile-390-project', 390, 844, `${base}/project/preview`);
 await shot('mobile-390-preparing', 390, 844, `${base}/project/preparing`, async (page) => {

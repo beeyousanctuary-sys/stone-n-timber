@@ -7,7 +7,7 @@ import { DAILY_DESIGN_LIMIT_COPY, isDailyDesignLimit } from '../src/lib/designLi
 import { briefForLead, JOB_LABEL, materialPrefsForLead } from '../supabase/functions/submit-lead/leadPrefs.ts';
 import { JOB_LABEL as workflowJobLabels, labelForJob } from '../supabase/functions/lead-workflow/jobLabels.ts';
 import { clientCanSeeQuote as edgeCanSeeQuote } from '../supabase/functions/lead-workflow/clientQuote.ts';
-import { canTransition, clientCanSeeQuote, depositForQuote, checkoutOffer, leadStatusLabel, masonCanQuote, quoteClosedMessage, quoteRequestHeading, authRedirect, isAdminEmail, parseAllowlist, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL } from '../src/lib/quoteFlow.ts';
+import { canTransition, clientCanSeeQuote, depositForQuote, checkoutOffer, leadStatusLabel, masonCanQuote, quoteClosedMessage, quoteRequestHeading, authRedirect, isAdminEmail, parseAllowlist, PARTNER_TERMS, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL } from '../src/lib/quoteFlow.ts';
 import { destinationAfterAuth, readAuthCallback } from '../src/lib/authCallback.ts';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -579,15 +579,23 @@ if (mantelPrefs['Coverage'] !== 'Surround only' || mantelPrefs['Hearth'] !== 'Fl
 for (const step of [['new', 'assigned'], ['assigned', 'quoted'], ['quoted', 'approved'], ['approved', 'booked']] as const) {
   if (!canTransition(step[0], step[1])) throw new Error(`missing transition ${step[0]} -> ${step[1]}`);
 }
-if (canTransition('new', 'booked') || canTransition('quoted', 'booked') || canTransition('approved', 'quoted') || canTransition('booked', 'quoted')) {
-  throw new Error('a deposit cannot skip approval, and a closed lead cannot be quoted again');
+if (canTransition('new', 'booked') || canTransition('quoted', 'booked') || canTransition('booked', 'quoted') || canTransition('booked', 'approved')) {
+  throw new Error('a deposit cannot skip a quote, and a booked lead cannot be edited');
 }
-if (!canTransition('new', 'quoted') || !masonCanQuote('new') || !masonCanQuote('assigned') || !masonCanQuote('quoted')) {
-  throw new Error('a mason must be able to quote a new or assigned lead, and edit a quote');
+if (!canTransition('new', 'approved') || !canTransition('approved', 'approved') || !masonCanQuote('new') || !masonCanQuote('assigned') || !masonCanQuote('approved')) {
+  throw new Error('a mason quote is approved immediately and can be edited until the deposit is paid');
 }
-if (masonCanQuote('approved') || masonCanQuote('booked')) throw new Error('an approved or booked lead is not open for a quote');
-if (!quoteClosedMessage('approved').includes('already approved') || !quoteClosedMessage('booked').includes('already booked')) {
-  throw new Error('a closed quote link needs a plain message');
+if (masonCanQuote('booked')) throw new Error('a booked lead is not open for a quote');
+if (!PARTNER_TERMS.startsWith('I agree that, in exchange for this referred client')) throw new Error('partner terms wording drifted');
+const termsMigration = readFileSync(new URL('../supabase/migrations/20261202210000_quote_terms.sql', import.meta.url), 'utf8');
+if (!/add column if not exists quote_terms_accepted_at/i.test(termsMigration)) throw new Error('quote terms need an idempotent timestamp column');
+const workflow = readFileSync(new URL('../supabase/functions/lead-workflow/index.ts', import.meta.url), 'utf8');
+const quoteBranch = workflow.slice(workflow.indexOf('if (audience === "quote")'), workflow.indexOf('const visible = clientCanSeeQuote'));
+if (!quoteBranch || /projectUrl|project_token/.test(quoteBranch) || !workflow.includes('return json(masonSafe({ ok: true, lead:')) {
+  throw new Error('a mason quote response must not include the client project link');
+}
+if (!quoteClosedMessage('booked').includes('already booked')) {
+  throw new Error('a booked quote link needs a plain message');
 }
 const bookedDeposit = depositForQuote(1_200_000);
 if (bookedDeposit.depositCents !== 72_000 || bookedDeposit.partnerFeeCents !== 72_000) {

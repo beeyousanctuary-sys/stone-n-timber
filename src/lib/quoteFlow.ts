@@ -5,11 +5,12 @@ export const QUOTE_STATUSES = ['new', 'assigned', 'quoted', 'approved', 'booked'
 export type QuoteFlowStatus = (typeof QUOTE_STATUSES)[number];
 
 const NEXT: Record<string, readonly string[]> = {
-  new: ['assigned', 'quoted'],
-  pending_mason: ['assigned', 'quoted'],
-  assigned: ['quoted'],
+  new: ['assigned', 'quoted', 'approved'],
+  pending_mason: ['assigned', 'quoted', 'approved'],
+  assigned: ['quoted', 'approved'],
   quoted: ['approved', 'quoted'],
-  approved: ['booked', 'assigned'],
+  approved: ['approved', 'booked', 'assigned'],
+  approved_by_mason: ['approved'],
   booked: [],
 };
 
@@ -30,10 +31,16 @@ export function quoteRequestHeading(labels: string[]): string {
   return `Quote request: ${list}`;
 }
 
-/** A mason can price a new lead, an assigned lead, or a quote that is still being edited. */
+/** A mason can price a new or assigned lead, and can edit until the deposit is paid. */
 export function masonCanQuote(status: string): boolean {
-  return status === 'new' || status === 'pending_mason' || status === 'assigned' || status === 'quoted';
+  return status === 'new' || status === 'pending_mason' || status === 'assigned' || status === 'quoted' || status === 'approved' || status === 'approved_by_mason';
 }
+
+export const DEPOSIT_ESTIMATE_NOTE = "Your mason's price is an estimate. The final price is confirmed after the on-site walkthrough and signed contract. Your design & reservation deposit is credited in full toward that final price.";
+
+export const MASON_ESTIMATE_NOTE = 'This is an estimate for the client; the final price is set after your site walkthrough.';
+
+export const PARTNER_TERMS = 'I agree that, in exchange for this referred client, Stone & Timber receives 6% of the final contract price (3% if I referred the client myself), payable when the client signs.';
 
 export function quoteClosedMessage(status: string): string {
   if (status === 'approved' || status === 'approved_by_mason' || status === 'accepted_by_client') {
