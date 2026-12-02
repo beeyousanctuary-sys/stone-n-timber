@@ -1,0 +1,380 @@
+import React, { useState } from 'react';
+import {
+  Upload, X, Image as ImageIcon, Hammer, Mountain, TreePine, Palette, Ruler,
+  MapPin, ChevronRight, ArrowRight, AlertCircle, Check,
+} from 'lucide-react';
+import {
+  type CraftMode, type StoneJob, type TimberAccent, type StoneType, type ProjectScope,
+  type SizeBand, type PaletteId, type ComfortBudget, type MantelType, type HearthType,
+  type TimberType, type TimberTone, type KitchenLayout, type CountertopType,
+  STONE_JOBS, TIMBER_ACCENTS, SIZE_OPTIONS, PALETTES, COMFORT_BUDGETS, OFFERED_CRAFT_MODES,
+  stonesForJob, stoneRate, scopeFromBand, sqftForSteps, sqftForWall, sqftForBeds, sqftForKitchen,
+  MANTEL_OPTIONS, HEARTH_OPTIONS, KITCHEN_LAYOUT_OPTIONS, COUNTERTOP_OPTIONS, TIMBER_OPTIONS,
+} from '@/lib/pricing';
+
+export interface HomeownerFormProps {
+  craftMode: Exclude<CraftMode, 'timber'>;
+  setCraftMode: (mode: Exclude<CraftMode, 'timber'>) => void;
+  projects: ProjectScope[];
+  toggleProject: (job: StoneJob) => void;
+  updateProject: (job: StoneJob, patch: Partial<ProjectScope>) => void;
+  palette: PaletteId;
+  setPalette: (palette: PaletteId) => void;
+  comfortBudget: ComfortBudget;
+  setComfortBudget: (budget: ComfortBudget) => void;
+  timberAccents: TimberAccent[];
+  toggleAccent: (accent: TimberAccent) => void;
+  privacyScreenLf: number;
+  setPrivacyScreenLf: (value: number) => void;
+  timberStepCount: number;
+  setTimberStepCount: (value: number) => void;
+  mantel: MantelType;
+  setMantel: (mantel: MantelType) => void;
+  hearth: HearthType;
+  setHearth: (hearth: HearthType) => void;
+  kitchenLayout: KitchenLayout;
+  setKitchenLayout: (layout: KitchenLayout) => void;
+  countertopType: CountertopType;
+  setCountertopType: (counter: CountertopType) => void;
+  timberType: TimberType;
+  setTimberType: (timber: TimberType) => void;
+  timberTone: TimberTone;
+  setTimberTone: (tone: TimberTone) => void;
+  location: string;
+  setLocation: (location: string) => void;
+  locations: string[];
+  clientName: string;
+  setClientName: (name: string) => void;
+  clientEmail: string;
+  setClientEmail: (email: string) => void;
+  phone: string;
+  setPhone: (phone: string) => void;
+  photo: string | null;
+  setPhoto: (photo: string | null) => void;
+  photoError: string | null;
+  fileInputRef: React.RefObject<HTMLInputElement>;
+  handlePhotoSelect: (file: File) => void;
+  handleDrop: (event: React.DragEvent) => void;
+  notes: string;
+  setNotes: (notes: string) => void;
+  onGenerate: () => void;
+  canGenerate: boolean;
+  genError: string | null;
+  sharedVisit: boolean;
+}
+
+const STEPS = ['Photo', 'Project', 'Colour', 'Send'];
+
+export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
+  const {
+    craftMode, setCraftMode, projects, toggleProject, updateProject, palette, setPalette,
+    comfortBudget, setComfortBudget, timberAccents, toggleAccent, privacyScreenLf, setPrivacyScreenLf,
+    timberStepCount, setTimberStepCount, mantel, setMantel, hearth, setHearth, kitchenLayout, setKitchenLayout,
+    countertopType, setCountertopType, timberType, setTimberType, timberTone, setTimberTone,
+    location, setLocation, locations, clientName, setClientName, clientEmail, setClientEmail, phone, setPhone,
+    photo, setPhoto, photoError, fileInputRef, handlePhotoSelect, handleDrop, notes, setNotes,
+    onGenerate, canGenerate, genError, sharedVisit,
+  } = props;
+  const [showStones, setShowStones] = useState(false);
+  const done = [Boolean(photo), projects.length > 0, true, canGenerate];
+
+  return (
+    <>
+      {sharedVisit && (
+        <div className="rounded-2xl border border-amber-500/30 bg-amber-950/30 px-4 py-3 text-sm text-amber-100">
+          Someone shared a Stone &amp; Timber design. Upload your own yard and design yours.
+        </div>
+      )}
+
+      <div className="flex items-center justify-between gap-2 px-1">
+        {STEPS.map((label, index) => (
+          <div key={label} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+            <div className={`h-1.5 w-full rounded-full ${done[index] ? 'bg-amber-500' : 'bg-white/10'}`} />
+            <span className={`text-[10px] ${done[index] ? 'text-amber-200' : 'text-stone-500'}`}>{index + 1}. {label}</span>
+          </div>
+        ))}
+      </div>
+
+      <div className="text-center pb-1">
+        <h2 className="font-serif text-2xl font-bold text-stone-100 leading-tight">Design your backyard</h2>
+        <p className="text-xs text-stone-400 mt-1 leading-relaxed">Upload the area you want built. A local mason reviews the concept before anyone quotes the work.</p>
+      </div>
+
+      {genError && (
+        <div className="bg-red-950/40 border border-red-600/30 rounded-2xl p-4 flex items-start gap-3">
+          <AlertCircle className="text-red-400 shrink-0 mt-0.5" size={20} />
+          <div>
+            <h4 className="text-sm font-semibold text-red-200">The design could not be prepared</h4>
+            <p className="text-xs text-stone-300 mt-1 leading-relaxed">{genError}</p>
+          </div>
+        </div>
+      )}
+
+      <Section title="Upload your space" icon={<Upload size={14} className="text-amber-500" />}>
+        <p className="text-[11px] text-stone-400 leading-relaxed -mt-1">Photograph the exact area to be built. Hold steady, in daylight, landscape if you can. Include a door, the fence, or a chair so the size is clear.</p>
+        <input ref={fileInputRef} type="file" accept="image/*" className="hidden"
+          onChange={(e) => { const file = e.target.files?.[0]; if (file) handlePhotoSelect(file); }} />
+        {!photo ? (
+          <button type="button" onClick={() => fileInputRef.current?.click()} onDragOver={(e) => e.preventDefault()} onDrop={handleDrop}
+            className="w-full border-2 border-dashed border-white/15 rounded-2xl py-10 flex flex-col items-center gap-2.5 text-stone-400 hover:border-amber-500/40 hover:text-amber-300 transition bg-[#1C1F25]">
+            <Upload size={26} />
+            <span className="text-sm font-medium">Tap to upload or drag a photo here</span>
+            <span className="text-[10px] text-stone-500">Clear daylight photo · JPG or PNG</span>
+          </button>
+        ) : (
+          <div className="relative rounded-2xl overflow-hidden border border-white/10">
+            <img src={photo} alt="Your space" className="w-full max-h-72 object-contain bg-[#0B0C0E]" />
+            <button type="button" onClick={() => setPhoto(null)} aria-label="Remove photo"
+              className="absolute top-2 right-2 w-10 h-10 rounded-lg bg-black/70 backdrop-blur-md flex items-center justify-center text-stone-300 hover:text-white transition">
+              <X size={16} />
+            </button>
+            <div className="absolute bottom-2 left-2 bg-black/70 backdrop-blur-md px-2.5 py-1 rounded-lg flex items-center gap-1.5">
+              <ImageIcon size={12} className="text-amber-400" />
+              <span className="text-[10px] text-stone-200 font-medium">Your uploaded photo</span>
+            </div>
+          </div>
+        )}
+        {photoError && <p className="text-xs text-red-300 leading-relaxed">{photoError}</p>}
+      </Section>
+
+      <Section title="Craft mix" icon={<Hammer size={14} className="text-amber-500" />}>
+        <div className="grid grid-cols-2 gap-2">
+          {OFFERED_CRAFT_MODES.map((mode) => (
+            <button key={mode.id} type="button" onClick={() => setCraftMode(mode.id)}
+              className={`min-h-11 py-3 px-3 rounded-2xl border text-left ${craftMode === mode.id ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-400'}`}>
+              <span className="block text-xs font-semibold">{mode.label}</span>
+              <span className="block text-[10px] mt-1 leading-relaxed opacity-80">{mode.blurb}</span>
+            </button>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Stone projects" icon={<Mountain size={14} className="text-amber-500" />}>
+        <p className="text-[11px] text-stone-500 leading-relaxed -mt-1">Choose one or more. Each has its own size. Pergolas and gazebos are timber accents.</p>
+        <div className="flex flex-wrap gap-2">
+          {STONE_JOBS.map((job) => {
+            const active = projects.some((project) => project.job === job.id);
+            return (
+              <button key={job.id} type="button" onClick={() => toggleProject(job.id)}
+                className={`min-h-11 py-2.5 px-3 rounded-2xl border text-xs font-medium ${active ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-400'}`}>
+                {job.label}{active && <Check size={12} className="inline ml-1" />}
+              </button>
+            );
+          })}
+        </div>
+        {projects.map((project) => (
+          <ProjectSizeCard key={project.job} project={project} updateProject={updateProject} showStones={showStones} />
+        ))}
+        {projects.length === 0 && <p className="text-[11px] text-amber-300">Choose at least one stone project.</p>}
+      </Section>
+
+      {craftMode === 'harmony' && (
+        <Section title="Timber accents" icon={<TreePine size={14} className="text-amber-500" />}>
+          <p className="text-[11px] text-stone-500 leading-relaxed -mt-1">A pergola or gazebo sits on the new stone, not on the bare yard.</p>
+          <div className="flex flex-wrap gap-2">
+            {TIMBER_ACCENTS.map((accent) => {
+              const active = timberAccents.includes(accent.id);
+              return (
+                <button key={accent.id} type="button" onClick={() => toggleAccent(accent.id)}
+                  className={`min-h-11 py-2.5 px-3 rounded-2xl border text-xs font-medium ${active ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-400'}`}>
+                  {accent.label}{active && <Check size={12} className="inline ml-1" />}
+                </button>
+              );
+            })}
+          </div>
+          {timberAccents.includes('privacy_screen') && (
+            <NumberField label="Screen length (ft)" value={privacyScreenLf} min={4} max={80} onChange={setPrivacyScreenLf} />
+          )}
+          {timberAccents.includes('timber_steps') && (
+            <NumberField label="Number of timber steps" value={timberStepCount} min={1} max={20} onChange={setTimberStepCount} />
+          )}
+          {timberAccents.length > 0 && (
+            <div className="space-y-2">
+              <label className="text-[11px] text-stone-400 uppercase tracking-wider block">Timber</label>
+              <select value={timberType} onChange={(e) => setTimberType(e.target.value as TimberType)} className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm">
+                {TIMBER_OPTIONS.map((opt) => <option key={opt.label}>{opt.label}</option>)}
+              </select>
+              <select value={timberTone} onChange={(e) => setTimberTone(e.target.value as TimberTone)} className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm">
+                <option>Natural Cedar</option>
+                <option>Deep Espresso Fir</option>
+                <option>Weathered Driftwood Grey</option>
+                <option>Clear Coat Douglas Fir</option>
+              </select>
+            </div>
+          )}
+          {timberAccents.length === 0 && <p className="text-[11px] text-amber-300">Choose a timber accent, or switch to Stone only.</p>}
+        </Section>
+      )}
+
+      {projects.some((project) => project.job === 'fireplace') && (
+        <Section title="Fireplace details" icon={<Hammer size={14} className="text-amber-500" />}>
+          <select value={mantel} onChange={(e) => setMantel(e.target.value as MantelType)} className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm">
+            {MANTEL_OPTIONS.map((opt) => <option key={opt.label}>{opt.label}</option>)}
+          </select>
+          <select value={hearth} onChange={(e) => setHearth(e.target.value as HearthType)} className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm">
+            {HEARTH_OPTIONS.map((opt) => <option key={opt.label}>{opt.label}</option>)}
+          </select>
+        </Section>
+      )}
+      {projects.some((project) => project.job === 'outdoor_kitchen') && (
+        <Section title="Kitchen details" icon={<Hammer size={14} className="text-amber-500" />}>
+          <select value={kitchenLayout} onChange={(e) => setKitchenLayout(e.target.value as KitchenLayout)} className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm">
+            {KITCHEN_LAYOUT_OPTIONS.map((opt) => <option key={opt.label}>{opt.label}</option>)}
+          </select>
+          <select value={countertopType} onChange={(e) => setCountertopType(e.target.value as CountertopType)} className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm">
+            {COUNTERTOP_OPTIONS.map((opt) => <option key={opt.label}>{opt.label}</option>)}
+          </select>
+        </Section>
+      )}
+
+      <Section title="Colour" icon={<Palette size={14} className="text-amber-500" />}>
+        <p className="text-[11px] text-stone-500 leading-relaxed -mt-1">We match a local stone to this colour, the project, and your budget.</p>
+        <div className="grid grid-cols-2 gap-2">
+          {PALETTES.map((item) => (
+            <button key={item.id} type="button" onClick={() => setPalette(item.id)}
+              className={`rounded-2xl border overflow-hidden text-left ${palette === item.id ? 'border-amber-500' : 'border-white/10'}`}>
+              <img src={item.swatch} alt="" className="h-16 w-full object-cover" />
+              <span className="block px-2 pt-1.5 text-[11px] font-semibold text-stone-100">{item.label}</span>
+              <span className="block px-2 pb-2 text-[10px] text-stone-500 leading-relaxed">{item.blurb}</span>
+            </button>
+          ))}
+        </div>
+        <button type="button" onClick={() => setShowStones((open) => !open)} className="text-[11px] text-amber-300 underline underline-offset-2">
+          {showStones ? 'Hide the stone list' : 'Prefer a specific stone?'}
+        </button>
+      </Section>
+
+      <Section title="Comfortable budget" icon={<Ruler size={14} className="text-amber-500" />}>
+        <p className="text-[11px] text-stone-500 leading-relaxed -mt-1">This chooses a standard or a premium local stone. The range is shown with your design.</p>
+        <div className="grid grid-cols-2 gap-2">
+          {COMFORT_BUDGETS.map((item) => (
+            <button key={item.id} type="button" onClick={() => setComfortBudget(item.id)}
+              className={`min-h-11 py-3 px-3 rounded-2xl border text-sm font-medium ${comfortBudget === item.id ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-400'}`}>
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Notes" icon={<Hammer size={14} className="text-amber-500" />}>
+        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3}
+          className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none resize-y"
+          placeholder="Optional. Example: keep the patio along the concrete, and leave the chairs where they are." />
+      </Section>
+
+      <Section title="Where to reach you" icon={<MapPin size={14} className="text-amber-500" />}>
+        <div className="space-y-3">
+          <div className="relative">
+            <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-500 pointer-events-none" />
+            <select value={location} onChange={(e) => setLocation(e.target.value)}
+              className="w-full bg-[#21252D] border border-white/10 rounded-xl pl-9 pr-3 py-3 text-sm appearance-none">
+              {locations.map((loc) => <option key={loc}>{loc}</option>)}
+            </select>
+            <ChevronRight size={14} className="absolute right-3 top-1/2 -translate-y-1/2 rotate-90 text-stone-500 pointer-events-none" />
+          </div>
+          <input value={clientName} onChange={(e) => setClientName(e.target.value)} placeholder="Your full name" autoComplete="name"
+            className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
+          <input value={clientEmail} onChange={(e) => setClientEmail(e.target.value)} type="email" autoComplete="email" placeholder="Email"
+            className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
+          <input value={phone} onChange={(e) => setPhone(e.target.value)} type="tel" autoComplete="tel" placeholder="Phone, optional until deposit"
+            className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
+        </div>
+      </Section>
+
+      <div className="grid grid-cols-3 gap-2">
+        <Trust label="Victoria & Vancouver" />
+        <Trust label="Reviewed by a mason" />
+        <Trust label="Your photo stays with the brief" />
+      </div>
+
+      <div>
+        <button type="button" onClick={onGenerate} disabled={!canGenerate}
+          className={`w-full min-h-12 py-4 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 shadow-lg ${canGenerate ? 'bg-amber-600 text-white hover:bg-amber-500 shadow-amber-600/20' : 'bg-[#21252D] text-stone-500 border border-white/5'}`}>
+          See my design <ArrowRight size={16} />
+        </button>
+        {!canGenerate && <p className="text-center text-[11px] text-stone-500 mt-2">Add a clear photo, a project, and your name and email.</p>}
+      </div>
+    </>
+  );
+};
+
+const ProjectSizeCard: React.FC<{
+  project: ProjectScope;
+  updateProject: (job: StoneJob, patch: Partial<ProjectScope>) => void;
+  showStones: boolean;
+}> = ({ project, updateProject, showStones }) => {
+  const options = SIZE_OPTIONS[project.job];
+  const chooseBand = (band: SizeBand) => {
+    const next = scopeFromBand(project.job, band, project.stone);
+    updateProject(project.job, { ...next, stone: project.stone, stoneLocked: project.stoneLocked });
+  };
+  return (
+    <div className="rounded-2xl border border-white/10 bg-[#1C1F25] p-3 space-y-2">
+      <p className="text-xs font-semibold text-stone-200">{STONE_JOBS.find((job) => job.id === project.job)?.label}</p>
+      <div className="grid grid-cols-4 gap-1.5">
+        {options.map((option) => (
+          <button key={option.band} type="button" onClick={() => chooseBand(option.band)}
+            className={`min-h-11 rounded-xl border px-1 py-2 text-[10px] font-medium ${project.band === option.band ? 'border-amber-500 text-amber-300 bg-amber-600/15' : 'border-white/10 text-stone-400'}`}>
+            {option.label}
+          </button>
+        ))}
+      </div>
+      <p className="text-[10px] text-stone-500 leading-relaxed">{options.find((option) => option.band === project.band)?.detail}</p>
+      {project.band === 'custom' && (
+        <CustomSize project={project} updateProject={updateProject} />
+      )}
+      {showStones && (
+        <div className="grid grid-cols-2 gap-2 pt-1">
+          {stonesForJob(project.job).map((stone) => (
+            <button key={stone.id} type="button" onClick={() => updateProject(project.job, { stone: stone.id, stoneLocked: true })}
+              className={`rounded-xl border overflow-hidden text-left ${project.stone === stone.id ? 'border-amber-500' : 'border-white/10'}`}>
+              <img src={stone.thumbnail} alt="" className="h-14 w-full object-cover" />
+              <span className="block px-2 py-1 text-[10px] text-stone-200">{stone.id}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const CustomSize: React.FC<{ project: ProjectScope; updateProject: (job: StoneJob, patch: Partial<ProjectScope>) => void }> = ({ project, updateProject }) => {
+  if (project.job === 'stone_steps') {
+    return <NumberField label="Number of steps" value={project.stepCount ?? 5} min={1} max={30} onChange={(count) => updateProject(project.job, { stepCount: count, sqft: sqftForSteps(count), band: 'custom' })} />;
+  }
+  if (project.job === 'retaining_wall') {
+    return (
+      <div className="grid grid-cols-2 gap-2">
+        <NumberField label="Length (ft)" value={project.lengthFt ?? 20} min={4} max={120} onChange={(lengthFt) => updateProject(project.job, { lengthFt, sqft: sqftForWall(lengthFt, project.heightFt ?? 3), band: 'custom' })} />
+        <NumberField label="Height (ft)" value={project.heightFt ?? 3} min={1} max={8} onChange={(heightFt) => updateProject(project.job, { heightFt, sqft: sqftForWall(project.lengthFt ?? 20, heightFt), band: 'custom' })} />
+      </div>
+    );
+  }
+  if (project.job === 'garden_beds') {
+    return <NumberField label="Bed wall (linear ft)" value={project.linearFt ?? 24} min={4} max={200} onChange={(linearFt) => updateProject(project.job, { linearFt, sqft: sqftForBeds(linearFt), band: 'custom' })} />;
+  }
+  if (project.job === 'outdoor_kitchen') {
+    return <NumberField label="Island length (ft)" value={project.lengthFt ?? 8} min={4} max={30} onChange={(lengthFt) => updateProject(project.job, { lengthFt, sqft: sqftForKitchen(lengthFt), band: 'custom' })} />;
+  }
+  return <NumberField label="Area (sq ft)" value={project.sqft} min={20} max={2000} onChange={(sqft) => updateProject(project.job, { sqft, band: 'custom' })} />;
+};
+
+const NumberField: React.FC<{ label: string; value: number; min: number; max: number; onChange: (value: number) => void }> = ({ label, value, min, max, onChange }) => (
+  <label className="block">
+    <span className="text-[11px] text-stone-400 uppercase tracking-wider">{label}</span>
+    <input type="number" min={min} max={max} value={value}
+      onChange={(e) => onChange(Math.min(max, Math.max(min, Math.round(Number(e.target.value) || min))))}
+      className="mt-1.5 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm" />
+  </label>
+);
+
+const Section: React.FC<{ title: string; icon: React.ReactNode; children: React.ReactNode }> = ({ title, icon, children }) => (
+  <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-3">
+    <h3 className="text-sm font-semibold text-stone-200 flex items-center gap-1.5">{icon}{title}</h3>
+    {children}
+  </div>
+);
+
+const Trust: React.FC<{ label: string }> = ({ label }) => (
+  <div className="bg-[#121316] border border-white/5 rounded-2xl py-2.5 px-1 text-center text-[10px] text-stone-400">{label}</div>
+);

@@ -17,9 +17,10 @@ import type {
   ProjectType,
   CrossCraftAddOn,
   TimberAccent,
+  ProjectScope,
   VerificationResult,
 } from '@/lib/pricing';
-import { projectTypeLabel } from '@/lib/pricing';
+import { projectTypeLabel, stoneRate } from '@/lib/pricing';
 import { buildConceptPrompt, type ConceptPromptInput } from '../../supabase/functions/gemini-transform/prompt';
 
 export interface TransformResult {
@@ -37,6 +38,7 @@ export interface TransformParams {
   projectType: ProjectType;
   selectedJobs: JobType[];
   projectSqft: number;
+  projects: ProjectScope[];
   timberAccents: TimberAccent[];
   privacyScreenLf: number;
   timberStepCount: number;
@@ -65,12 +67,19 @@ export function toConceptPromptInput(params: TransformParams): ConceptPromptInpu
   if (params.projectType === 'outdoor_kitchen') {
     extra.push(`Kitchen layout: ${params.kitchenLayout}. Counter: ${params.countertopType}.`);
   }
+  const projects = (params.projects ?? []).map((project) => ({
+    label: projectTypeLabel(project.job).toLowerCase(),
+    sqft: project.sqft,
+    stoneLabel: project.stone,
+    colour: stoneRate(project.stone).colour,
+  }));
   return {
-    designMode: params.designMode,
+    designMode: 'auto',
     craftMode: params.craftMode === 'harmony' ? 'harmony' : 'stone',
     projectLabel: projectTypeLabel(params.projectType).toLowerCase(),
     projectSqft: params.projectSqft,
     stoneLabel: params.stoneType,
+    projects,
     timberAccents: params.craftMode === 'harmony' ? params.timberAccents : [],
     timberType: params.timberType,
     timberTone: params.timberTone,

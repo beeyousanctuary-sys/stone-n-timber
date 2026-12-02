@@ -16,3 +16,7 @@ These files are ready to apply. This MCP cannot reach the Bolt database, so do t
 ## Redeploy after the pricing and scope update
 
 Redeploy the `gemini-transform` edge function. It now builds the design prompt from the square footage, timber accents, estimate range, and the homeowner's notes. Until that function is redeployed, a design can still be prepared from the prompt the app sends, but the live function is the one that should own the wording. No database migration is required for this change. The 6% client and 6% partner fees are unchanged.
+
+## Redeploy after the palette update
+
+Redeploy `gemini-transform` again. The prompt now lists every stone project with its size and colour, and it asks for a pergola or gazebo to stand on the new stone. Palette, comfortable budget, and per-project sizes are stored on the lead brief. No new migration.

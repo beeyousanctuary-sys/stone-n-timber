@@ -33,14 +33,24 @@ export type StoneProjectType = StoneJob;
 export type TimberProjectType = 'pergola' | 'gazebo' | 'deck' | 'portico';
 export type ProjectType = StoneJob | TimberProjectType | 'privacy_screen' | 'timber_steps' | 'timber_bench';
 
+export type StoneUse = 'flagstone' | 'wall' | 'veneer' | 'tread';
+
 export type StoneType =
-  | 'BC Basalt'
-  | 'Haddington Island Andesite'
-  | 'Coastal BC Granite'
-  | 'BC Fieldstone & River Rock'
+  | 'BC Basalt Flagstone'
   | 'Rundle Flagstone'
-  | 'Natural Slate'
-  | 'Cultured Stone Veneer';
+  | 'San Juan Slate Flagstone'
+  | 'Mica Sandstone Flagstone'
+  | 'Haddington Island Flagstone'
+  | 'BC Basalt Wall Rock'
+  | 'Coastal Granite'
+  | 'BC Fieldstone & River Rock'
+  | 'Haddington Island Ashlar'
+  | 'Basalt Thin Veneer'
+  | 'Slate Ledger Veneer'
+  | 'Granite Thin Veneer'
+  | 'Cultured Stone Veneer'
+  | 'Basalt Slab Treads'
+  | 'Granite Slab Treads';
 
 export type PavingType = StoneType;
 
@@ -126,40 +136,266 @@ export function defaultSqftFor(job: StoneJob): number {
   return STONE_JOBS.find((item) => item.id === job)?.defaultSqft ?? 250;
 }
 
+export type SizeBand = 's' | 'm' | 'l' | 'custom';
+
+export interface SizeOption {
+  band: SizeBand;
+  label: string;
+  detail: string;
+  sqft: number;
+  stepCount?: number;
+  lengthFt?: number;
+  heightFt?: number;
+  linearFt?: number;
+}
+
+/** Face area for a garden bed is linear feet times a typical 18 inch height. */
+const BED_FACE_PER_LF = 1.5;
+/** Tread plus riser for one 4-foot-wide step. */
+const SQFT_PER_STEP = 8;
+/** Veneer on an outdoor kitchen, per foot of island. */
+const KITCHEN_VENEER_PER_FT = 5.5;
+
+export const SIZE_OPTIONS: Record<StoneJob, SizeOption[]> = {
+  patio: [
+    { band: 's', label: 'Small', detail: 'Bistro set, about 10 × 12 ft', sqft: 120 },
+    { band: 'm', label: 'Medium', detail: 'Dining table for 6, about 15 × 17 ft', sqft: 250 },
+    { band: 'l', label: 'Large', detail: 'Dining plus lounge, about 18 × 25 ft', sqft: 450 },
+    { band: 'custom', label: 'Custom', detail: 'Enter the patio area in square feet', sqft: 250 },
+  ],
+  pathway: [
+    { band: 's', label: 'Small', detail: 'A short walk, about 4 × 10 ft', sqft: 40 },
+    { band: 'm', label: 'Medium', detail: 'To the side gate, about 4 × 20 ft', sqft: 80 },
+    { band: 'l', label: 'Large', detail: 'A long walk, about 4 × 40 ft', sqft: 160 },
+    { band: 'custom', label: 'Custom', detail: 'Enter the path area in square feet', sqft: 80 },
+  ],
+  firepit: [
+    { band: 's', label: 'Small', detail: 'The pit and a tight ring', sqft: 40 },
+    { band: 'm', label: 'Medium', detail: 'Chairs close around the pit', sqft: 80 },
+    { band: 'l', label: 'Large', detail: 'Room to sit around the pit', sqft: 140 },
+    { band: 'custom', label: 'Custom', detail: 'Enter the stone apron in square feet', sqft: 80 },
+  ],
+  stone_steps: [
+    { band: 's', label: 'Small', detail: '3 steps', sqft: 3 * SQFT_PER_STEP, stepCount: 3 },
+    { band: 'm', label: 'Medium', detail: '5 steps', sqft: 5 * SQFT_PER_STEP, stepCount: 5 },
+    { band: 'l', label: 'Large', detail: '8 steps', sqft: 8 * SQFT_PER_STEP, stepCount: 8 },
+    { band: 'custom', label: 'Custom', detail: 'Enter the number of steps', sqft: 5 * SQFT_PER_STEP, stepCount: 5 },
+  ],
+  retaining_wall: [
+    { band: 's', label: 'Small', detail: '12 ft long × 2 ft tall', sqft: 24, lengthFt: 12, heightFt: 2 },
+    { band: 'm', label: 'Medium', detail: '20 ft long × 3 ft tall', sqft: 60, lengthFt: 20, heightFt: 3 },
+    { band: 'l', label: 'Large', detail: '30 ft long × 4 ft tall', sqft: 120, lengthFt: 30, heightFt: 4 },
+    { band: 'custom', label: 'Custom', detail: 'Enter length and height in feet', sqft: 60, lengthFt: 20, heightFt: 3 },
+  ],
+  garden_beds: [
+    { band: 's', label: 'Small', detail: '12 linear ft of bed wall', sqft: 12 * BED_FACE_PER_LF, linearFt: 12 },
+    { band: 'm', label: 'Medium', detail: '24 linear ft of bed wall', sqft: 24 * BED_FACE_PER_LF, linearFt: 24 },
+    { band: 'l', label: 'Large', detail: '40 linear ft of bed wall', sqft: 40 * BED_FACE_PER_LF, linearFt: 40 },
+    { band: 'custom', label: 'Custom', detail: 'Enter the bed wall in linear feet', sqft: 24 * BED_FACE_PER_LF, linearFt: 24 },
+  ],
+  outdoor_kitchen: [
+    { band: 's', label: 'Small', detail: '6 ft island', sqft: Math.round(6 * KITCHEN_VENEER_PER_FT), lengthFt: 6 },
+    { band: 'm', label: 'Medium', detail: '8 ft island', sqft: Math.round(8 * KITCHEN_VENEER_PER_FT), lengthFt: 8 },
+    { band: 'l', label: 'Large', detail: '12 ft island with a return', sqft: Math.round(12 * KITCHEN_VENEER_PER_FT), lengthFt: 12 },
+    { band: 'custom', label: 'Custom', detail: 'Enter the island length in feet', sqft: Math.round(8 * KITCHEN_VENEER_PER_FT), lengthFt: 8 },
+  ],
+  fireplace: [
+    { band: 's', label: 'Small', detail: 'A compact surround', sqft: 35 },
+    { band: 'm', label: 'Medium', detail: 'A full fireplace', sqft: 60 },
+    { band: 'l', label: 'Large', detail: 'A tall feature', sqft: 100 },
+    { band: 'custom', label: 'Custom', detail: 'Enter the stone face in square feet', sqft: 60 },
+  ],
+};
+
+export interface ProjectScope {
+  job: StoneJob;
+  band: SizeBand;
+  stone: StoneType;
+  sqft: number;
+  /** Set when the homeowner picked a stone themselves. */
+  stoneLocked?: boolean;
+  stepCount?: number;
+  lengthFt?: number;
+  heightFt?: number;
+  linearFt?: number;
+}
+
+export function defaultStoneFor(job: StoneJob): StoneType {
+  return stonesForJob(job)[0].id;
+}
+
+export function scopeFromBand(job: StoneJob, band: SizeBand, stone?: StoneType): ProjectScope {
+  const option = SIZE_OPTIONS[job].find((item) => item.band === band) ?? SIZE_OPTIONS[job][1];
+  return {
+    job,
+    band,
+    stone: stone && stonesForJob(job).some((item) => item.id === stone) ? stone : defaultStoneFor(job),
+    sqft: option.sqft,
+    stepCount: option.stepCount,
+    lengthFt: option.lengthFt,
+    heightFt: option.heightFt,
+    linearFt: option.linearFt,
+  };
+}
+
+export function sqftForSteps(count: number): number {
+  return Math.max(1, Math.round(count)) * SQFT_PER_STEP;
+}
+
+export function sqftForWall(lengthFt: number, heightFt: number): number {
+  return Math.max(1, Math.round(lengthFt * heightFt));
+}
+
+export function sqftForBeds(linearFt: number): number {
+  return Math.max(1, Math.round(linearFt * BED_FACE_PER_LF));
+}
+
+export function sqftForKitchen(lengthFt: number): number {
+  return Math.max(1, Math.round(lengthFt * KITCHEN_VENEER_PER_FT));
+}
+
+/** Large simple pads spread delivery and setup. See docs/pricing.md. */
+export function pavingVolumeFactor(sqft: number): number {
+  if (sqft >= 1000) return 0.88;
+  if (sqft >= 500) return 0.92;
+  return 1;
+}
+
+export type PaletteId = 'dark' | 'warm' | 'cool' | 'coastal' | 'heritage';
+export type ComfortBudget = 'to15' | 'to30' | 'to50' | 'over50';
+
+export interface PaletteInfo {
+  id: PaletteId;
+  label: string;
+  blurb: string;
+  swatch: string;
+}
+
+export const PALETTES: PaletteInfo[] = [
+  { id: 'dark', label: 'Dark charcoal', blurb: 'Modern, nearly black stone', swatch: '/stones/basalt-flagstone.jpg' },
+  { id: 'warm', label: 'Warm buff', blurb: 'Earthy gold and tan', swatch: '/stones/rundle-flagstone.jpg' },
+  { id: 'cool', label: 'Cool grey', blurb: 'Blue-grey slate and granite', swatch: '/stones/slate-flagstone.jpg' },
+  { id: 'coastal', label: 'Mixed coastal', blurb: 'River rock, buff, and charcoal together', swatch: '/stones/river-rock.jpg' },
+  { id: 'heritage', label: 'Heritage grey', blurb: 'Island andesite when the budget allows', swatch: '/stones/haddington-ashlar.jpg' },
+];
+
+export const COMFORT_BUDGETS: { id: ComfortBudget; label: string; high: number }[] = [
+  { id: 'to15', label: 'Under $15k', high: 15000 },
+  { id: 'to30', label: '$15k – $30k', high: 30000 },
+  { id: 'to50', label: '$30k – $50k', high: 50000 },
+  { id: 'over50', label: '$50k+', high: 120000 },
+];
+
+const PREMIUM_STONES = new Set<StoneType>([
+  'Haddington Island Flagstone',
+  'Haddington Island Ashlar',
+  'Coastal Granite',
+  'Granite Thin Veneer',
+  'Granite Slab Treads',
+]);
+
+/** Cheapest first. Premium stones are used when the comfortable budget reaches $30k. */
+const PALETTE_STONES: Record<PaletteId, Record<StoneUse, StoneType[]>> = {
+  dark: {
+    flagstone: ['BC Basalt Flagstone'],
+    wall: ['BC Basalt Wall Rock', 'Coastal Granite'],
+    veneer: ['Basalt Thin Veneer', 'Granite Thin Veneer'],
+    tread: ['Basalt Slab Treads', 'Granite Slab Treads'],
+  },
+  warm: {
+    flagstone: ['Mica Sandstone Flagstone', 'Rundle Flagstone', 'Haddington Island Flagstone'],
+    wall: ['BC Fieldstone & River Rock', 'Haddington Island Ashlar'],
+    veneer: ['Cultured Stone Veneer'],
+    tread: ['Basalt Slab Treads'],
+  },
+  cool: {
+    flagstone: ['San Juan Slate Flagstone'],
+    wall: ['BC Basalt Wall Rock', 'Coastal Granite'],
+    veneer: ['Slate Ledger Veneer', 'Granite Thin Veneer'],
+    tread: ['Basalt Slab Treads', 'Granite Slab Treads'],
+  },
+  coastal: {
+    flagstone: ['Mica Sandstone Flagstone', 'Rundle Flagstone', 'BC Basalt Flagstone'],
+    wall: ['BC Fieldstone & River Rock', 'BC Basalt Wall Rock'],
+    veneer: ['Cultured Stone Veneer', 'Slate Ledger Veneer'],
+    tread: ['Basalt Slab Treads', 'Granite Slab Treads'],
+  },
+  heritage: {
+    flagstone: ['San Juan Slate Flagstone', 'Haddington Island Flagstone'],
+    wall: ['BC Basalt Wall Rock', 'Haddington Island Ashlar'],
+    veneer: ['Slate Ledger Veneer', 'Granite Thin Veneer'],
+    tread: ['Basalt Slab Treads', 'Granite Slab Treads'],
+  },
+};
+
+export function allowsPremiumStone(budget: ComfortBudget): boolean {
+  return budget === 'to50' || budget === 'over50';
+}
+
+export function stoneForPalette(job: StoneJob, palette: PaletteId, budget: ComfortBudget): StoneType {
+  const use = JOB_STONE_USE[job];
+  const ranked = PALETTE_STONES[palette][use].filter((id) => stonesForJob(job).some((stone) => stone.id === id));
+  if (allowsPremiumStone(budget)) {
+    const premium = [...ranked].reverse().find((id) => PREMIUM_STONES.has(id));
+    if (premium) return premium;
+  }
+  return ranked.find((id) => !PREMIUM_STONES.has(id)) ?? ranked[0] ?? defaultStoneFor(job);
+}
+
+export function comfortBudgetLabel(id: ComfortBudget): string {
+  return COMFORT_BUDGETS.find((item) => item.id === id)?.label ?? id;
+}
+
+export function paletteLabel(id: PaletteId): string {
+  return PALETTES.find((item) => item.id === id)?.label ?? id;
+}
+
 export interface StoneRate {
   id: StoneType;
+  use: StoneUse;
   thumbnail: string;
   note: string;
-  /** Installed patio / path / apron, materials + labour + base. */
-  pavingLow: number;
-  pavingHigh: number;
-  /** Installed wall or veneer face, including a drainage / footing allowance. */
-  wallLow: number;
-  wallHigh: number;
-  /** Tread and riser area. */
-  stepLow: number;
-  stepHigh: number;
-  paving: boolean;
-  structural: boolean;
+  /** Words the design prompt uses so the picture matches the stone. */
+  colour: string;
+  low: number;
+  high: number;
 }
 
 // Rates are CAD per sq ft, Greater Victoria and Metro Vancouver, 2026.
 // Sources and the reasoning for each band are in docs/pricing.md.
+// Swatches in public/stones/ are original reference textures, one per stone.
 export const STONE_RATES: StoneRate[] = [
-  { id: 'BC Basalt', thumbnail: '/stone-basalt.webp', note: 'Squamish-corridor basalt. Stocked as flagstone, steps, and boulders.', pavingLow: 58, pavingHigh: 82, wallLow: 68, wallHigh: 112, stepLow: 90, stepHigh: 135, paving: true, structural: true },
-  { id: 'Haddington Island Andesite', thumbnail: '/stone-porcelain.webp', note: 'North Island andesite. Specialty order through Adera in Burnaby, not a big-box pallet.', pavingLow: 78, pavingHigh: 115, wallLow: 98, wallHigh: 160, stepLow: 120, stepHigh: 180, paving: true, structural: true },
-  { id: 'Coastal BC Granite', thumbnail: '/stone-cultured.webp', note: 'Hardy Island granite and local granite boulders.', pavingLow: 62, pavingHigh: 92, wallLow: 75, wallHigh: 125, stepLow: 95, stepHigh: 145, paving: true, structural: true },
-  { id: 'BC Fieldstone & River Rock', thumbnail: '/stone-fieldstone.webp', note: 'South-coast river rock and Island fieldstone.', pavingLow: 45, pavingHigh: 70, wallLow: 55, wallHigh: 95, stepLow: 75, stepHigh: 120, paving: true, structural: true },
-  { id: 'Rundle Flagstone', thumbnail: '/stone-fieldstone.webp', note: 'Canmore sandstone, the usual buff flagstone on BC patios.', pavingLow: 48, pavingHigh: 74, wallLow: 64, wallHigh: 108, stepLow: 80, stepHigh: 125, paving: true, structural: true },
-  { id: 'Natural Slate', thumbnail: '/stone-basalt.webp', note: 'Includes Canadian San Juan slate and other slate yards keep in stock.', pavingLow: 52, pavingHigh: 80, wallLow: 66, wallHigh: 112, stepLow: 85, stepHigh: 130, paving: true, structural: true },
-  { id: 'Cultured Stone Veneer', thumbnail: '/stone-cultured.webp', note: 'Manufactured veneer from building suppliers. Not for paving or a structural wall.', pavingLow: 0, pavingHigh: 0, wallLow: 36, wallHigh: 58, stepLow: 0, stepHigh: 0, paving: false, structural: false },
+  { id: 'BC Basalt Flagstone', use: 'flagstone', thumbnail: '/stones/basalt-flagstone.jpg', note: 'Squamish-corridor basalt, sold as flagstone and stepping stone.', colour: 'dark charcoal, nearly black-grey', low: 58, high: 82 },
+  { id: 'Rundle Flagstone', use: 'flagstone', thumbnail: '/stones/rundle-flagstone.jpg', note: 'Buff Canmore sandstone. BC yards bring it in for patios. Not an Island quarry.', colour: 'warm buff and tan', low: 48, high: 74 },
+  { id: 'San Juan Slate Flagstone', use: 'flagstone', thumbnail: '/stones/slate-flagstone.jpg', note: 'Canadian slate flagstone stocked with the other patio stone.', colour: 'cool blue-grey', low: 52, high: 80 },
+  { id: 'Mica Sandstone Flagstone', use: 'flagstone', thumbnail: '/stones/mica-sandstone.jpg', note: 'Gold and brown mica flagstone (the Cowboy Coffee, Gold Rush, and Sockeye family).', colour: 'gold, honey, and brown', low: 46, high: 72 },
+  { id: 'Haddington Island Flagstone', use: 'flagstone', thumbnail: '/stones/haddington-flagstone.jpg', note: 'Warm grey andesite. A specialty order through Adera in Burnaby, not a yard pallet.', colour: 'warm grey-beige, fine grained, not black', low: 78, high: 115 },
+  { id: 'BC Basalt Wall Rock', use: 'wall', thumbnail: '/stones/basalt-wall.jpg', note: 'Split basalt wallstone quarried in southwest B.C., for walls and beds.', colour: 'grey with brown and golden weathered faces', low: 68, high: 112 },
+  { id: 'Coastal Granite', use: 'wall', thumbnail: '/stones/granite-boulders.jpg', note: 'Local granite boulders from the Squamish corridor and Hardy Island granite.', colour: 'salt-and-pepper speckled grey', low: 75, high: 125 },
+  { id: 'BC Fieldstone & River Rock', use: 'wall', thumbnail: '/stones/river-rock.jpg', note: 'Rounded south-coast river rock and fieldstone for dry-stack walls and beds.', colour: 'rounded mixed grey, tan, and rust stones', low: 55, high: 95 },
+  { id: 'Haddington Island Ashlar', use: 'wall', thumbnail: '/stones/haddington-ashlar.jpg', note: 'Cut andesite blocks. Specialty architectural order, not a landscape-yard pallet.', colour: 'warm grey-beige cut blocks', low: 98, high: 160 },
+  { id: 'Basalt Thin Veneer', use: 'veneer', thumbnail: '/stones/basalt-veneer.jpg', note: 'Thin dark basalt ledgestone for a fireplace or kitchen face.', colour: 'dark charcoal stacked ledges', low: 48, high: 78 },
+  { id: 'Slate Ledger Veneer', use: 'veneer', thumbnail: '/stones/slate-veneer.jpg', note: 'Thin slate ledges for a surround.', colour: 'cool grey-green thin ledges', low: 46, high: 76 },
+  { id: 'Granite Thin Veneer', use: 'veneer', thumbnail: '/stones/granite-veneer.jpg', note: 'Thin speckled granite face.', colour: 'salt-and-pepper speckled grey', low: 52, high: 84 },
+  { id: 'Cultured Stone Veneer', use: 'veneer', thumbnail: '/stones/cultured-veneer.jpg', note: 'Manufactured veneer from building suppliers. Cladding only, not a structural wall.', colour: 'uniform tan and light grey manufactured split face', low: 36, high: 58 },
+  { id: 'Basalt Slab Treads', use: 'tread', thumbnail: '/stones/basalt-treads.jpg', note: 'Thick sawn basalt treads. Yards cut steps and risers from the same basalt.', colour: 'dark charcoal slab treads', low: 90, high: 135 },
+  { id: 'Granite Slab Treads', use: 'tread', thumbnail: '/stones/granite-treads.jpg', note: 'Thick speckled granite treads.', colour: 'salt-and-pepper speckled grey slab treads', low: 95, high: 145 },
 ];
 
-const VENEER_JOBS = new Set<StoneJob>(['fireplace', 'outdoor_kitchen', 'garden_beds']);
+const JOB_STONE_USE: Record<StoneJob, StoneUse> = {
+  patio: 'flagstone',
+  pathway: 'flagstone',
+  firepit: 'flagstone',
+  retaining_wall: 'wall',
+  garden_beds: 'wall',
+  fireplace: 'veneer',
+  outdoor_kitchen: 'veneer',
+  stone_steps: 'tread',
+};
 
 export function stonesForJob(job: StoneJob): StoneRate[] {
-  if (VENEER_JOBS.has(job)) return STONE_RATES;
-  return STONE_RATES.filter((stone) => stone.paving && stone.structural);
+  const use = JOB_STONE_USE[job];
+  return STONE_RATES.filter((stone) => stone.use === use);
 }
 
 export function stoneRate(id: StoneType): StoneRate {
@@ -329,6 +565,7 @@ export interface Lead {
   projectType: ProjectType;
   selectedJobs: JobType[];
   projectSqft: number;
+  projects: ProjectScope[];
   timberAccents: TimberAccent[];
   privacyScreenLf: number;
   timberStepCount: number;
@@ -342,6 +579,8 @@ export interface Lead {
   colorProfile: ColorProfile;
   stoneProfile: StoneProfilePreference;
   timberTone: TimberTone;
+  palette: PaletteId;
+  comfortBudget: ComfortBudget;
   budget: BudgetTier;
   crossCraftAddOn: CrossCraftAddOn;
   photo: string;
@@ -400,6 +639,7 @@ export interface EstimateInput {
   budget: BudgetTier;
   crossCraftAddOn: CrossCraftAddOn;
   projectSqft: number;
+  projects: ProjectScope[];
   timberAccents: TimberAccent[];
   privacyScreenLf: number;
   timberStepCount: number;
@@ -412,80 +652,78 @@ interface RangeLine {
   high: number;
 }
 
-function areaBand(sqft: number, lowRate: number, highRate: number, floor: boolean): [number, number] {
-  const [low, high] = band(sqft * lowRate, sqft * highRate);
+function areaBand(sqft: number, lowRate: number, highRate: number, floor: boolean, volume = 1): [number, number] {
+  const [low, high] = band(sqft * lowRate * volume, sqft * highRate * volume);
   if (!floor) return [low, high];
   return [Math.max(low, MOBILIZATION_LOW), Math.max(high, MOBILIZATION_HIGH)];
 }
 
-export function calculateEstimate(input: EstimateInput): Estimate {
-  const primary: StoneJob = isStoneJob(input.projectType)
-    ? input.projectType
-    : input.selectedJobs.find((job): job is StoneJob => isStoneJob(job)) ?? 'patio';
-  const sqft = Math.max(20, Math.round(input.projectSqft || defaultSqftFor(primary)));
-  const rate = stoneRate(input.stone);
-  const accents = input.timberAccents.length > 0
-    ? input.timberAccents
-    : input.selectedJobs.filter((job): job is TimberAccent => isTimberAccent(job));
+function scopeLines(scope: ProjectScope, input: EstimateInput): RangeLine[] {
+  const rate = stoneRate(scope.stone);
+  const sqft = Math.max(20, Math.round(scope.sqft || defaultSqftFor(scope.job)));
+  const jobLabel = STONE_JOBS.find((job) => job.id === scope.job)?.label ?? scope.job;
   const lines: RangeLine[] = [];
-  const jobLabel = STONE_JOBS.find((job) => job.id === primary)?.label ?? primary;
 
-  if (primary === 'patio' || primary === 'pathway') {
-    const [low, high] = areaBand(sqft, rate.pavingLow, rate.pavingHigh, true);
+  if (scope.job === 'patio' || scope.job === 'pathway') {
+    const [low, high] = areaBand(sqft, rate.low, rate.high, true, pavingVolumeFactor(sqft));
+    const discount = pavingVolumeFactor(sqft);
     lines.push({
       label: `${rate.id} ${jobLabel.toLowerCase()}`,
-      detail: `${sqft} sq ft installed, materials, labour, and base`,
+      detail: discount < 1
+        ? `${sqft} sq ft installed, with a large-area adjustment`
+        : `${sqft} sq ft installed, materials, labour, and base`,
       low,
       high,
     });
-  } else if (primary === 'retaining_wall') {
-    const [low, high] = areaBand(sqft, rate.wallLow, rate.wallHigh, true);
+  } else if (scope.job === 'retaining_wall') {
+    const [low, high] = areaBand(sqft, rate.low, rate.high, true);
     lines.push({
       label: `${rate.id} retaining wall`,
       detail: `${sqft} sq ft of face, including drainage allowance. Engineering over 4 ft is extra.`,
       low,
       high,
     });
-  } else if (primary === 'garden_beds') {
-    const [low, high] = areaBand(sqft, rate.wallLow * GARDEN_FACTOR, rate.wallHigh * GARDEN_FACTOR, true);
+  } else if (scope.job === 'garden_beds') {
+    const [low, high] = areaBand(sqft, rate.low * GARDEN_FACTOR, rate.high * GARDEN_FACTOR, true);
     lines.push({
       label: `${rate.id} garden beds`,
-      detail: `${sqft} sq ft of bed-wall face`,
+      detail: scope.linearFt ? `${scope.linearFt} linear ft of bed wall` : `${sqft} sq ft of bed-wall face`,
       low,
       high,
     });
-  } else if (primary === 'stone_steps') {
-    const [low, high] = areaBand(sqft, rate.stepLow || rate.pavingLow, rate.stepHigh || rate.pavingHigh, true);
+  } else if (scope.job === 'stone_steps') {
+    const [low, high] = areaBand(sqft, rate.low, rate.high, true);
     lines.push({
-      label: `${rate.id} steps`,
-      detail: `${sqft} sq ft of treads and risers`,
+      label: `${rate.id}`,
+      detail: scope.stepCount ? `${scope.stepCount} steps` : `${sqft} sq ft of treads and risers`,
       low,
       high,
     });
-  } else if (primary === 'firepit') {
+  } else if (scope.job === 'firepit') {
     const [pitLow, pitHigh] = band(FIREPIT_LOW, FIREPIT_HIGH);
-    const [apronLow, apronHigh] = areaBand(sqft, rate.pavingLow, rate.pavingHigh, false);
+    const [apronLow, apronHigh] = areaBand(sqft, rate.low, rate.high, false, pavingVolumeFactor(sqft));
     lines.push({ label: 'Stone fire pit', detail: 'Masonry ring, cap, and base', low: pitLow, high: pitHigh });
     lines.push({ label: `${rate.id} apron`, detail: `${sqft} sq ft around the pit`, low: apronLow, high: apronHigh });
-  } else if (primary === 'outdoor_kitchen') {
+  } else if (scope.job === 'outdoor_kitchen') {
     const [kitLow, kitHigh] = band(KITCHEN_LOW, KITCHEN_HIGH);
-    const [veneerLow, veneerHigh] = areaBand(sqft, rate.wallLow, rate.wallHigh, false);
+    const [veneerLow, veneerHigh] = areaBand(sqft, rate.low, rate.high, false);
+    const wide = (scope.lengthFt ?? 0) >= 12 || input.kitchenLayout === L_KITCHEN;
     lines.push({
       label: 'Grill, frame, and counter',
-      detail: input.kitchenLayout,
+      detail: wide ? 'L-shaped kitchen with bar seating' : (scope.lengthFt ? `${scope.lengthFt} ft island` : input.kitchenLayout),
       low: kitLow,
       high: kitHigh,
     });
-    lines.push({ label: `${rate.id} veneer`, detail: `${sqft} sq ft on the island`, low: veneerLow, high: veneerHigh });
-    if (input.kitchenLayout === L_KITCHEN) {
+    lines.push({ label: `${rate.id}`, detail: `${sqft} sq ft of veneer`, low: veneerLow, high: veneerHigh });
+    if (wide) {
       const [extraLow, extraHigh] = band(KITCHEN_L_LOW, KITCHEN_L_HIGH);
-      lines.push({ label: 'L-shaped bar', detail: 'Extra counter and stone', low: extraLow, high: extraHigh });
+      lines.push({ label: 'L-shaped return', detail: 'Extra counter and stone', low: extraLow, high: extraHigh });
     }
-  } else if (primary === 'fireplace') {
+  } else if (scope.job === 'fireplace') {
     const [boxLow, boxHigh] = band(FIREPLACE_LOW, FIREPLACE_HIGH);
-    const [veneerLow, veneerHigh] = areaBand(sqft, rate.wallLow, rate.wallHigh, false);
+    const [veneerLow, veneerHigh] = areaBand(sqft, rate.low, rate.high, false);
     lines.push({ label: 'Firebox and structure', detail: 'One outdoor fireplace', low: boxLow, high: boxHigh });
-    lines.push({ label: `${rate.id} face`, detail: `${sqft} sq ft of stone`, low: veneerLow, high: veneerHigh });
+    lines.push({ label: `${rate.id}`, detail: `${sqft} sq ft of stone face`, low: veneerLow, high: veneerHigh });
     if (input.mantel !== NO_MANTEL) {
       const [mantelLow, mantelHigh] = band(MANTEL_LOW, MANTEL_HIGH);
       lines.push({ label: `Mantel — ${input.mantel}`, detail: 'Beam and install', low: mantelLow, high: mantelHigh });
@@ -495,6 +733,26 @@ export function calculateEstimate(input: EstimateInput): Estimate {
       lines.push({ label: `Hearth — ${input.hearth}`, detail: 'Slab, cut, and set', low: hearthLow, high: hearthHigh });
     }
   }
+  return lines;
+}
+
+export function calculateEstimate(input: EstimateInput): Estimate {
+  const primary: StoneJob = isStoneJob(input.projectType)
+    ? input.projectType
+    : input.selectedJobs.find((job): job is StoneJob => isStoneJob(job)) ?? 'patio';
+  const scopes: ProjectScope[] = input.projects.length > 0
+    ? input.projects
+    : [{
+      job: primary,
+      band: 'custom',
+      stone: input.stone,
+      sqft: Math.max(20, Math.round(input.projectSqft || defaultSqftFor(primary))),
+    }];
+  const accents = input.timberAccents.length > 0
+    ? input.timberAccents
+    : input.selectedJobs.filter((job): job is TimberAccent => isTimberAccent(job));
+  const lines: RangeLine[] = scopes.flatMap((scope) => scopeLines(scope, input));
+  const sqft = scopes.reduce((sum, scope) => sum + Math.max(20, Math.round(scope.sqft || 0)), 0);
 
   let addOnTotal = 0;
   if (input.craft !== 'timber') {
@@ -625,8 +883,8 @@ export function autoSelectMaterials(mode: CraftMode, _tier: BudgetTier, detected
   return {
     craft: 'stone',
     projectType,
-    stone: 'BC Basalt',
-    pavingType: 'BC Basalt',
+    stone: 'BC Basalt Flagstone',
+    pavingType: 'BC Basalt Flagstone',
     kitchenLayout: '8ft Straight Stone Island with Built-in Grill',
     countertopType: 'Flamed Black Granite',
     mantel: 'Live-Edge Western Red Cedar',

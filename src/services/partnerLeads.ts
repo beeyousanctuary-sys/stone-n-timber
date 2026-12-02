@@ -1,5 +1,5 @@
 import { requireSupabase, isSupabaseConfigured } from '@/lib/supabase';
-import type { Lead, LeadStatus, MasonBid, JobType, CraftMode, BudgetTier, DesignMode, TimberAccent, Estimate } from '@/lib/pricing';
+import type { Lead, LeadStatus, MasonBid, JobType, CraftMode, BudgetTier, DesignMode, TimberAccent, Estimate, ProjectScope, PaletteId, ComfortBudget } from '@/lib/pricing';
 import { isTimberAccent } from '@/lib/pricing';
 
 interface LeadRow {
@@ -55,11 +55,12 @@ function asLead(row: LeadRow, beforeUrl: string, conceptUrl: string): Lead {
     projectType: (brief.projectType as Lead['projectType']) ?? (jobs[0] as Lead['projectType']) ?? 'patio',
     selectedJobs: jobs,
     projectSqft,
+    projects: Array.isArray(brief.projects) ? brief.projects as ProjectScope[] : [],
     timberAccents,
     privacyScreenLf: Number(brief.privacyScreenLf ?? 16),
     timberStepCount: Number(brief.timberStepCount ?? 4),
-    stoneStyle: (prefs.stoneStyle as Lead['stoneStyle']) ?? 'BC Basalt',
-    pavingType: (prefs.pavingType as Lead['pavingType']) ?? 'BC Basalt',
+    stoneStyle: (prefs.stoneStyle as Lead['stoneStyle']) ?? 'BC Basalt Flagstone',
+    pavingType: (prefs.pavingType as Lead['pavingType']) ?? 'BC Basalt Flagstone',
     kitchenLayout: (prefs.kitchenLayout as Lead['kitchenLayout']) ?? '8ft Straight Stone Island with Built-in Grill',
     countertopType: (prefs.countertopType as Lead['countertopType']) ?? 'Flamed Black Granite',
     mantelType: (prefs.mantelType as Lead['mantelType']) ?? 'Rough-Sawn Douglas Fir (6x8)',
@@ -68,6 +69,8 @@ function asLead(row: LeadRow, beforeUrl: string, conceptUrl: string): Lead {
     colorProfile: (prefs.colorProfile as Lead['colorProfile']) ?? 'Coastal Charcoal / Basalt',
     stoneProfile: (prefs.stoneProfile as Lead['stoneProfile']) ?? 'Open to Trades Recommendation',
     timberTone: (prefs.timberTone as Lead['timberTone']) ?? 'Natural Cedar',
+    palette: (brief.palette as PaletteId) ?? 'dark',
+    comfortBudget: (brief.comfortBudget as ComfortBudget) ?? 'to30',
     budget: (row.budget_tier as BudgetTier) ?? 'tier2',
     crossCraftAddOn: (prefs.crossCraftAddOn as Lead['crossCraftAddOn']) ?? 'none',
     photo: beforeUrl,

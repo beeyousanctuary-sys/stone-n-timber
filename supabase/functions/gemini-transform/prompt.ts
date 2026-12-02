@@ -5,12 +5,20 @@
 export type PromptCraftMode = "stone" | "harmony" | "timber";
 export type PromptDesignMode = "auto" | "custom";
 
-export interface ConceptPromptInput {
-  designMode: PromptDesignMode;
-  craftMode: PromptCraftMode;
-  projectLabel: string;
-  projectSqft: number;
+export interface PromptPiece {
+  label: string;
+  sqft: number;
   stoneLabel: string;
+  colour: string;
+}
+
+export interface ConceptPromptInput {
+  designMode?: PromptDesignMode;
+  craftMode: PromptCraftMode;
+  projectLabel?: string;
+  projectSqft?: number;
+  stoneLabel?: string;
+  projects?: PromptPiece[];
   timberAccents: string[];
   timberType: string;
   timberTone: string;
@@ -46,11 +54,11 @@ function accentLines(input: ConceptPromptInput): string {
   for (const accent of input.timberAccents) {
     if (accent === "pergola") {
       lines.push(
-        `A ${wood} pergola with posts, beams, and open rafters, standing on the new stone only. It has to be obvious in the frame. Do not roof the whole yard.`,
+        `A ${wood} pergola with posts, beams, and open rafters. The posts stand on the new stone, not on bare soil. It has to be obvious in the frame. Do not roof the whole yard.`,
       );
     } else if (accent === "gazebo") {
       lines.push(
-        `A modest ${wood} gazebo with a solid roof, sited on the new stone. It has to be clearly visible, at a normal backyard size.`,
+        `A modest ${wood} gazebo with a solid roof. It sits on the new stone, not on bare soil. It has to be clearly visible, at a normal backyard size.`,
       );
     } else if (accent === "privacy_screen") {
       lines.push(
@@ -95,19 +103,33 @@ function placement(label: string): string {
   return "Lay the stone as one pad. A good default is against the fence or the concrete edge, not wall-to-wall across the yard.";
 }
 
+function piecesOf(input: ConceptPromptInput): PromptPiece[] {
+  if (input.projects && input.projects.length > 0) return input.projects;
+  return [{
+    label: input.projectLabel || "patio",
+    sqft: input.projectSqft || 250,
+    stoneLabel: input.stoneLabel || "BC Basalt Flagstone",
+    colour: "the natural colour of that stone",
+  }];
+}
+
 export function buildConceptPrompt(input: ConceptPromptInput): string {
-  const sqft = Math.max(1, Math.round(input.projectSqft || 0));
+  const pieces = piecesOf(input);
   const stoneOnly = input.craftMode !== "harmony" || input.timberAccents.length === 0;
   const accentBlock = stoneOnly
     ? "TIMBER: Do not add a pergola, gazebo, deck, cedar screen, timber stairs, or timber bench. This project is stone only."
     : `TIMBER ACCENTS — each of these must be clearly visible, built with the stone, not instead of it:\n${accentLines(input)}`;
 
-  const layout = input.designMode === "custom"
-    ? "LAYOUT: The homeowner designed this themselves. Follow their written description literally. Do not invent a different arrangement, and do not add anything they did not describe."
-    : "LAYOUT: Propose one practical layout a mason would build in this yard. Keep it simple. Do not fill the yard.";
+  const scopeLines = pieces.map((piece) => {
+    const sqft = Math.max(1, Math.round(piece.sqft || 0));
+    return [
+      `- ${piece.label}: about ${sqft} square feet in ${piece.stoneLabel}. ${footprintSentence(sqft)} ${placement(piece.label)}`,
+      `  Colour: ${piece.colour}. The ${piece.stoneLabel} must read as that colour. Do not substitute a different colour.`,
+    ].join("\n");
+  });
 
   const notes = input.notes.trim()
-    ? `HOMEOWNER NOTES — follow these, including any smaller area they name: ${input.notes.trim()}`
+    ? `HOMEOWNER NOTES — follow these where they fit the pieces above: ${input.notes.trim()}`
     : "HOMEOWNER NOTES: none.";
 
   return [
@@ -115,9 +137,8 @@ export function buildConceptPrompt(input: ConceptPromptInput): string {
     "",
     "SCALE: Judge size from objects already in the photo. A patio chair is about 2 feet wide. A fence panel is about 6 to 8 feet wide. A door is about 7 feet tall. A concrete slab edge is a hard line you can measure against. When this photo shows a wood fence, chairs, and a concrete edge, use those. Do not assume the stone covers every foot of ground you can see.",
     "",
-    `SCOPE: Build only one ${input.projectLabel} of about ${sqft} square feet in ${input.stoneLabel}.`,
-    footprintSentence(sqft),
-    placement(input.projectLabel),
+    "SCOPE: Build only the pieces listed. Do not add stone beyond those areas.",
+    ...scopeLines,
     "Do not pave, gravel, or cover the rest of the yard.",
     "Leave bare soil, leaves, grass, the fence, trees, the house, and any concrete outside the new work exactly as photographed.",
     "Do not remove chairs or other objects unless they sit inside the new footprint. If one is in the way, move it to the edge of the new stone.",
@@ -126,27 +147,31 @@ export function buildConceptPrompt(input: ConceptPromptInput): string {
     "",
     accentBlock,
     "",
-    layout,
+    "LAYOUT: Propose one practical layout a mason would build for the pieces above. Keep it simple.",
     input.extraMaterials?.trim() ? `MATERIALS: ${input.extraMaterials.trim()}` : "",
     notes,
     "",
-    "Keep the same camera, season, lighting, and colour of the original photo. Stone should show real joints and thickness. Any timber should show grain, posts, and metal fasteners. The result must look like a build a mason could quote, not a full-yard renovation.",
+    "Keep the same camera, season, and lighting of the original photo. Stone should show real joints and thickness, in the colour named above. Any timber should show grain, posts, and metal fasteners, and a pergola or gazebo stands on the new stone. The result must look like a build a mason could quote, not a full-yard renovation.",
   ].filter((line) => line !== undefined).join("\n");
 }
 
 export function buildScopeCritiquePrompt(input: ConceptPromptInput): string {
+  const pieces = piecesOf(input);
   const required = input.craftMode === "harmony" && input.timberAccents.length > 0
     ? input.timberAccents.map((accent) => ACCENT_LABEL[accent] ?? accent).join(", ")
     : "none";
+  const colours = pieces.map((piece) => `${piece.stoneLabel}: ${piece.colour}`).join("; ");
+  const areas = pieces.map((piece) => `${piece.label} about ${Math.round(piece.sqft)} sq ft`).join(", ");
 
   return `You are checking a backyard design concept against the original photo.
-The concept was supposed to add only about ${Math.round(input.projectSqft)} square feet of ${input.stoneLabel} for one ${input.projectLabel}.
+The concept was supposed to add: ${areas}.
+Stone colour must match: ${colours}.
 The rest of the yard, fence, trees, and house should still match the original photo.
-Required timber pieces that must be visible: ${required}.
+Required timber pieces that must be visible, standing on the new stone rather than on bare ground: ${required}.
 Notes: ${input.notes.trim() || "none"}.
 
-Pass only if the new stone is a limited area, not the whole yard, and every required timber piece is visible.
-Fail if the yard was paved wall to wall, if the fence or house disappeared, or if a required timber piece is missing.
+Pass only if the new stone matches those areas, the stone colour is right, and every required timber piece is visible on the stone.
+Fail if the yard was paved wall to wall, if the fence or house disappeared, if a required timber piece is missing, if a pergola or gazebo stands on bare soil, or if the stone colour is clearly wrong.
 
 Return JSON only:
 {"passed":true,"critique":"one sentence","missingAccents":[]}`;

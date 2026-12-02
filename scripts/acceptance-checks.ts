@@ -1,6 +1,8 @@
 import { computeCommission, STONE_TIMBER_FEE } from '../src/lib/commissionMath.ts';
-import { calculateEstimate, OFFERED_CRAFT_MODES, stonesForJob, type EstimateInput, type StoneJob, type StoneType, type TimberAccent } from '../src/lib/pricing.ts';
+import { calculateEstimate, OFFERED_CRAFT_MODES, stonesForJob, stoneForPalette, pavingVolumeFactor, type EstimateInput, type StoneJob, type StoneType, type TimberAccent } from '../src/lib/pricing.ts';
 import { buildConceptPrompt } from '../supabase/functions/gemini-transform/prompt.ts';
+import { photoProblem } from '../src/lib/photoCheck.ts';
+import { designShareUrl } from '../src/lib/shareDesign.ts';
 
 function assertEqual(label: string, actual: number, expected: number) {
   if (actual !== expected) {
@@ -39,6 +41,7 @@ function priceJob(job: StoneJob, sqft: number, stone: StoneType, accents: Timber
     budget: 'tier2',
     crossCraftAddOn: 'none',
     projectSqft: sqft,
+    projects: [],
     timberAccents: accents,
     privacyScreenLf: 16,
     timberStepCount: 4,
@@ -46,35 +49,41 @@ function priceJob(job: StoneJob, sqft: number, stone: StoneType, accents: Timber
   return calculateEstimate(input);
 }
 
-const patio = priceJob('patio', 250, 'BC Basalt');
+const patio = priceJob('patio', 250, 'BC Basalt Flagstone');
 assertEqual('basalt patio low', patio.low, 14_500);
 assertEqual('basalt patio high', patio.high, 20_500);
-if (patio.low <= 14_000) throw new Error('a 250 sq ft basalt patio must price above the old $14k cap');
 
-const estate = priceJob('patio', 600, 'Haddington Island Andesite', ['gazebo']);
+const estate = priceJob('patio', 600, 'Haddington Island Flagstone', ['gazebo']);
 if (estate.high < 50_000) throw new Error(`large patio plus gazebo high was ${estate.high}, expected at least $50,000`);
 if (!estate.lineItems.some((item) => item.label.toLowerCase().includes('gazebo'))) {
   throw new Error('gazebo accent missing from the estimate');
 }
 
-const path = priceJob('pathway', 80, 'BC Fieldstone & River Rock');
-if (path.high >= 8_000) throw new Error('a short fieldstone path should be able to price under $8k');
+const walk = priceJob('pathway', 80, 'Mica Sandstone Flagstone');
+if (walk.high >= 8_000) throw new Error('a short sandstone path should be able to price under $8k');
+
+const large = priceJob('patio', 2000, 'BC Basalt Flagstone');
+if (!(large.low < 2000 * 58)) throw new Error('a 2000 sq ft patio should receive the large-area adjustment');
+if (pavingVolumeFactor(2000) !== 0.88) throw new Error('volume factor for 2000 sq ft');
+if (pavingVolumeFactor(250) !== 1) throw new Error('a 250 sq ft patio keeps the full rate');
 
 const offered = OFFERED_CRAFT_MODES.map((mode) => mode.id).join(',');
 if (offered !== 'stone,harmony') throw new Error(`craft mix should be stone and harmony, got ${offered}`);
-if (stonesForJob('patio').some((stone) => stone.id === 'Cultured Stone Veneer')) {
-  throw new Error('cultured veneer is not a paving stone');
-}
+if (stonesForJob('patio').some((stone) => stone.use !== 'flagstone')) throw new Error('patio stones must be flagstone');
+if (stonesForJob('stone_steps').some((stone) => stone.use !== 'tread')) throw new Error('steps must be slab treads');
 if (!stonesForJob('fireplace').some((stone) => stone.id === 'Cultured Stone Veneer')) {
   throw new Error('cultured veneer should be available on a fireplace');
 }
+if (stoneForPalette('patio', 'dark', 'to15') !== 'BC Basalt Flagstone') throw new Error('dark palette on a small budget is basalt');
+if (stoneForPalette('patio', 'dark', 'over50') !== 'BC Basalt Flagstone') throw new Error('dark flagstone stays basalt');
+if (stoneForPalette('patio', 'warm', 'to15') !== 'Mica Sandstone Flagstone') throw new Error('warm palette on a small budget is the cheaper sandstone');
+if (stoneForPalette('patio', 'warm', 'over50') !== 'Haddington Island Flagstone') throw new Error('a high warm budget can use Haddington flagstone');
+if (stoneForPalette('retaining_wall', 'dark', 'to15') !== 'BC Basalt Wall Rock') throw new Error('a small budget stays on basalt wall rock');
+if (stoneForPalette('retaining_wall', 'dark', 'over50') !== 'Coastal Granite') throw new Error('a high dark budget can use granite');
 
 const scoped = buildConceptPrompt({
-  designMode: 'custom',
   craftMode: 'stone',
-  projectLabel: 'patio',
-  projectSqft: 250,
-  stoneLabel: 'BC Basalt',
+  projects: [{ label: 'patio', sqft: 250, stoneLabel: 'BC Basalt Flagstone', colour: 'dark charcoal, nearly black-grey' }],
   timberAccents: [],
   timberType: 'Live-Edge Western Red Cedar',
   timberTone: 'Natural Cedar',
@@ -84,18 +93,14 @@ const scoped = buildConceptPrompt({
   estimateHigh: patio.high,
   notes: 'only a 250 sq ft patio',
 });
-for (const phrase of ['250', 'only a 250 sq ft patio', 'fence', 'chair', 'concrete', 'Do not pave', 'rest of the yard', 'This project is stone only', 'Follow their written description', '$14,500', '$20,500']) {
+for (const phrase of ['250', 'only a 250 sq ft patio', 'fence', 'chair', 'concrete', 'Do not pave', 'rest of the yard', 'This project is stone only', 'dark charcoal', '16 by 16']) {
   if (!scoped.includes(phrase)) throw new Error(`scope prompt missing: ${phrase}`);
 }
-if (scoped.toLowerCase().includes('pave the entire')) throw new Error('scope prompt must not ask to pave the entire yard');
 
 const mixed = buildConceptPrompt({
-  designMode: 'auto',
   craftMode: 'harmony',
-  projectLabel: 'patio',
-  projectSqft: 250,
-  stoneLabel: 'BC Basalt',
-  timberAccents: ['pergola'],
+  projects: [{ label: 'patio', sqft: 250, stoneLabel: 'BC Basalt Flagstone', colour: 'dark charcoal, nearly black-grey' }],
+  timberAccents: ['gazebo'],
   timberType: 'Live-Edge Western Red Cedar',
   timberTone: 'Natural Cedar',
   privacyScreenLf: 16,
@@ -104,9 +109,17 @@ const mixed = buildConceptPrompt({
   estimateHigh: 34_000,
   notes: '',
 });
-if (!mixed.includes('pergola') || !mixed.toLowerCase().includes('clearly visible')) {
-  throw new Error('harmonized prompt must require the pergola to be visible');
+if (!mixed.toLowerCase().includes('gazebo') || !mixed.includes('not on bare soil')) {
+  throw new Error('harmonized prompt must put the gazebo on the stone');
 }
 if (mixed.includes('This project is stone only')) throw new Error('harmonized prompt must not forbid timber');
+
+if (photoProblem(400, 300, 20) == null) throw new Error('a tiny photo should be rejected');
+if (photoProblem(1600, 1200, 2) == null) throw new Error('a blurry photo should be rejected');
+if (photoProblem(1600, 1200, 20) != null) throw new Error('a clear photo should be accepted');
+const share = designShareUrl('https://stone.example');
+if (!share.includes('design=yours') || share.includes('@') || share.includes('lead')) {
+  throw new Error(`share link should be public only: ${share}`);
+}
 
 console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; estate high ${estate.high}; scope prompt OK`);
