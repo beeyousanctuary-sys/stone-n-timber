@@ -122,7 +122,7 @@ export interface StoneJobInfo {
 
 export const STONE_JOBS: StoneJobInfo[] = [
   { id: 'patio', label: 'Patio', sizeLabel: 'Patio area', sizeHint: 'The stone patio only. A modest Victoria patio is about 200–300 sq ft. The rest of the yard stays as it is.', defaultSqft: 250 },
-  { id: 'pathway', label: 'Pathway', sizeLabel: 'Path area', sizeHint: 'Walking surface only, about 3–5 ft wide. Not the whole yard.', defaultSqft: 80 },
+  { id: 'pathway', label: 'Pathway', sizeLabel: 'Path area', sizeHint: 'A separate walk, about 3–4 ft wide, with lawn on both sides. Not the whole yard.', defaultSqft: 80 },
   { id: 'retaining_wall', label: 'Retaining wall', sizeLabel: 'Wall face', sizeHint: 'Visible face. A 20 ft wall about 4 ft tall is 80 sq ft. Walls over 4 ft need an engineer, which is not in this estimate.', defaultSqft: 80 },
   { id: 'stone_steps', label: 'Stone steps', sizeLabel: 'Tread area', sizeHint: 'Treads and risers. A short run of about four steps is 40 sq ft.', defaultSqft: 40 },
   { id: 'firepit', label: 'Fire pit', sizeLabel: 'Surround pad', sizeHint: 'Only priced when there is no patio. With a patio, the pit sits on that patio and this size is not added again.', defaultSqft: 80 },
@@ -140,8 +140,8 @@ export interface TimberAccentInfo {
 }
 
 export const TIMBER_ACCENTS: TimberAccentInfo[] = [
-  { id: 'pergola', label: 'Pergola', blurb: 'Cedar post-and-beam shade over part of the stone' },
-  { id: 'gazebo', label: 'Gazebo', blurb: 'A modest cedar pavilion with a solid roof' },
+  { id: 'pergola', label: 'Pergola', blurb: 'An open cedar frame with a slatted roof you can see the sky through' },
+  { id: 'gazebo', label: 'Gazebo', blurb: 'A modest cedar pavilion with a solid roof, not an open pergola' },
   { id: 'privacy_screen', label: 'Cedar privacy screen', blurb: 'A screen along one edge, not a new fence around the yard' },
   { id: 'timber_steps', label: 'Timber steps', blurb: 'A short cedar stair run' },
   { id: 'timber_bench', label: 'Timber bench', blurb: 'A built-in cedar bench at the stone' },
@@ -708,6 +708,10 @@ export interface VerificationResult {
   passed: boolean;
   critique: string;
   regenerated: boolean;
+  /** How many corrective redraws the checker requested. */
+  retries?: number;
+  /** What the checker said was missing or wrong, when a redraw was needed. */
+  problems?: string[];
   lineItems: AuditedLineItem[];
   materialsTotal: number;
   laborTotal: number;
@@ -1009,11 +1013,11 @@ export function calculateEstimate(input: EstimateInput): Estimate {
     for (const accent of accents) {
       if (accent === 'pergola') {
         const [low, high] = band(PERGOLA_LOW, PERGOLA_HIGH);
-        lines.push({ label: `Cedar pergola — ${input.timberType}`, detail: 'About a 12×14 ft open structure, posts and footings', low, high, trade: 'timber' });
+        lines.push({ label: `Cedar pergola — ${input.timberType}`, detail: 'About a 12×14 ft open slatted roof, posts and footings', low, high, trade: 'timber' });
         addOnTotal += Math.round((low + high) / 2);
       } else if (accent === 'gazebo') {
         const [low, high] = band(GAZEBO_LOW, GAZEBO_HIGH);
-        lines.push({ label: `Cedar gazebo — ${input.timberType}`, detail: 'Modest solid-roof pavilion and footings', low, high, trade: 'timber' });
+        lines.push({ label: `Cedar gazebo — ${input.timberType}`, detail: 'Modest pavilion with a solid roof and footings', low, high, trade: 'timber' });
         addOnTotal += Math.round((low + high) / 2);
       } else if (accent === 'privacy_screen') {
         const length = Math.max(4, Math.round(input.privacyScreenLf || 16));

@@ -160,6 +160,12 @@ if (!/do not add extra stone along the patio edge/i.test(seated)) throw new Erro
 if (!/never dead-ends at a fence/i.test(seated) || !/adjacent to the house or the main exit/i.test(seated)) {
   throw new Error('the layout prompt must connect the path and keep the patio by the house');
 }
+if (!/4 feet wide/i.test(seated) || !/10 feet long/i.test(seated) || !/both long sides/i.test(seated)) {
+  throw new Error('a 40 sq ft pathway must stay a 4-foot walk with lawn on both sides');
+}
+if (!/open slatted roof/i.test(mixed) || !/solid roof/i.test(mixed)) {
+  throw new Error('a gazebo prompt must name a solid roof and say it is not an open slatted pergola');
+}
 if (!/about 3 metres clear/i.test(seated) || !/benches face the fire pit or the view/i.test(seated)) {
   throw new Error('the layout prompt must place the fire pit and the bench');
 }

@@ -57,7 +57,8 @@ function dollars(n: number): string {
 
 function footprintSentence(sqft: number, label: string): string {
   if (/path/i.test(label)) {
-    return `${sqft} square feet is a walk about 3 to 4 feet wide. It starts at the house, deck, or entry and stops at the patio or the fire pit. It is not a line to the back fence.`;
+    const length = Math.max(6, Math.round(Math.max(1, sqft) / 4));
+    return `${sqft} square feet is a separate walk 4 feet wide and ${length} feet long, within 3 to 4 feet wide. Lawn or planting shows on both long sides. It starts at the house, deck, or entry and stops at the patio or the fire pit. It is not a line to the back fence.`;
   }
   const side = Math.max(4, Math.round(Math.sqrt(Math.max(sqft, 1))));
   return `${sqft} square feet is about ${side} by ${side} feet. That is a portion of the yard, not the whole enclosure.`;
@@ -69,11 +70,11 @@ function accentLines(input: ConceptPromptInput): string {
   for (const accent of input.timberAccents) {
     if (accent === "pergola") {
       lines.push(
-        `A ${wood} pergola with posts, beams, and open rafters. The posts stand on the new stone, not on bare soil. It has to be obvious in the frame. Do not roof the whole yard.`,
+        `A ${wood} pergola: posts, beams, and an open slatted roof. Sky must show between the rafters. It is not a gazebo and it has no solid roof. The posts stand on the new stone, not on bare soil. It has to be obvious in the frame. Do not roof the whole yard.`,
       );
     } else if (accent === "gazebo") {
       lines.push(
-        `A modest ${wood} gazebo with a solid roof. It sits on the new stone, not on bare soil. It has to be clearly visible, at a normal backyard size.`,
+        `A modest ${wood} gazebo: a pavilion with a solid roof you cannot see the sky through. It is not a pergola and it does not have an open slatted roof. It sits on the new stone, not on bare soil. It has to be clearly visible, at a normal backyard size.`,
       );
     } else if (accent === "privacy_screen") {
       lines.push(
@@ -101,7 +102,7 @@ function hasPiece(pieces: { label: string }[], pattern: RegExp): boolean {
 function placement(label: string, pieces: { label: string }[]): string {
   const key = label.toLowerCase();
   if (key.includes("pathway") || key.includes("path")) {
-    return "Lay a walkway about 3 to 4 feet wide. It MUST start at the house, the deck, the back door, the back steps, or a visible gate (the near edge of the photo, where the camera is standing) and lead to the patio and the fire pit. It never dead-ends at a fence, a property line, a blank wall, a lawn, or nothing. Do not run it straight to the neighbour's fence. A fence is a destination only when a gate is already visible there. Do not widen it into a patio, and do not add extra paving where it meets a patio.";
+    return "Lay a walkway about 4 feet wide, and no wider than 4 feet, with lawn or planting on both long sides so it stays separate from the patio. It MUST start at the house, the deck, the back door, the back steps, or a visible gate (the near edge of the photo, where the camera is standing) and lead to the patio and the fire pit. It never dead-ends at a fence, a property line, a blank wall, a lawn, or nothing. Do not run it straight to the neighbour's fence. A fence is a destination only when a gate is already visible there. Do not widen it into a patio, and do not add extra paving where it meets a patio.";
   }
   if (key.includes("wall")) {
     return "Build one low stone wall along the slope or the fence. Keep it under about 4 feet tall. Do not terrace the whole yard.";
@@ -114,7 +115,7 @@ function placement(label: string, pieces: { label: string }[]): string {
   }
   if (key.includes("fire")) {
     if (hasPiece(pieces, /patio/i)) {
-      return "Build one stone fire pit on or beside the patio, about 3 metres clear of the house, fences, and trees, and reachable from the path. Do not add a separate stone apron or pad. The patio is the base.";
+      return "Build one stone fire pit on the patio, about 3 metres clear of the house, fences, and trees, and reachable from the path. Do not put it on the pathway. Do not add a separate stone apron or pad. The patio is the base.";
     }
     return "There is no patio. Build one stone fire pit and a surround pad of the requested size as its paved base. Leave the ground beyond that pad bare.";
   }
@@ -139,10 +140,10 @@ function layoutRules(input: ConceptPromptInput, pieces: { label: string }[]): st
     "The patio sits adjacent to the house or the main exit, in the foreground, not against the back fence and not floating in the middle of the lawn.",
   ];
   if (hasPiece(pieces, /path/i)) {
-    lines.push("A pathway must connect meaningful points. It starts at the house door, the deck, the back steps, or a visible gate and leads to the patio and the fire pit. It never dead-ends at a fence, a property line, a blank wall, a lawn, or nothing. Do not aim it at the back fence.");
+    lines.push("A pathway must connect meaningful points. It is about 4 feet wide with lawn on both long sides. It starts at the house door, the deck, the back steps, or a visible gate and leads to the patio and the fire pit. It never dead-ends at a fence, a property line, a blank wall, a lawn, or nothing. Do not aim it at the back fence.");
   }
-  if (hasPiece(pieces, /fire/i)) {
-    lines.push("The fire pit sits on or beside the patio, about 3 metres clear of the house, fences, and trees, and someone can reach it from the path without crossing a fence.");
+  if (pieces.some((piece) => /fire/i.test(piece.label) && !/fireplace/i.test(piece.label))) {
+    lines.push("The fire pit sits on the patio, about 3 metres clear of the house, fences, and trees, and someone can reach it from the path without crossing a fence.");
   }
   if (input.timberAccents.includes("timber_bench")) {
     lines.push("Benches face the fire pit or the view, and they do not block a door or a gate.");
@@ -249,7 +250,7 @@ export function buildConceptPrompt(input: ConceptPromptInput): string {
 
   const scopeLines = pieces.map((piece) => {
     const sqft = Math.max(1, Math.round(piece.sqft || 0));
-    const fireOnPatio = /fire/i.test(piece.label) && hasPiece(pieces, /patio/i);
+    const fireOnPatio = /fire/i.test(piece.label) && !/fireplace/i.test(piece.label) && hasPiece(pieces, /patio/i);
     const description = fireOnPatio
       ? `- ${piece.label}: one masonry fire pit in ${piece.stoneLabel}, set on the patio. Do not pave a separate pad around it. ${placement(piece.label, pieces)}`
       : `- ${piece.label}: about ${sqft} square feet in ${piece.stoneLabel}. ${footprintSentence(sqft, piece.label)} ${placement(piece.label, pieces)}`;
@@ -299,7 +300,9 @@ export function buildConceptPrompt(input: ConceptPromptInput): string {
     input.extraMaterials?.trim() ? `MATERIALS: ${input.extraMaterials.trim()}` : "",
     notes,
     "",
-    "Keep the same camera, season, and lighting of the original photo. Stone should show real joints and thickness, in the colour named above. Any timber should show grain, posts, and metal fasteners, and a pergola or gazebo stands on the new stone. A timber bench sits on the listed patio or the existing ground and does not get a stone base. The result must look like a build a mason could quote, not a full-yard renovation.",
+    stoneOnly
+      ? "Keep the same camera, season, and lighting of the original photo. Stone should show real joints and thickness, in the colour named above. Do not add a pergola, gazebo, screen, or bench. The result must look like a build a mason could quote, not a full-yard renovation."
+      : "Keep the same camera, season, and lighting of the original photo. Stone should show real joints and thickness, in the colour named above. Any timber should show grain, posts, and metal fasteners. A pergola, if listed, has an open slatted roof and stands on the new stone, not on bare soil. A gazebo, if listed, has a solid roof and stands on the new stone, not on bare soil. A timber bench, if listed, sits on the listed patio or the existing ground and does not get a stone base. The result must look like a build a mason could quote, not a full-yard renovation.",
   ].filter((line) => line !== undefined).join("\n");
 }
 
@@ -335,8 +338,20 @@ Return JSON only:
   const pathCheck = hasPiece(pieces, /path/i)
     ? `Answer this explicitly: does the path end at a fence or boundary without a gate? If yes, set pathEndsAtFence to true and passed to false.
 Fail if a pathway does not connect two features or an entry, such as a door, steps, a gate, the patio, or the fire pit, or if the path dead-ends at a fence, a lawn, or empty ground.
-The path must start at the house, deck, or entry (the near edge of the original photo) and lead to the patio and the fire pit.`
+The path must start at the house, deck, or entry (the near edge of the original photo) and lead to the patio and the fire pit.
+The path must be a narrow strip about 4 feet wide with lawn or planting on both long sides, not merged into the patio.`
     : "There is no pathway. Set pathEndsAtFence to false.";
+  const structureCheck = [
+    input.timberAccents.includes("pergola")
+      ? "A pergola must be present on the new stone with an open slatted roof and sky between the rafters. Fail if it is missing or has a solid roof."
+      : "",
+    input.timberAccents.includes("gazebo")
+      ? "A gazebo must be present on the new stone with a solid roof. Fail if it is missing or open-slatted like a pergola."
+      : "",
+    !input.timberAccents.length
+      ? "No pergola, gazebo, cedar screen, timber stairs, or timber bench should be visible."
+      : "",
+  ].filter(Boolean).join("\n");
 
   return `You are checking a backyard design concept. The first image is the original photo. The second image is the edit.
 The concept was supposed to add: ${areas}.
@@ -348,6 +363,7 @@ Notes: ${input.notes.trim() || "none"}.
 Pass only if the new stone matches those areas, the dominant hardscape colour matches the palette family, the path does not end at a fence, and every required timber piece is visible.
 Fail if the yard was paved wall to wall, if the house, fence, trees, sky, or chairs were changed, if extra plants, paths, or structures were added, if a stone apron or pad was added around a fire pit that already sits on a patio, if a stone base was added for a timber bench, if a required timber piece is missing, if a pergola or gazebo stands on bare soil, or if the stone colour is clearly wrong.
 ${pathCheck}
+${structureCheck}
 
 Return JSON only:
 {"passed":false,"pathEndsAtFence":false,"colourMatches":true,"critique":"one sentence","missingAccents":[]}`;
