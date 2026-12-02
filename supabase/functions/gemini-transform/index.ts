@@ -222,25 +222,37 @@ Deno.serve(async (req: Request) => {
         if (!jsonMatch) return null;
         const parsed = JSON.parse(jsonMatch[0]);
         const critique = typeof parsed.critique === "string" ? parsed.critique : "";
+        const named = (value: unknown) => Array.isArray(value) ? value.map((item) => String(item)).filter((item) => item.length > 0) : [];
         const pathEndsAtFence = parsed.pathEndsAtFence === true
           || /path (ends|dead-ends|terminates|runs|goes) (straight )?(at|to|into) (a |the )?(fence|boundary|property line)/i.test(critique);
         const colourMatches = parsed.colourMatches !== false;
-        const passed = parsed.passed === true && !pathEndsAtFence && colourMatches;
+        const pathSeparate = parsed.pathSeparate !== false && !/merged into the patio|no separate path|pathway is missing|path is missing/i.test(critique);
+        const missingElements = named(parsed.missingElements);
+        const missingAccents = named(parsed.missingAccents);
+        const passed = parsed.passed === true && !pathEndsAtFence && colourMatches && pathSeparate && missingElements.length === 0 && missingAccents.length === 0;
         return {
           passed,
           pathEndsAtFence,
+          pathSeparate,
           colourMatches,
-          critique: critique || (passed ? "Scoped to the requested area." : "The edit missed the layout or the stone colour."),
+          missingElements,
+          missingAccents,
+          critique: critique || (passed ? "Scoped to the requested area." : "The edit missed a required piece, the layout, or the stone colour."),
         };
       };
-      const correctivePrompt = (check: { critique: string; pathEndsAtFence: boolean; colourMatches: boolean }) => {
+      const correctivePrompt = (check: { critique: string; pathEndsAtFence: boolean; pathSeparate: boolean; colourMatches: boolean; missingElements: string[]; missingAccents: string[] }) => {
         const lines = [
           engineeredPrompt,
           "",
           `The previous edit failed a check: ${check.critique}`,
         ];
+        const missing = [...check.missingElements, ...check.missingAccents];
+        if (missing.length > 0 || !check.pathSeparate) {
+          const names = missing.length > 0 ? missing.join(", ") : "pathway";
+          lines.push(`CORRECTIVE SCOPE: These elements were missing or not distinguishable: ${names}. Draw each named piece so a client can see it on its own. If the pathway is named, draw a separate strip about 3 to 4 feet wide with lawn on both sides, from the foreground house, deck, or concrete edge to a patio that sits out in the yard. Do not merge the path into the patio. Put the fire pit on the patio, not against the fence. If steps are named, build a flight with visible treads and risers, not a flat pad. A pergola must have an open slatted roof. A gazebo must have a solid pitched roof.`);
+        }
         if (check.pathEndsAtFence) {
-          lines.push("CORRECTIVE LAYOUT: The path ended at a fence or boundary with no gate. Remove that dead end. Start the path at the house, deck, or entry in the foreground and end it at the patio and the fire pit. Do not aim the path at the back fence.");
+          lines.push("CORRECTIVE LAYOUT: The path ended at a fence or boundary with no gate. Remove that dead end. Start the path at the house, deck, or entry in the foreground and end it at the patio. Do not aim the path at the back fence.");
         }
         if (!check.colourMatches) {
           lines.push("CORRECTIVE COLOUR: The stone colour is wrong. Repaint every listed piece to its COLOUR LOCK. For a warm buff or mica sandstone palette, use warm golden buff, tan and brown tones with mica sparkle. No dark grey, charcoal, or black stone.");
@@ -262,7 +274,7 @@ Deno.serve(async (req: Request) => {
                 { text: buildScopeCritiquePrompt(promptInput) },
               ],
             }],
-            generationConfig: { temperature: 0.2, maxOutputTokens: 512 },
+            generationConfig: { temperature: 0.2, maxOutputTokens: 768 },
           }),
         });
         if (!criticResponse.ok) break;

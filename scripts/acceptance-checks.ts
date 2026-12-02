@@ -157,9 +157,25 @@ if (/build one stone fire pit and a stone apron/i.test(seated)) throw new Error(
 if (!/do not add a separate stone apron/i.test(seated)) throw new Error('the prompt should say the patio is the fire pit base');
 if (!/do not add a stone plinth/i.test(seated)) throw new Error('a timber bench must not gain a stone base in the render');
 if (!/do not add extra stone along the patio edge/i.test(seated)) throw new Error('a path and a patio must not grow an extra paved edge');
-if (!/never dead-ends at a fence/i.test(seated) || !/adjacent to the house or the main exit/i.test(seated)) {
-  throw new Error('the layout prompt must connect the path and keep the patio by the house');
+if (!/never dead-ends at a fence/i.test(seated) || !/visibly separate, narrower walkway strip/i.test(seated) || !/sits out in the yard at the end of that path/i.test(seated)) {
+  throw new Error('a pathway must stay a separate strip, with the patio at its end');
 }
+if (!/lawn or planting on both sides/i.test(seated) || !/against the fence/i.test(seated)) {
+  throw new Error('the path needs lawn on both sides, and the fire pit stays off the fence');
+}
+const noPath = buildConceptPrompt({
+  craftMode: 'stone',
+  projects: [{ label: 'patio', sqft: 120, stoneLabel: 'BC Basalt Flagstone', colour: 'dark charcoal' }],
+  timberAccents: [],
+  timberType: 'Live-Edge Western Red Cedar',
+  timberTone: 'Natural Cedar',
+  privacyScreenLf: 16,
+  timberStepCount: 4,
+  estimateLow: 8_000,
+  estimateHigh: 14_000,
+  notes: '',
+});
+if (!/adjacent to the house or the main exit/i.test(noPath)) throw new Error('without a path the patio stays by the house');
 if (!/about 3 metres clear/i.test(seated) || !/benches face the fire pit or the view/i.test(seated)) {
   throw new Error('the layout prompt must place the fire pit and the bench');
 }
@@ -218,8 +234,8 @@ const micaCheck = buildScopeCritiquePrompt({
   estimateHigh: 8_000,
   notes: '',
 });
-if (!/does the path end at a fence or boundary without a gate/i.test(micaCheck) || !/colourMatches/.test(micaCheck)) {
-  throw new Error('the checker must ask whether the path ends at a fence and whether the colour matches');
+if (!/does the path end at a fence or boundary without a gate/i.test(micaCheck) || !/colourMatches/.test(micaCheck) || !/missingElements/.test(micaCheck) || !/pathSeparate/.test(micaCheck)) {
+  throw new Error('the checker must ask about the fence, the colour, and every missing piece');
 }
 for (const stone of ['BC Basalt Flagstone', 'Rundle Flagstone', 'San Juan Slate Flagstone', 'Mica Sandstone Flagstone', 'Haddington Island Flagstone', 'BC Basalt Wall Rock', 'Coastal Granite', 'BC Fieldstone & River Rock', 'Haddington Island Ashlar', 'Basalt Thin Veneer', 'Slate Ledger Veneer', 'Granite Thin Veneer', 'Cultured Stone Veneer', 'Basalt Slab Treads', 'Granite Slab Treads', 'BC Fieldstone Veneer', 'Rundle Thin Veneer', 'Granite Hearth Slab'] as StoneType[]) {
   const described = STONE_COLOURS[stone];
