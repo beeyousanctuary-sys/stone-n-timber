@@ -89,6 +89,13 @@ function promptInputFromBody(body: Record<string, unknown>): ConceptPromptInput 
     estimateHigh: Number(body.estimateHigh) || 0,
     notes: String(body.notes ?? ""),
     extraMaterials: extra.join(" "),
+    coverage: body.coverage ? String(body.coverage) : undefined,
+    ceiling: body.ceiling ? String(body.ceiling) : undefined,
+    indoorStyle: body.indoorStyle ? String(body.indoorStyle) : undefined,
+    hearthKind: body.hearthKind ? String(body.hearthKind) : undefined,
+    mantelStyle: body.mantelStyle ? String(body.mantelStyle) : undefined,
+    firebox: body.firebox ? String(body.firebox) : undefined,
+    existingFire: body.existingFire === false ? false : body.existingFire === true ? true : undefined,
   };
 }
 

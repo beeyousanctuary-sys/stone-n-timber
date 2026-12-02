@@ -29,6 +29,26 @@ Redeploy both `submit-lead` and `gemini-transform`. `submit-lead` now stores and
 
 Redeploy `submit-lead` again. The stored brief now matches the craft the homeowner chose, keeps the selected timber accent with its wood, and drops lengths and counts for accents they did not pick. The notification email is built only from those filtered labels. No new migration. `gemini-transform` does not need another deploy for this change.
 
+## Quote, deposit, and indoor fireplace detail
+
+Apply `supabase/migrations/20261202161500_quote_flow.sql` in the SQL editor. It adds quote and project tokens, assignment, quote, and deposit columns. Row level security stays closed: the edge functions use the service role, and there is no public read of `leads`.
+
+Redeploy `submit-lead`, and deploy `lead-workflow` and `stripe-webhook`. `stripe-webhook` must be deployed with JWT verification off (`verify_jwt = false` in `supabase/config.toml`) because Stripe calls it directly. Redeploy `gemini-transform` so the indoor coverage prompt and the darker colour lock are live.
+
+Secrets:
+
+- `ADMIN_EMAILS` — comma-separated admin addresses. If it is empty, a signed-in user with `app_metadata.role = admin` is accepted.
+- `APP_ORIGIN` — the published site origin, used in every email link. `SITE_URL` is the fallback.
+- `MAIL_FROM` — optional. Defaults to `Stone & Timber <onboarding@resend.dev>`.
+- `MAIL_REPLY_TO` — optional reply address, for a future Stone & Timber mailbox.
+- `RESEND_API_KEY` and `LEAD_NOTIFY_EMAIL` — already used for lead mail.
+- `STRIPE_SECRET_KEY` — Stripe secret key for Checkout. If it is missing, the client sees “Deposit payments opening soon, we'll contact you”.
+- `STRIPE_WEBHOOK_SECRET` — signing secret for the Stripe webhook endpoint `stripe-webhook`.
+
+Stripe setup: create a Stripe account, add a CAD Checkout webhook for `checkout.session.completed` pointing at the `stripe-webhook` function, and set the two secrets. The partner 6% is recorded on the lead and billed outside the app.
+
+No other migration.
+
 ## Redeploy after indoor fireplaces and the trade split
 
 Redeploy both `submit-lead` and `gemini-transform`. Indoor fireplaces are a separate project from the backyard, with their own prompt, and the lead email now lists stone work and timber work. Those subtotals live on the stored brief and in the material preferences. No new migration.

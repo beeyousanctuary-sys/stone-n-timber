@@ -1,7 +1,7 @@
 // Shared by the browser and the submit-lead function.
 // Only the jobs the homeowner actually chose are written into the email and the stored prefs.
 
-const TIMBER = new Set(["pergola", "gazebo", "privacy_screen", "timber_steps", "timber_bench", "timber_mantel", "deck", "portico"]);
+const TIMBER = new Set(["pergola", "gazebo", "privacy_screen", "timber_steps", "timber_bench", "timber_mantel", "timber_shelves", "timber_nooks", "deck", "portico"]);
 const PAVING = new Set(["patio", "pathway", "firepit"]);
 const JOB_LABEL: Record<string, string> = {
   patio: "Patio",
@@ -11,7 +11,7 @@ const JOB_LABEL: Record<string, string> = {
   stone_steps: "Stone steps",
   garden_beds: "Garden beds",
   outdoor_kitchen: "Outdoor kitchen",
-  fireplace: "Fireplace",
+  fireplace: "Outdoor fireplace",
   indoor_fireplace: "Fireplace reface",
   indoor_hearth: "Hearth",
   pergola: "Pergola",
@@ -19,6 +19,11 @@ const JOB_LABEL: Record<string, string> = {
   privacy_screen: "Privacy screen",
   timber_steps: "Timber steps",
   timber_bench: "Timber bench",
+  timber_mantel: "Timber mantel",
+  timber_shelves: "Floating shelves",
+  timber_nooks: "Built-in nooks",
+  deck: "Deck",
+  portico: "Portico",
 };
 
 const PALETTE_LABEL: Record<string, string> = {
@@ -55,6 +60,45 @@ const ACCENT_LEAD: Record<string, string> = {
   timber_steps: "Cedar steps",
   timber_bench: "Cedar bench",
   timber_mantel: "Live-edge mantel",
+  timber_shelves: "Floating timber shelves",
+  timber_nooks: "Built-in wood nooks",
+};
+
+const COVERAGE_LABEL: Record<string, string> = {
+  s: "Surround only",
+  surround: "Surround only",
+  m: "Half wall",
+  half: "Half wall",
+  l: "Floor to ceiling",
+  full: "Floor to ceiling",
+  custom: "Custom",
+};
+const STYLE_LABEL: Record<string, string> = {
+  stacked: "Stacked ledgestone",
+  fieldstone: "Natural fieldstone",
+  ashlar: "Cut / ashlar",
+  fullbed: "Full-bed stone",
+};
+const HEARTH_KIND_LABEL: Record<string, string> = {
+  flush: "Flush hearth",
+  raised: "Raised hearth",
+};
+const MANTEL_STYLE_LABEL: Record<string, string> = {
+  live_edge: "Live-edge slab",
+  rustic: "Rustic beam",
+  squared: "Clean squared beam",
+};
+const FIREBOX_LABEL: Record<string, string> = {
+  wood: "Wood-burning",
+  gas: "Gas insert",
+  electric: "Electric",
+  unsure: "Not sure",
+};
+const CEILING_LABEL: Record<string, string> = {
+  "8": "8 ft",
+  "9": "9 ft",
+  "10": "10+ ft",
+  vaulted: "Vaulted",
 };
 
 export interface PrefSource {
@@ -81,6 +125,13 @@ export interface PrefSource {
   timberStepCount?: unknown;
   crossCraftAddOn?: unknown;
   estimate?: { stoneLow?: unknown; stoneHigh?: unknown; timberLow?: unknown; timberHigh?: unknown };
+  coverage?: unknown;
+  ceiling?: unknown;
+  indoorStyle?: unknown;
+  hearthKind?: unknown;
+  firebox?: unknown;
+  existingFire?: unknown;
+  mantelStyle?: unknown;
 }
 
 function text(value: unknown): string {
@@ -129,11 +180,21 @@ function moneyRange(low: number, high: number): string {
   return `${money(low)} – ${money(high)}`;
 }
 
+function shortWood(value: string): string {
+  return value
+    .replace(/^live-edge\s+/i, "")
+    .replace(/^rough-sawn\s+/i, "")
+    .replace(/^modern boxed\s+/i, "")
+    .trim();
+}
+
 function accentDetail(job: string, source: PrefSource): string {
   if (job === "timber_mantel") {
-    const wood = text(source.timberType);
-    const bits = [/fir/i.test(wood) ? "Douglas fir beam" : "Live-edge western red cedar mantel"];
-    if (!blank(wood)) bits.push(wood);
+    const style = text(source.mantelStyle);
+    const phrase = style === "rustic" ? "Rustic beam" : style === "squared" ? "Clean squared beam" : "Live-edge mantel";
+    const bits = [phrase];
+    const wood = shortWood(text(source.timberType));
+    if (wood && !phrase.toLowerCase().includes(wood.toLowerCase())) bits.push(wood);
     if (!blank(source.timberTone)) bits.push(`${text(source.timberTone)} tone`);
     return bits.join(", ");
   }
@@ -222,7 +283,27 @@ export function materialPrefsForLead(source: PrefSource): Record<string, string>
   }
 
   const indoor = source.setting === "indoor" || [...jobs].some((job) => job === "indoor_fireplace" || job === "indoor_hearth");
-  if (indoor) lines["Location"] = "Indoor fireplace";
+  if (indoor) {
+    lines["Location"] = "Indoor fireplace";
+    const coverage = text(source.coverage);
+    if (!blank(coverage)) lines["Coverage"] = COVERAGE_LABEL[coverage] ?? coverage;
+    if ((coverage === "l" || coverage === "full") && !blank(source.ceiling)) {
+      lines["Ceiling"] = CEILING_LABEL[text(source.ceiling)] ?? text(source.ceiling);
+    }
+    const style = text(source.indoorStyle);
+    if (!blank(style)) lines["Stone style"] = STYLE_LABEL[style] ?? style;
+    if (style === "fullbed") lines["Structure"] = "Full-bed stone needs structural support";
+    const hearthKind = text(source.hearthKind);
+    if (hearthKind === "flush" || hearthKind === "raised") lines["Hearth"] = HEARTH_KIND_LABEL[hearthKind];
+    const firebox = text(source.firebox);
+    if (!blank(firebox)) lines["Firebox"] = FIREBOX_LABEL[firebox] ?? firebox;
+    if (source.existingFire === true || source.existingFire === false || text(source.existingFire) === "true" || text(source.existingFire) === "false") {
+      lines["Existing fireplace"] = source.existingFire === true || text(source.existingFire) === "true" ? "Yes" : "No, new build-out";
+    }
+    if (jobs.has("timber_mantel") && !blank(source.mantelStyle)) {
+      lines["Mantel style"] = MANTEL_STYLE_LABEL[text(source.mantelStyle)] ?? text(source.mantelStyle);
+    }
+  }
 
   const stoneLow = Number(source.estimate?.stoneLow);
   const stoneHigh = Number(source.estimate?.stoneHigh);
@@ -295,6 +376,9 @@ export function briefForLead(
   if (indoor) {
     brief.setting = "indoor";
     brief.place = "Indoor fireplace";
+    for (const key of ["coverage", "ceiling", "indoorStyle", "hearthKind", "firebox", "existingFire", "mantelStyle"] as const) {
+      if (source[key] != null && source[key] !== "") brief[key] = source[key];
+    }
   }
   return brief;
 }

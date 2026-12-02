@@ -29,6 +29,13 @@ export interface ConceptPromptInput {
   estimateHigh: number;
   notes: string;
   extraMaterials?: string;
+  coverage?: string;
+  ceiling?: string;
+  indoorStyle?: string;
+  hearthKind?: string;
+  mantelStyle?: string;
+  firebox?: string;
+  existingFire?: boolean;
 }
 
 const ACCENT_LABEL: Record<string, string> = {
@@ -118,26 +125,56 @@ function piecesOf(input: ConceptPromptInput): PromptPiece[] {
 function buildIndoorConceptPrompt(input: ConceptPromptInput): string {
   const pieces = piecesOf(input);
   const surrounds = pieces.filter((piece) => !/hearth/i.test(piece.label));
-  const hearth = pieces.find((piece) => /hearth/i.test(piece.label));
   const mantel = input.craftMode === "harmony" && input.timberAccents.includes("timber_mantel");
+  const shelves = input.timberAccents.includes("timber_shelves");
+  const nooks = input.timberAccents.includes("timber_nooks");
   const wood = `${input.timberType || "Live-Edge Western Red Cedar"}, finished ${input.timberTone || "Natural Cedar"}`;
+  const coverage = input.coverage || "half";
+  const coverageText = coverage === "surround" || coverage === "s"
+    ? "Stone only the surround around the firebox opening. Do not stone the wall above the opening."
+    : coverage === "full" || coverage === "l"
+      ? `Stone the full chimney breast from the floor to the ${input.ceiling || "9 ft"} ceiling. Do not continue onto the side walls.`
+      : coverage === "custom"
+        ? "Stone only the square footage named below."
+        : "Take the stone from the hearth up to mantel height. Do not run it to the ceiling.";
+  const styleText = input.indoorStyle === "fieldstone"
+    ? "The stone is irregular natural fieldstone."
+    : input.indoorStyle === "ashlar"
+      ? "The stone is clean rectangular cut ashlar."
+      : input.indoorStyle === "fullbed"
+        ? "The stone is thicker full-bed stone, not a thin veneer."
+        : "The stone is thin stacked ledgestone.";
   const stoneLines = surrounds.map((piece) => {
     const sqft = Math.max(1, Math.round(piece.sqft || 0));
-    return `- Reface only the existing fireplace surround, about ${sqft} square feet, in ${piece.stoneLabel}. Keep that stone the same size and in the same position as the fireplace already in the photo. Do not move it or extend it onto the rest of the wall. Colour: ${piece.colour}.`;
+    return `- Reface the fireplace at the same size and position, about ${sqft} square feet, in ${piece.stoneLabel}. ${coverageText} ${styleText} Colour: ${piece.colour}.`;
   });
-  if (hearth) {
-    stoneLines.push(`- Set one ${hearth.stoneLabel} hearth slab at the floor in front of the existing fireplace. Colour: ${hearth.colour}. Do not rebuild the firebox.`);
-  }
+  if (input.hearthKind === "flush") stoneLines.push("- Set a flush hearth slab level with the floor. Do not build a bench.");
+  if (input.hearthKind === "raised") stoneLines.push("- Build a raised stone hearth bench in front of the fireplace.");
+  if (!input.hearthKind || input.hearthKind === "none") stoneLines.push("- Do not add a new hearth slab.");
+  const mantelWords = input.mantelStyle === "rustic"
+    ? "a rustic reclaimed beam"
+    : input.mantelStyle === "squared"
+      ? "a clean squared beam"
+      : "a live-edge timber mantel";
+  const extras = [
+    shelves ? "Add a pair of floating timber shelves beside the fireplace." : "",
+    nooks ? "Add small built-in wood nooks in the stone." : "",
+  ].filter(Boolean).join(" ");
   const timber = mantel
-    ? `TIMBER: Add one timber mantel, a ${wood} beam, on the existing fireplace. It is the only new timber. A Douglas fir beam or a live-edge western red cedar mantel should match the wood named here.`
+    ? `TIMBER: Add one timber mantel, ${mantelWords}, in ${wood}, on the existing fireplace. ${extras || "Do not add other timber."}`
     : "TIMBER: Do not add a mantel, shelf, or any other timber. This fireplace is stone only.";
+  const buildOut = input.existingFire === false
+    ? "There is no fireplace yet. Place the new stone where the fireplace will be built, and keep the camera unchanged."
+    : "Keep the firebox opening where it already is.";
   const notes = input.notes.trim()
     ? `HOMEOWNER NOTES — follow these where they fit the fireplace: ${input.notes.trim()}`
     : "HOMEOWNER NOTES: none.";
   return [
     "Edit this exact photograph of an indoor fireplace. Produce a photorealistic design of the same camera view. Do not create a new room.",
     "",
-    "SCOPE: Reface only the fireplace surround and the wall area already taken by that fireplace, at the same size and position.",
+    "SCOPE: Reface only the fireplace area named below, at the same size and position.",
+    buildOut,
+    input.firebox ? `The current firebox is ${input.firebox}. Do not replace the insert itself.` : "",
     ...stoneLines,
     "Keep the room, furniture, floors, walls, lighting, and camera exactly as photographed.",
     "Do not add grass, plants, outdoor paving, or any feature that was not requested.",
@@ -163,7 +200,7 @@ export function buildConceptPrompt(input: ConceptPromptInput): string {
     const sqft = Math.max(1, Math.round(piece.sqft || 0));
     return [
       `- ${piece.label}: about ${sqft} square feet in ${piece.stoneLabel}. ${footprintSentence(sqft)} ${placement(piece.label)}`,
-      `  Colour: ${piece.colour}. The ${piece.stoneLabel} must read as that colour. Do not substitute a different colour.`,
+      `  COLOUR LOCK: The ${piece.stoneLabel} must read as ${piece.colour}. If that colour is dark charcoal or nearly black, keep it dark charcoal, almost black. Do not lighten it to a medium grey or a pale grey. Do not substitute a different colour.`,
     ].join("\n");
   });
 
@@ -177,6 +214,7 @@ export function buildConceptPrompt(input: ConceptPromptInput): string {
     "SCALE: Judge size from objects already in the photo. A patio chair is about 2 feet wide. A fence panel is about 6 to 8 feet wide. A door is about 7 feet tall. A concrete slab edge is a hard line you can measure against. When this photo shows a wood fence, chairs, and a concrete edge, use those. Do not assume the stone covers every foot of ground you can see.",
     "",
     "SCOPE: Build only the pieces listed. Do not add stone beyond those areas.",
+    "COLOUR: Hold the named stone colour. A dark charcoal patio stays nearly black, not a lighter grey.",
     ...scopeLines,
     "Do not pave, gravel, or add paths or other hardscape on the rest of the yard.",
     "LAWN: Where the ground outside the new stone is bare dirt, dust, or patchy worn grass, turn it into healthy, neatly mown green lawn and tidy the edges where that lawn meets the stone, concrete, and fence. Keep the lawn subtle and realistic. Do not add gardens, shrubs, flower beds, or any other planting.",
@@ -217,7 +255,7 @@ Return JSON only:
 
   return `You are checking a backyard design concept against the original photo.
 The concept was supposed to add: ${areas}.
-Stone colour must match: ${colours}.
+Stone colour must match: ${colours}. A dark charcoal stone that looks medium or light grey is a failure.
 The house, fence, trees, sky, and chairs should still match the original photo. A tidy green lawn on former bare dirt is expected and is not a failure.
 Required timber pieces that must be visible, standing on the new stone rather than on bare ground: ${required}.
 Notes: ${input.notes.trim() || "none"}.

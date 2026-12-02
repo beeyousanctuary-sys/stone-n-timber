@@ -59,6 +59,13 @@ export interface TransformParams {
   budgetTier: BudgetTier;
   crossCraftAddOn: CrossCraftAddOn;
   notes: string;
+  coverage?: string;
+  ceiling?: string;
+  indoorStyle?: string;
+  hearthKind?: string;
+  mantelStyle?: string;
+  firebox?: string;
+  existingFire?: boolean;
 }
 
 export function toConceptPromptInput(params: TransformParams): ConceptPromptInput {
@@ -92,6 +99,13 @@ export function toConceptPromptInput(params: TransformParams): ConceptPromptInpu
     estimateHigh: params.estimateHigh,
     notes: params.notes,
     extraMaterials: extra.join(' '),
+    coverage: params.coverage,
+    ceiling: params.ceiling,
+    indoorStyle: params.indoorStyle,
+    hearthKind: params.hearthKind,
+    mantelStyle: params.mantelStyle,
+    firebox: params.firebox,
+    existingFire: params.existingFire,
   };
 }
 

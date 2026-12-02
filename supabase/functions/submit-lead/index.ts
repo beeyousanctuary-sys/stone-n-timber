@@ -194,6 +194,16 @@ Deno.serve(async (req: Request) => {
     }
 
     const saved = JSON.parse(rpcText) as { id: string; accessToken: string; status: string };
+    await fetch(`${supabaseUrl}/rest/v1/leads?id=eq.${saved.id}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${serviceKey}`,
+        apikey: serviceKey,
+        "Content-Type": "application/json",
+        Prefer: "return=minimal",
+      },
+      body: JSON.stringify({ status: "new" }),
+    }).catch(() => undefined);
 
     const signPath = async (path: string) => {
       const res = await fetch(`${supabaseUrl}/storage/v1/object/sign/lead-photos/${path}`, {
@@ -250,6 +260,7 @@ Deno.serve(async (req: Request) => {
         <li><strong>Estimated range:</strong> ${formatDollars(estimateLowCents)} – ${formatDollars(estimateHighCents)}</li>
         <li><strong>Lead ID:</strong> ${escapeHtml(saved.id)}</li>
       </ul>
+      <p><a href="${escapeHtml(`${(Deno.env.get("APP_ORIGIN") || Deno.env.get("SITE_URL") || "").replace(/\/$/, "")}/admin/leads/${saved.id}`)}">Review &amp; assign</a></p>
       ${notes ? `<p><strong>Notes:</strong><br/>${escapeHtml(notes).replaceAll("\n", "<br/>")}</p>` : ""}
       ${tradeRows ? `<p><strong>Work by trade</strong></p><ul>${tradeRows}</ul>` : ""}
       ${prefRows ? `<p><strong>Material preferences</strong></p><ul>${prefRows}</ul>` : ""}
@@ -276,9 +287,9 @@ Deno.serve(async (req: Request) => {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            from: "Stone & Timber <onboarding@resend.dev>",
+            from: Deno.env.get("MAIL_FROM") || "Stone & Timber <onboarding@resend.dev>",
             to: [notifyEmail],
-            reply_to: email,
+            reply_to: Deno.env.get("MAIL_REPLY_TO") || email,
             subject: `New lead: ${name} — ${jobs.join(", ") || "project"} (${location || "Island"})`,
             html,
           }),

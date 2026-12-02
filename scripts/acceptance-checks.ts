@@ -1,9 +1,10 @@
 import { computeCommission, STONE_TIMBER_FEE } from '../src/lib/commissionMath.ts';
-import { calculateEstimate, fitToBudget, scopeFromBand, OFFERED_CRAFT_MODES, stonesForJob, stoneForPalette, pavingVolumeFactor, type EstimateInput, type StoneJob, type StoneType, type TimberAccent } from '../src/lib/pricing.ts';
+import { calculateEstimate, fitToBudget, scopeFromBand, OFFERED_CRAFT_MODES, stonesForJob, stoneForPalette, pavingVolumeFactor, projectTypeLabel, ceilingSqft, type EstimateInput, type StoneJob, type StoneType, type TimberAccent } from '../src/lib/pricing.ts';
 import { buildConceptPrompt } from '../supabase/functions/gemini-transform/prompt.ts';
 import { reviewPhoto } from '../src/lib/photoCheck.ts';
 import { designShareUrl } from '../src/lib/shareDesign.ts';
 import { briefForLead, materialPrefsForLead } from '../supabase/functions/submit-lead/leadPrefs.ts';
+import { canTransition, depositForQuote, checkoutOffer } from '../src/lib/quoteFlow.ts';
 
 function assertEqual(label: string, actual: number, expected: number) {
   if (actual !== expected) {
@@ -102,7 +103,7 @@ const scoped = buildConceptPrompt({
   estimateHigh: patio.high,
   notes: 'only a 250 sq ft patio',
 });
-for (const phrase of ['250', 'only a 250 sq ft patio', 'fence', 'chair', 'concrete', 'Do not pave', 'rest of the yard', 'This project is stone only', 'dark charcoal', '16 by 16', 'neatly mown']) {
+for (const phrase of ['250', 'only a 250 sq ft patio', 'fence', 'chair', 'concrete', 'Do not pave', 'rest of the yard', 'This project is stone only', 'dark charcoal', '16 by 16', 'neatly mown', 'COLOUR LOCK', 'almost black']) {
   if (!scoped.includes(phrase)) throw new Error(`scope prompt missing: ${phrase}`);
 }
 
@@ -340,5 +341,44 @@ const screenBrief = briefForLead({
 }, { jobs: ['patio', 'privacy_screen'], craft: 'harmony' });
 if (screenBrief.privacyScreenLf !== 16) throw new Error('a selected privacy screen should keep its length');
 if ('timberStepCount' in screenBrief) throw new Error('unselected timber steps should stay off the brief');
+
+if (projectTypeLabel('fireplace') !== 'Outdoor fireplace') throw new Error('the yard fireplace must be labelled Outdoor fireplace');
+if (ceilingSqft('8') !== 90 || ceilingSqft('vaulted') !== 150) throw new Error('ceiling height should change the floor-to-ceiling area');
+const mantelPrefs = materialPrefsForLead({
+  jobs: ['indoor_fireplace', 'timber_mantel', 'timber_shelves'],
+  setting: 'indoor',
+  craft: 'harmony',
+  projects: [{ job: 'indoor_fireplace', sqft: 35, stone: 'Basalt Thin Veneer' }],
+  timberType: 'Live-Edge Western Red Cedar',
+  timberTone: 'Natural Cedar',
+  mantelStyle: 'live_edge',
+  coverage: 'surround',
+  indoorStyle: 'stacked',
+  hearthKind: 'flush',
+  firebox: 'gas',
+  existingFire: true,
+});
+if (mantelPrefs['timber_mantel'] || mantelPrefs['timber_shelves']) throw new Error(`raw accent keys leaked: ${JSON.stringify(mantelPrefs)}`);
+if (mantelPrefs['Timber mantel'] !== 'Live-edge mantel, Western Red Cedar, Natural Cedar tone') {
+  throw new Error(`mantel label: ${JSON.stringify(mantelPrefs)}`);
+}
+if (mantelPrefs['Floating shelves'] !== 'Floating timber shelves, Western Red Cedar, Natural Cedar tone' && !String(mantelPrefs['Floating shelves']).startsWith('Floating timber shelves')) {
+  throw new Error(`shelf label: ${JSON.stringify(mantelPrefs)}`);
+}
+if (mantelPrefs['Coverage'] !== 'Surround only' || mantelPrefs['Hearth'] !== 'Flush hearth' || mantelPrefs['Firebox'] !== 'Gas insert') {
+  throw new Error(`indoor choices: ${JSON.stringify(mantelPrefs)}`);
+}
+
+for (const step of [['new', 'assigned'], ['assigned', 'quoted'], ['quoted', 'approved'], ['approved', 'booked']] as const) {
+  if (!canTransition(step[0], step[1])) throw new Error(`missing transition ${step[0]} -> ${step[1]}`);
+}
+if (canTransition('new', 'booked') || canTransition('quoted', 'booked')) throw new Error('a deposit cannot skip approval');
+const bookedDeposit = depositForQuote(1_200_000);
+if (bookedDeposit.depositCents !== 72_000 || bookedDeposit.partnerFeeCents !== 72_000) {
+  throw new Error(`deposit math ${bookedDeposit.depositCents}/${bookedDeposit.partnerFeeCents}`);
+}
+if (bookedDeposit.depositCents !== Math.round(1_200_000 * 0.06)) throw new Error('deposit must be 6% in integer cents');
+const closed = checkoutOffer(false);
+if (closed.available || !closed.message?.includes("opening soon")) throw new Error('missing Stripe keys should offer a calm fallback');
 
 console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; estate high ${estate.high}; scope prompt OK`);

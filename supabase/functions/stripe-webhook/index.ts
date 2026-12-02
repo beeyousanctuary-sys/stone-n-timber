@@ -1,0 +1,102 @@
+function escapeHtml(value: string): string {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
+function money(cents: number): string {
+  return `$${(cents / 100).toLocaleString("en-CA", { maximumFractionDigits: 0 })}`;
+}
+
+async function sendMail(to: string[], subject: string, html: string) {
+  const key = Deno.env.get("RESEND_API_KEY");
+  if (!key || to.length === 0) return;
+  await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      from: Deno.env.get("MAIL_FROM") || "Stone & Timber <onboarding@resend.dev>",
+      to,
+      reply_to: Deno.env.get("MAIL_REPLY_TO") || undefined,
+      subject,
+      html,
+    }),
+  });
+}
+
+async function verifyStripeSignature(payload: string, header: string, secret: string): Promise<boolean> {
+  const parts = new Map<string, string>();
+  for (const piece of header.split(",")) {
+    const [key, value] = piece.split("=");
+    if (key && value) parts.set(key, value);
+  }
+  const timestamp = parts.get("t");
+  const signature = parts.get("v1");
+  if (!timestamp || !signature) return false;
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${timestamp}.${payload}`));
+  const hex = [...new Uint8Array(mac)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return hex === signature;
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method !== "POST") return new Response("Method not allowed", { status: 405 });
+  const secret = Deno.env.get("STRIPE_WEBHOOK_SECRET") ?? "";
+  const payload = await req.text();
+  const header = req.headers.get("stripe-signature") ?? "";
+  if (!secret || !(await verifyStripeSignature(payload, header, secret))) {
+    return new Response("Invalid signature", { status: 400 });
+  }
+  const event = JSON.parse(payload);
+  if (event.type !== "checkout.session.completed") return new Response("ok");
+  const session = event.data?.object ?? {};
+  if (session.payment_status !== "paid") return new Response("ok");
+  const leadId = session.metadata?.lead_id;
+  if (!leadId) return new Response("ok");
+
+  const url = Deno.env.get("SUPABASE_URL") ?? "";
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  const existingRes = await fetch(`${url}/rest/v1/leads?id=eq.${leadId}&select=*`, {
+    headers: { Authorization: `Bearer ${key}`, apikey: key },
+  });
+  const rows = await existingRes.json();
+  const lead = Array.isArray(rows) ? rows[0] : null;
+  if (!lead || lead.deposit_status === "paid") return new Response("ok");
+
+  const patch = await fetch(`${url}/rest/v1/leads?id=eq.${leadId}`, {
+    method: "PATCH",
+    headers: {
+      Authorization: `Bearer ${key}`,
+      apikey: key,
+      "Content-Type": "application/json",
+      Prefer: "return=representation",
+    },
+    body: JSON.stringify({
+      status: "booked",
+      deposit_status: "paid",
+      deposit_paid_at: new Date().toISOString(),
+      stripe_session_id: session.id ?? lead.stripe_session_id,
+    }),
+  });
+  if (!patch.ok) return new Response("Could not record the deposit", { status: 500 });
+  const updatedRows = await patch.json();
+  const updated = Array.isArray(updatedRows) ? updatedRows[0] : lead;
+  const origin = (Deno.env.get("APP_ORIGIN") || Deno.env.get("SITE_URL") || "").replace(/\/$/, "");
+  const projectLink = origin ? `${origin}/project/${updated.project_token}` : "";
+  await sendMail([String(updated.email)], "Your project is booked", `<h2>Your design &amp; reservation deposit is received</h2>
+    <p>It is credited in full toward your project.</p>
+    <p><strong>${escapeHtml(String(updated.tradesperson_name || "Your tradesperson"))}</strong><br/>
+    ${escapeHtml(String(updated.tradesperson_phone || ""))}<br/>
+    ${escapeHtml(String(updated.mason_email || ""))}</p>
+    ${projectLink ? `<p><a href="${projectLink}">Open your project</a></p>` : ""}`);
+  const trades = [updated.mason_email, updated.carpenter_email].filter(Boolean).map(String);
+  await sendMail(trades, `Deposit received for ${updated.name}`, `<h2>The deposit is paid</h2>
+    <p>${escapeHtml(String(updated.name))}<br/>${escapeHtml(String(updated.email))}<br/>
+    ${escapeHtml(String(updated.phone || "No phone yet"))}</p>
+    <p>Confirmed price ${escapeHtml(money(Number(updated.quote_total_cents ?? 0)))}.</p>`);
+  return new Response("ok");
+});
