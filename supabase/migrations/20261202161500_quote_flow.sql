@@ -8,26 +8,29 @@ alter table public.leads add constraint leads_status_ok check (status in (
   'accepted_by_client', 'deposit_paid', 'booked', 'closed'
 ));
 
-alter table public.leads
-  add column if not exists quote_token uuid not null default gen_random_uuid(),
-  add column if not exists project_token uuid not null default gen_random_uuid(),
-  add column if not exists mason_email text,
-  add column if not exists carpenter_email text,
-  add column if not exists quote_stone_cents integer,
-  add column if not exists quote_timber_cents integer,
-  add column if not exists quote_total_cents integer,
-  add column if not exists quote_start_date date,
-  add column if not exists quote_notes text,
-  add column if not exists tradesperson_name text,
-  add column if not exists tradesperson_phone text,
-  add column if not exists quoted_at timestamptz,
-  add column if not exists approved_at timestamptz,
-  add column if not exists deposit_cents integer,
-  add column if not exists partner_fee_cents integer,
-  add column if not exists deposit_status text not null default 'unpaid',
-  add column if not exists deposit_paid_at timestamptz,
-  add column if not exists stripe_session_id text,
-  add column if not exists revision_note text;
+alter table public.leads add column if not exists quote_token uuid default gen_random_uuid();
+alter table public.leads add column if not exists project_token uuid default gen_random_uuid();
+alter table public.leads add column if not exists mason_email text;
+alter table public.leads add column if not exists carpenter_email text;
+alter table public.leads add column if not exists quote_stone_cents integer;
+alter table public.leads add column if not exists quote_timber_cents integer;
+alter table public.leads add column if not exists quote_total_cents integer;
+alter table public.leads add column if not exists quote_start_date date;
+alter table public.leads add column if not exists quote_notes text;
+alter table public.leads add column if not exists tradesperson_name text;
+alter table public.leads add column if not exists tradesperson_phone text;
+alter table public.leads add column if not exists quoted_at timestamptz;
+alter table public.leads add column if not exists approved_at timestamptz;
+alter table public.leads add column if not exists deposit_cents integer;
+alter table public.leads add column if not exists partner_fee_cents integer;
+alter table public.leads add column if not exists deposit_status text default 'unpaid';
+alter table public.leads add column if not exists deposit_paid_at timestamptz;
+alter table public.leads add column if not exists stripe_session_id text;
+alter table public.leads add column if not exists revision_note text;
+
+update public.leads set quote_token = gen_random_uuid() where quote_token is null;
+update public.leads set project_token = gen_random_uuid() where project_token is null;
+update public.leads set deposit_status = 'unpaid' where deposit_status is null;
 
 alter table public.leads drop constraint if exists leads_deposit_status_ok;
 alter table public.leads add constraint leads_deposit_status_ok

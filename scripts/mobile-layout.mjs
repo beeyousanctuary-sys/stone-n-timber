@@ -34,6 +34,12 @@ await shot('mobile-390-trades', 390, 844, `${base}/trades`);
 await shot('tablet-768-form', 768, 1024, `${base}/`);
 await shot('tablet-768-result', 768, 1024, `${base}/?preview=concept`);
 await shot('tablet-768-trades', 768, 1024, `${base}/trades`);
+await shot('mobile-390-admin-home', 390, 844, `${base}/admin`, async (page) => {
+  const signIn = await page.getByRole('heading', { name: 'Admin sign in' }).count();
+  const designer = await page.getByText('Design your backyard').count();
+  if (!signIn || designer) throw new Error(' /admin should show sign-in, not the designer');
+});
+await shot('tablet-768-admin-home', 768, 1024, `${base}/admin`);
 await shot('mobile-390-admin', 390, 844, `${base}/admin/leads/preview`);
 await shot('mobile-390-quote', 390, 844, `${base}/quote/preview`);
 await shot('mobile-390-project', 390, 844, `${base}/project/preview`);

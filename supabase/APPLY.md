@@ -38,7 +38,7 @@ Redeploy `submit-lead`, and deploy `lead-workflow` and `stripe-webhook`. `stripe
 Secrets:
 
 - `ADMIN_EMAILS` — comma-separated admin addresses. If it is empty, a signed-in user with `app_metadata.role = admin` is accepted.
-- `APP_ORIGIN` — the published site origin, used in every email link. `SITE_URL` is the fallback.
+- `APP_ORIGIN` — set this to the published site URL after launch. If it is empty, or still a Bolt / webcontainer preview, email links use the browser's Origin header instead. Stripe webhook mail has no browser origin, so set `APP_ORIGIN` to the published URL before relying on those links.
 - `MAIL_FROM` — optional. Defaults to `Stone & Timber <onboarding@resend.dev>`.
 - `MAIL_REPLY_TO` — optional reply address, for a future Stone & Timber mailbox.
 - `RESEND_API_KEY` and `LEAD_NOTIFY_EMAIL` — already used for lead mail.

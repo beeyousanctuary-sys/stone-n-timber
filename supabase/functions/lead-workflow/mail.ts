@@ -37,11 +37,27 @@ export async function sendMail(input: {
   return { sent: true };
 }
 
+function cleanOrigin(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return "";
+  try {
+    return new URL(trimmed).origin;
+  } catch {
+    return trimmed.replace(/\/$/, "");
+  }
+}
+
+/** A Bolt or webcontainer preview is not the published site. */
+export function isPreviewOrigin(value: string): boolean {
+  return /webcontainer|local-credentialless|bolt\.new|stackblitz|localhost|127\.0\.0\.1/i.test(value);
+}
+
 export function appOrigin(req: Request): string {
-  const configured = Deno.env.get("APP_ORIGIN") || Deno.env.get("SITE_URL") || "";
-  if (configured) return configured.replace(/\/$/, "");
-  const origin = req.headers.get("origin") || "";
-  return origin.replace(/\/$/, "");
+  const configured = cleanOrigin(Deno.env.get("APP_ORIGIN") || "");
+  const requestOrigin = cleanOrigin(req.headers.get("origin") || req.headers.get("referer") || "");
+  if (configured && !isPreviewOrigin(configured)) return configured;
+  if (requestOrigin) return requestOrigin;
+  return cleanOrigin(Deno.env.get("SITE_URL") || "");
 }
 
 export function money(cents: number): string {

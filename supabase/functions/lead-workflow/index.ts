@@ -1,4 +1,5 @@
 import { appOrigin, escapeHtml, money, sendMail } from "./mail.ts";
+import { labelForJob } from "../submit-lead/leadPrefs.ts";
 import { stripeProvider } from "./payments.ts";
 
 const corsHeaders = {
@@ -91,7 +92,7 @@ async function signPhoto(path: string | null): Promise<string> {
 
 function summaryOf(lead: Record<string, unknown>): string {
   const prefs = (lead.material_prefs ?? {}) as Record<string, unknown>;
-  const jobs = Array.isArray(lead.jobs) ? lead.jobs.map((job) => String(job)).join(", ") : "";
+  const jobs = Array.isArray(lead.jobs) ? lead.jobs.map((job) => labelForJob(String(job))).join(", ") : "";
   const bits = Object.entries(prefs)
     .filter(([key]) => key !== "Stone work" && key !== "Timber work")
     .map(([key, value]) => `${key}: ${value}`);
@@ -198,9 +199,19 @@ Deno.serve(async (req: Request) => {
     const origin = appOrigin(req);
     const adminEmail = Deno.env.get("LEAD_NOTIFY_EMAIL") || "rockstarmasonryltd@gmail.com";
 
-    if (action === "adminGet" || action === "assign" || action === "approve") {
+    if (action === "adminList" || action === "adminGet" || action === "assign" || action === "approve") {
       const user = await caller(req);
       if (!isAdmin(user)) return json({ error: "Sign in as an admin to review leads." }, 401);
+      if (action === "adminList") {
+        const rows = await rest("leads?select=id,name,status,jobs,created_at&order=created_at.desc&limit=50");
+        const leads = (Array.isArray(rows) ? rows : []).map((row) => ({
+          id: row.id,
+          name: row.name,
+          status: row.status,
+          jobs: Array.isArray(row.jobs) ? row.jobs.map((job: unknown) => labelForJob(String(job))).join(", ") : "",
+        }));
+        return json({ leads });
+      }
       const lead = await leadBy("id", String(body.leadId ?? ""));
       if (!lead) return json({ error: "Lead not found" }, 404);
 

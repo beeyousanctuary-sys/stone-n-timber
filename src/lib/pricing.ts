@@ -190,6 +190,16 @@ export function ceilingSqft(height: CeilingHeight): number {
   return CEILING_HEIGHTS.find((item) => item.id === height)?.sqft ?? 115;
 }
 
+export function projectsForSetting(projects: ProjectScope[], setting: ProjectSetting): ProjectScope[] {
+  const allowed = new Set(STONE_JOBS.filter((job) => (job.place ?? 'outdoor') === setting).map((job) => job.id));
+  return projects.filter((project) => allowed.has(project.job));
+}
+
+export function accentsForSetting(accents: TimberAccent[], setting: ProjectSetting): TimberAccent[] {
+  const allowed = new Set((setting === 'indoor' ? INDOOR_TIMBER_ACCENTS : TIMBER_ACCENTS).map((accent) => accent.id));
+  return accents.filter((accent) => allowed.has(accent));
+}
+
 export function stonesForIndoorStyle(style: IndoorStoneStyle): StoneType[] {
   if (style === 'stacked') return ['Basalt Thin Veneer', 'Slate Ledger Veneer'];
   if (style === 'fieldstone') return ['BC Fieldstone Veneer', 'Rundle Thin Veneer'];

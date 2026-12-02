@@ -89,6 +89,50 @@ function Brief({ lead }: { lead: LeadCard }) {
   );
 }
 
+export const AdminHome: React.FC<{ email: string | null; role: string | null; authChecking: boolean }> = ({ email, role, authChecking }) => {
+  const allow = import.meta.env.VITE_ADMIN_EMAILS ?? '';
+  const admin = isAdminEmail(email, allow, role);
+  const [leads, setLeads] = useState<{ id: string; name: string; status: string; jobs: string }[]>([]);
+  const [message, setMessage] = useState<string | null>(null);
+  const [signInEmail, setSignInEmail] = useState('');
+
+  useEffect(() => {
+    if (!admin) return;
+    void quoteWorkflow<{ leads: { id: string; name: string; status: string; jobs: string }[] }>('adminList', {}, true)
+      .then((payload) => setLeads(payload.leads ?? []))
+      .catch((err) => setMessage(err.message));
+  }, [admin]);
+
+  if (authChecking || !admin) {
+    return (
+      <Shell>
+        <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-3">
+          <h2 className="font-serif text-xl font-bold">Admin sign in</h2>
+          <p className="text-xs text-stone-400">Use the same magic link as the trades desk. Only an allowlisted admin can review leads.</p>
+          {email && !admin && <p className="text-xs text-stone-300">This account cannot review leads.</p>}
+          <input value={signInEmail} onChange={(event) => setSignInEmail(event.target.value)} type="email" placeholder="Email" className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
+          <button type="button" disabled={!isSupabaseConfigured} onClick={() => void supabase?.auth.signInWithOtp({ email: signInEmail.trim(), options: { emailRedirectTo: window.location.href } })} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm">Email me a sign-in link</button>
+          {message && <p className="text-xs text-stone-300">{message}</p>}
+        </div>
+      </Shell>
+    );
+  }
+
+  return (
+    <Shell>
+      <h2 className="font-serif text-xl font-bold">Leads</h2>
+      {leads.length === 0 && <p className="text-sm text-stone-400">{message || 'No leads yet.'}</p>}
+      {leads.map((lead) => (
+        <a key={lead.id} href={`/admin/leads/${lead.id}`} className="block bg-[#121316] rounded-3xl p-4 border border-white/10">
+          <p className="text-sm font-semibold text-stone-100">{lead.name}</p>
+          <p className="text-[11px] text-stone-400 mt-1">{lead.jobs}</p>
+          <p className="text-[11px] text-amber-300 mt-2">Review & assign · {lead.status}</p>
+        </a>
+      ))}
+    </Shell>
+  );
+};
+
 export const AdminLeadPage: React.FC<{ leadId: string; email: string | null; role: string | null; authChecking: boolean }> = ({ leadId, email, role, authChecking }) => {
   const preview = leadId === 'preview';
   const allow = import.meta.env.VITE_ADMIN_EMAILS ?? '';
@@ -267,7 +311,8 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
       <Photos lead={lead} />
       <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-2">
         <h2 className="font-serif text-2xl font-bold text-amber-300">{lead.priceLabel || 'Price pending'}</h2>
-        {lead.stoneLabel && !lead.priceLabel && <p className="text-sm text-stone-300">Stone work: {lead.stoneLabel}</p>}
+        {!lead.priceLabel && lead.stoneLabel && <p className="text-sm text-stone-300">Stone work: {lead.stoneLabel}</p>}
+        {!lead.priceLabel && lead.timberLabel && <p className="text-sm text-stone-300">Timber work: {lead.timberLabel}</p>}
         <p className="text-sm text-stone-200 leading-relaxed">{lead.summary}</p>
         {lead.quoteNotes && <p className="text-sm text-stone-300 leading-relaxed">{lead.quoteNotes}</p>}
         {lead.startDate && <p className="text-sm text-stone-300">Earliest start {lead.startDate}</p>}
