@@ -47,7 +47,14 @@ await shot('mobile-390-admin', 390, 844, `${base}/admin/leads/preview`, async (p
   if (!mason || !client || !help) throw new Error('admin lead should offer copyable links');
   await page.getByRole('button', { name: 'Copy mason quote link' }).click();
 });
-await shot('mobile-390-quote', 390, 844, `${base}/quote/preview`);
+await shot('mobile-390-quote', 390, 844, `${base}/quote/preview`, async (page) => {
+  const header = await page.getByText('Quote request:').count();
+  if (!header) throw new Error('the mason quote page should address the mason');
+  await page.getByRole('button', { name: 'Submit quote' }).click();
+  const sent = await page.getByText("Quote sent. We'll let you know when the client books.").count();
+  const form = await page.getByRole('button', { name: 'Submit quote' }).count();
+  if (!sent || form) throw new Error('submitting a quote should replace the form with a success state');
+});
 await shot('mobile-390-project', 390, 844, `${base}/project/preview`);
 await shot('mobile-390-preparing', 390, 844, `${base}/project/preparing`, async (page) => {
   const waiting = await page.getByText('Your mason is preparing your quote').count();
@@ -61,4 +68,28 @@ await shot('mobile-390-preparing', 390, 844, `${base}/project/preparing`, async 
 await shot('tablet-768-admin', 768, 1024, `${base}/admin/leads/preview`);
 await shot('tablet-768-quote', 768, 1024, `${base}/quote/preview`);
 await shot('tablet-768-project', 768, 1024, `${base}/project/preview`);
+await shot('desktop-1280-form', 1280, 800, `${base}/`);
+await shot('desktop-1280-quote', 1280, 800, `${base}/quote/preview`);
+await shot('desktop-1280-project', 1280, 800, `${base}/project/preview`);
+
+async function stickyCovers(name, width, height, url) {
+  const page = await browser.newPage({ viewport: { width, height } });
+  await page.goto(url, { waitUntil: 'networkidle' });
+  await page.evaluate(() => window.scrollTo(0, 640));
+  const covered = await page.evaluate(() => {
+    const header = document.querySelector('header');
+    if (!header) return false;
+    const box = header.getBoundingClientRect();
+    const hit = document.elementFromPoint(Math.min(24, window.innerWidth / 2), Math.max(4, box.top + 4));
+    const style = getComputedStyle(header);
+    const opaque = style.backgroundColor === 'rgb(11, 12, 14)';
+    return header.contains(hit) && style.position === 'sticky' && opaque && box.top <= 1;
+  });
+  await page.screenshot({ path: `${out}/${name}.png` });
+  await page.close();
+  if (!covered) throw new Error(`${name}: sticky header does not cover the content beneath it`);
+  console.log(`${name} ok`);
+}
+await stickyCovers('mobile-390-sticky', 390, 844, `${base}/`);
+await stickyCovers('desktop-1280-sticky', 1280, 800, `${base}/?preview=concept`);
 await browser.close();

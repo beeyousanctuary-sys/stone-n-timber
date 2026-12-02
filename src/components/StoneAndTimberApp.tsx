@@ -93,6 +93,7 @@ import {
   paletteLabel,
   comfortBudgetLabel,
   fitToBudget,
+  shrinkToBudget,
   comfortBudgetCap,
   budgetThatCovers,
   MANTEL_OPTIONS,
@@ -133,7 +134,7 @@ const LOCATION_OPTIONS = [
 ];
 
 const MASON = {
-  name: 'Your Island master mason',
+  name: 'Your mason',
   company: 'Stone & Timber',
 };
 
@@ -466,18 +467,45 @@ export const StoneAndTimberApp: React.FC = () => {
     mantelStyle: setting === 'indoor' ? mantelStyle : undefined,
   }, palette, comfortBudget), [primary, leadStone, activeProjects, kitchenLayout, countertopType, mantel, hearth, timberType, crossCraftAddOn, activeAccents, privacyScreenLf, timberStepCount, palette, comfortBudget, setting, stoneStyle, hearthKind, mantelStyle]);
 
+  const shrink = useMemo(() => shrinkToBudget({
+    craft: 'stone',
+    projectType: primary?.job ?? 'patio',
+    selectedJobs: activeProjects.map((project) => project.job),
+    stone: leadStone,
+    pavingType: leadStone,
+    kitchenLayout,
+    countertopType,
+    mantel,
+    hearth,
+    timberType,
+    budget: 'tier2',
+    crossCraftAddOn,
+    projectSqft: activeProjects.reduce((sum, project) => sum + project.sqft, 0),
+    projects: activeProjects,
+    timberAccents: activeAccents,
+    privacyScreenLf,
+    timberStepCount,
+    indoorStyle: setting === 'indoor' ? stoneStyle : undefined,
+    hearthKind: setting === 'indoor' ? hearthKind : undefined,
+    mantelStyle: setting === 'indoor' ? mantelStyle : undefined,
+  }, palette, comfortBudget), [primary, leadStone, activeProjects, kitchenLayout, countertopType, mantel, hearth, timberType, crossCraftAddOn, activeAccents, privacyScreenLf, timberStepCount, palette, comfortBudget, setting, stoneStyle, hearthKind, mantelStyle]);
+
   const comfortCap = comfortBudgetCap(comfortBudget);
   const cap = revisionCap ?? comfortCap;
   const overBudget = estimate.high > cap;
-  const useFit = overBudget && !holdSelections && !revisionCap && fit.changed;
-  const designProjects = useFit ? fit.projects : projects;
-  const designAccents = useFit ? fit.timberAccents : activeAccents;
-  const designEstimate = useFit ? fit.estimate : estimate;
-  const planFits = designEstimate.high <= cap;
+  const useShrink = overBudget && !holdSelections && !revisionCap && shrink.changed;
+  const designProjects = useShrink ? shrink.projects : activeProjects;
+  const designAccents = activeAccents;
+  const designEstimate = useShrink ? shrink.estimate : estimate;
+  const designCraft: Exclude<CraftMode, 'timber'> = designAccents.length > 0 ? 'harmony' : 'stone';
+  const planFits = revisionCap ? designEstimate.high <= revisionCap : true;
+  const removals = fit.changes.filter((change) => change.startsWith('leaving off') || change.includes('instead of a gazebo'));
   const fitNote = revisionCap
     ? `Approved price $${revisionCap.toLocaleString('en-CA')}. ${designEstimate.high > revisionCap ? 'Reduce the design until the estimate fits that price.' : 'This design fits. Send it back to your tradesperson.'}`
-    : overBudget && !holdSelections
-    ? `Your selections run ${formatRange(estimate.low, estimate.high)}; we fitted the design to your ${comfortBudgetLabel(comfortBudget)} budget${fit.changes.length ? ` by ${fit.changes.join(', ')}` : ''}.${fit.fits ? '' : ' That is still above the budget, so raise it or remove a piece before continuing.'}`
+    : !holdSelections && (designEstimate.high > cap || useShrink)
+    ? designEstimate.high > cap
+      ? `Your selections run ${formatRange(designEstimate.low, designEstimate.high)}, which is above your ${comfortBudgetLabel(comfortBudget)} budget. Everything you chose stays in the design${useShrink && shrink.changes.length ? `, with ${shrink.changes.join(', ')}` : ''}.${removals.length ? ` Fit to my budget would mean ${removals.join(', ')}.` : ''}`
+      : `To keep every piece you chose, the design uses ${shrink.changes.join(', ')}.`
     : null;
 
   const handleGenerate = async () => {
@@ -498,8 +526,8 @@ export const StoneAndTimberApp: React.FC = () => {
         originalImageBase64: photo,
         designMode: 'auto',
         setting,
-        craftMode,
-        craftBalance: craftModeToBalance(craftMode),
+        craftMode: designCraft,
+        craftBalance: craftModeToBalance(designCraft),
         craft: 'stone',
         projectType: designProjects[0]?.job ?? 'patio',
         selectedJobs: [...designProjects.map((project) => project.job), ...designAccents],
@@ -559,8 +587,8 @@ export const StoneAndTimberApp: React.FC = () => {
       location,
       designMode: 'auto',
       setting,
-      craftMode: designAccents.length > 0 ? 'harmony' : 'stone',
-      craftBalance: craftModeToBalance(designAccents.length > 0 ? 'harmony' : 'stone'),
+      craftMode: designCraft,
+      craftBalance: craftModeToBalance(designCraft),
       craft: 'stone',
       projectType: designProjects[0]?.job ?? 'patio',
       selectedJobs: [...designProjects.map((project) => project.job), ...designAccents],
@@ -749,7 +777,7 @@ export const StoneAndTimberApp: React.FC = () => {
   if (revisionSent) {
     return (
       <div className="min-h-screen bg-[#0B0C0E] text-stone-100 font-sans">
-        <header className="sticky top-0 z-50 bg-[#121316]/95 backdrop-blur-md border-b border-white/10 px-4 py-3"><BrandLogo compact /></header>
+        <header className="sticky top-0 z-50 bg-[#0B0C0E] border-b border-white/10 px-4 py-3"><BrandLogo compact /></header>
         <main className="max-w-xl mx-auto px-4 pt-10">
           <p className="text-sm text-stone-200 leading-relaxed">Your change was sent back to the tradesperson. They will update the quote if the price needs to move.</p>
         </main>
@@ -770,7 +798,7 @@ export const StoneAndTimberApp: React.FC = () => {
     });
     return (
       <div className="min-h-screen bg-[#0B0C0E] text-stone-100 font-sans pb-16">
-        <header className="sticky top-0 z-50 bg-[#121316]/95 backdrop-blur-md border-b border-white/10 px-4 py-3">
+        <header className="sticky top-0 z-50 bg-[#0B0C0E] border-b border-white/10 px-4 py-3">
           <BrandLogo compact />
         </header>
         <main className="max-w-xl mx-auto px-4 pt-6 space-y-5">
@@ -804,7 +832,7 @@ export const StoneAndTimberApp: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#0B0C0E] text-stone-100 font-sans pb-16">
-      <header className="sticky top-0 z-50 bg-[#121316]/95 backdrop-blur-md border-b border-white/10 px-4 py-3 flex items-center justify-between">
+      <header className="sticky top-0 z-50 bg-[#0B0C0E] border-b border-white/10 px-4 py-3 flex items-center justify-between">
         <BrandLogo compact />
         {isStaff && (
           <div className="flex items-center gap-2">
@@ -827,7 +855,7 @@ export const StoneAndTimberApp: React.FC = () => {
         <main className="max-w-xl mx-auto px-4 pt-10 space-y-5">
           <div className="bg-[#121316] rounded-3xl p-6 border border-white/10 space-y-4">
             <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-amber-300">Trades sign-in</p>
-            <h2 className="font-serif text-2xl font-bold text-stone-100">Master mason desk</h2>
+            <h2 className="font-serif text-2xl font-bold text-stone-100">Mason desk</h2>
             <p className="text-sm text-stone-400 leading-relaxed">Sign in with a magic link. Access is limited to authorized partners.</p>
             {!isSupabaseConfigured && <p className="text-xs text-amber-300">Supabase is not configured in this environment yet.</p>}
             <label className="block">
@@ -909,6 +937,12 @@ export const StoneAndTimberApp: React.FC = () => {
               onGenerate={handleGenerate}
               canGenerate={photo !== null && projects.length > 0 && (craftMode !== 'harmony' || timberAccents.length > 0) && isContactReady(clientName, clientEmail) && planFits}
               fitNote={fitNote}
+              onFitToBudget={designEstimate.high > cap && !holdSelections && !revisionCap && removals.length > 0 ? () => {
+                setProjects(fit.projects);
+                setTimberAccents(fit.timberAccents);
+                if (fit.timberAccents.length === 0) setCraftMode('stone');
+                setHoldSelections(true);
+              } : undefined}
               onKeepSelections={() => { setHoldSelections(true); setComfortBudget(budgetThatCovers(estimate.high)); }}
               genError={genError}
               sharedVisit={sharedVisit}
@@ -922,7 +956,7 @@ export const StoneAndTimberApp: React.FC = () => {
               imageAspectRatio={imageAspectRatio}
               sliderPos={sliderPos}
               setSliderPos={setSliderPos}
-              craftMode={craftMode}
+              craftMode={designCraft}
               setting={setting}
               projects={designProjects}
               timberAccents={designAccents}
@@ -1067,7 +1101,7 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
   canSubmit, submitBusy, submitError, clientName, setClientName, clientEmail, setClientEmail,
 }) => {
   const comfortHigh = COMFORT_BUDGETS.find((item) => item.id === comfortBudget)?.high ?? 30000;
-  const overBudget = estimate.low > comfortHigh;
+  const overBudget = estimate.high > comfortHigh;
 
   return (
     <>
@@ -1116,7 +1150,7 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
             </div>
           ))}
         </div>
-        {overBudget && <p className="text-[11px] text-amber-200 leading-relaxed">This size is above the {comfortBudgetLabel(comfortBudget)} budget you marked. A smaller size brings it down.</p>}
+        {overBudget && <p className="text-[11px] text-amber-200 leading-relaxed">This estimate is above your {comfortBudgetLabel(comfortBudget)} budget. Everything you chose stays in this design.</p>}
         {setting === 'indoor' ? (
           <>
             <p className="text-xs text-stone-400 leading-relaxed">{ESTIMATE_DISCLAIMER_INDOOR}</p>
@@ -1155,7 +1189,7 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
           <Rocket size={20} className="text-amber-400 shrink-0 mt-0.5" />
           <div>
             <h4 className="text-sm font-semibold text-amber-200">Request a verified trades bid</h4>
-            <p className="text-[11px] text-stone-400 mt-1 leading-relaxed">We will send your concept, the photo of your space, and your brief to our master mason for review.</p>
+            <p className="text-[11px] text-stone-400 mt-1 leading-relaxed">We will send your concept, the photo of your space, and your brief to a local mason for review.</p>
           </div>
         </div>
         {submitError && (
@@ -1187,12 +1221,12 @@ const SubmittedStatusCard: React.FC<{ lead: Lead; onAccept: () => void; onNewPro
       <div className="flex-1">
         {lead.status === 'pending_mason' && (<>
           <span className="text-[10px] bg-amber-500/20 text-amber-300 font-bold uppercase tracking-wider px-2 py-0.5 rounded-full">Brief received</span>
-          <h4 className="text-sm font-semibold text-amber-200 mt-2">Your brief is with our master mason</h4>
+          <h4 className="text-sm font-semibold text-amber-200 mt-2">Your design is with a local Stone & Timber mason</h4>
           <p className="text-xs text-stone-300 mt-1 leading-relaxed">We'll email you within 1 business day. Your original photo of the space is kept as the reference for this brief.</p>
         </>)}
         {lead.status === 'approved_by_mason' && (<>
           <span className="text-[10px] bg-emerald-500/20 text-emerald-300 font-bold uppercase tracking-wider px-2 py-0.5 rounded-full">Official Bid Approved</span>
-          <h4 className="text-sm font-semibold text-emerald-200 mt-2">Reviewed by your Island master mason</h4>
+          <h4 className="text-sm font-semibold text-emerald-200 mt-2">Reviewed by your mason</h4>
           <p className="text-xs text-stone-300 mt-1 leading-relaxed">Your specs and schedule have been verified. Review the approved estimate below. A phone number is shared only after the design &amp; reservation deposit is paid.</p>
         </>)}
         {(lead.status === 'accepted_by_client' || lead.status === 'deposit_paid') && (<>

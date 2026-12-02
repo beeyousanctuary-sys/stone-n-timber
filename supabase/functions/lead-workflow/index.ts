@@ -179,11 +179,14 @@ async function present(lead: Record<string, unknown>, audience: "admin" | "quote
     };
   }
   if (audience === "quote") {
+    const first = String(lead.name ?? "").trim().split(/\s+/)[0] || "Client";
     return {
       ...base,
-      name: "Homeowner",
+      name: first,
       clientEmail: "",
       clientPhone: "",
+      tradesName: lead.tradesperson_name ?? "",
+      tradesPhone: lead.tradesperson_phone ?? "",
     };
   }
   const visible = clientCanSeeQuote(String(lead.status ?? ""));

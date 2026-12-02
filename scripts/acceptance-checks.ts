@@ -1,5 +1,5 @@
 import { computeCommission, STONE_TIMBER_FEE } from '../src/lib/commissionMath.ts';
-import { calculateEstimate, fitToBudget, scopeFromBand, OFFERED_CRAFT_MODES, stonesForJob, stoneForPalette, pavingVolumeFactor, projectTypeLabel, ceilingSqft, projectsForSetting, accentsForSetting, type EstimateInput, type StoneJob, type StoneType, type TimberAccent } from '../src/lib/pricing.ts';
+import { calculateEstimate, fitToBudget, shrinkToBudget, scopeFromBand, OFFERED_CRAFT_MODES, stonesForJob, stoneForPalette, pavingVolumeFactor, projectTypeLabel, ceilingSqft, projectsForSetting, accentsForSetting, type EstimateInput, type StoneJob, type StoneType, type TimberAccent } from '../src/lib/pricing.ts';
 import { buildConceptPrompt } from '../supabase/functions/gemini-transform/prompt.ts';
 import { reviewPhoto } from '../src/lib/photoCheck.ts';
 import { designShareUrl } from '../src/lib/shareDesign.ts';
@@ -190,6 +190,11 @@ if (!fitted.fits || fitted.estimate.high > 50_000) {
   throw new Error(`fitted plan still exceeds $50k (${fitted.estimate.high}): ${fitted.changes.join('; ')}`);
 }
 if (fitted.changes.length === 0) throw new Error('the fit should explain what changed');
+const pergolaPlan: EstimateInput = { ...overPlan, selectedJobs: ['patio', 'firepit', 'pergola'], timberAccents: ['pergola'] };
+const kept = shrinkToBudget(pergolaPlan, 'dark', 'to50');
+if (!kept.timberAccents.includes('pergola')) throw new Error('shrinking a plan must keep the pergola the client chose');
+if (kept.changes.some((change) => change.includes('leaving off'))) throw new Error('shrinking must not drop a timber piece');
+if (kept.timberAccents.length === 0) throw new Error('a harmonized plan must not become stone only while the pergola remains');
 const share = designShareUrl('https://stone.example');
 if (!share.includes('design=yours') || share.includes('@') || share.includes('lead')) {
   throw new Error(`share link should be public only: ${share}`);
