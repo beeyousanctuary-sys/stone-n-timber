@@ -20,6 +20,12 @@ async function shot(name, width, height, url, prep) {
 }
 
 await shot('mobile-390-form', 390, 844, `${base}/`);
+await shot('mobile-390-indoor', 390, 844, `${base}/`, async (page) => {
+  await page.getByRole('button', { name: 'Indoor' }).click();
+  const guidance = await page.getByText('Stand back so the whole fireplace wall is in frame, straight on, lights on.').count();
+  if (!guidance) throw new Error('indoor photo guidance missing');
+});
+await shot('tablet-768-indoor', 768, 1024, `${base}/`, (page) => page.getByRole('button', { name: 'Indoor' }).click());
 await shot('mobile-390-swatches', 390, 844, `${base}/`, (page) => page.getByRole('button', { name: 'Prefer a specific stone?' }).click());
 await shot('mobile-390-result', 390, 844, `${base}/?preview=concept`);
 await shot('mobile-390-trades', 390, 844, `${base}/trades`);

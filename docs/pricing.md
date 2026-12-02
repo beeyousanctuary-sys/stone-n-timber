@@ -17,13 +17,18 @@ The old flat bands ($3.5k–$7k, $7k–$14k, $16k–$28k) are not used. The rang
 | Fire pit | $3,200–$6,400 for the masonry pit, plus the apron at the paving rate. |
 | Outdoor kitchen | $8,500–$15,500 for grill, frame, and counter, plus veneer square feet at the wall rate. An L-shaped bar adds $2,000–$3,500. |
 | Fireplace | $6,500–$12,000 for the firebox and structure, plus face square feet at the wall rate. A wood mantel adds $900–$1,600. A hearth slab adds $1,100–$1,800. |
+| Indoor fireplace reface | Square feet of veneer at about $45–$85, depending on the stone, plus $800–$2,500 to demo and prepare the wall. |
+| Indoor hearth | $1,200–$3,500 for the slab, cut and set. Small, medium, and large sit inside that band. |
+| Indoor timber mantel | $900–$3,000 installed. Offered only with a harmonized mix. |
 | Pergola | $7,500–$14,000 for one cedar open structure of about 12×14 ft, including posts and footings. It does not grow with the patio. |
 | Gazebo | $12,000–$25,000 for one modest cedar pavilion with a solid roof. |
 | Cedar privacy screen | $95–$145 per linear foot. The form defaults to 16 ft. |
 | Timber steps | $400–$750 per step. The form defaults to 4. |
 | Timber bench | $1,400–$2,800 for one built-in cedar bench. |
 
-Each line is rounded to the nearest $50. The homeowner sees the low and the high. The mason's quoted price has to stay inside that range. The customer bid is that quote plus the 6% deposit.
+Each line is rounded to the nearest $50. The homeowner sees one total, the low and the high. Stone lines (patio, path, fire pit, apron, walls, veneer, hearth, and fireplace demo) and timber lines (pergola, gazebo, mantel, screen, timber steps, and bench) are also stored separately. Those two subtotals add up to the total. The mason sees both. A stone-only job has no timber line.
+
+Gas, the firebox insert, permits, and chimney work are not included in an indoor fireplace. The form says so next to the estimate.
 
 ## Stone, installed per square foot
 
@@ -107,6 +112,8 @@ Northwest Landscape & Stone Supply (Burnaby, Abbotsford, Squamish) stocks BC bas
 | Patio, pathway, fire-pit apron | Flagstone only: BC basalt, Rundle, San Juan slate, mica sandstone, Haddington flagstone |
 | Retaining wall, garden beds | Wall stone: basalt wall rock, coastal granite, fieldstone and river rock, Haddington ashlar |
 | Fireplace, outdoor kitchen | Thin veneer, including cultured stone |
+| Indoor fireplace reface | Thin veneer only: basalt ledgestone, slate ledger, BC fieldstone veneer, Rundle thin veneer. Cultured stone is not offered indoors. |
+| Indoor hearth | Granite hearth slab |
 | Stone steps | Slab treads: basalt or granite |
 
 A colour palette plus the comfortable budget picks one of those stones. Under $30k uses the least expensive match. $30k–$50k and $50k+ can use the premium match (Haddington, or granite where basalt is the standard dark stone).

@@ -1,4 +1,4 @@
-import { materialPrefsForLead } from "./leadPrefs.ts";
+import { briefForLead, labelForBudget, labelForCraft, labelForJob, materialPrefsForLead } from "./leadPrefs.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -61,28 +61,46 @@ Deno.serve(async (req: Request) => {
     const budgetTier = String(body.budgetTier ?? "").trim();
     const notes = String(body.notes ?? "").trim();
     const rawPrefs = (body.materialPrefs ?? {}) as Record<string, unknown>;
-    const brief = body.brief ?? {};
+    const incomingBrief = (body.brief ?? {}) as Record<string, unknown>;
+    const first = (...values: unknown[]) => values.find((value) => value != null && value !== "");
+    const brief = briefForLead({
+      ...incomingBrief,
+      timberType: first(incomingBrief.timberType, rawPrefs.timberType, rawPrefs.Timber),
+      timberTone: first(incomingBrief.timberTone, rawPrefs.timberTone, rawPrefs["Timber tone"]),
+      privacyScreenLf: first(incomingBrief.privacyScreenLf, rawPrefs.privacyScreenLf),
+      timberStepCount: first(incomingBrief.timberStepCount, rawPrefs.timberStepCount),
+      kitchenLayout: first(incomingBrief.kitchenLayout, rawPrefs.kitchenLayout),
+      countertopType: first(incomingBrief.countertopType, rawPrefs.countertopType),
+      mantelType: first(incomingBrief.mantelType, rawPrefs.mantelType),
+      hearthType: first(incomingBrief.hearthType, rawPrefs.hearthType),
+      palette: first(incomingBrief.palette, rawPrefs.palette),
+      comfortBudget: first(incomingBrief.comfortBudget, rawPrefs.comfortBudget),
+      projectSqft: first(incomingBrief.projectSqft, rawPrefs.projectSqft),
+    }, { jobs, craft, setting: body.setting === "indoor" ? "indoor" : undefined });
+    const projects = Array.isArray(brief.projects) ? brief.projects : [];
     const materialPrefs = materialPrefsForLead({
       jobs,
       craft,
-      projects: Array.isArray(brief.projects) ? brief.projects : undefined,
-      stoneStyle: rawPrefs.stoneStyle,
+      setting: body.setting === "indoor" || brief.setting === "indoor" ? "indoor" : undefined,
+      projects,
+      timberAccents: Array.isArray(brief.timberAccents) ? brief.timberAccents.map((accent) => String(accent)) : [],
+      stoneStyle: rawPrefs.stoneStyle ?? (projects[0] as { stone?: unknown } | undefined)?.stone,
       pavingType: rawPrefs.pavingType,
-      timberType: rawPrefs.timberType,
-      timberTone: rawPrefs.timberTone,
-      palette: brief.palette ?? rawPrefs.palette,
-      comfortBudget: brief.comfortBudget ?? rawPrefs.comfortBudget,
+      timberType: brief.timberType,
+      timberTone: brief.timberTone,
+      palette: brief.palette,
+      comfortBudget: brief.comfortBudget,
       budgetTier,
       colorProfile: rawPrefs.colorProfile,
       stoneProfile: rawPrefs.stoneProfile,
-      projectSqft: brief.projectSqft ?? rawPrefs.projectSqft,
-      kitchenLayout: rawPrefs.kitchenLayout,
-      countertopType: rawPrefs.countertopType,
-      mantelType: rawPrefs.mantelType,
-      hearthType: rawPrefs.hearthType,
-      privacyScreenLf: rawPrefs.privacyScreenLf,
-      timberStepCount: rawPrefs.timberStepCount,
-      crossCraftAddOn: rawPrefs.crossCraftAddOn,
+      projectSqft: brief.projectSqft,
+      kitchenLayout: brief.kitchenLayout,
+      countertopType: brief.countertopType,
+      mantelType: brief.mantelType,
+      hearthType: brief.hearthType,
+      privacyScreenLf: brief.privacyScreenLf,
+      timberStepCount: brief.timberStepCount,
+      estimate: brief.estimate as { stoneLow?: unknown; stoneHigh?: unknown; timberLow?: unknown; timberHigh?: unknown },
     });
     const estimateLowCents = Number.isFinite(body.estimateLowCents) ? Math.round(body.estimateLowCents) : null;
     const estimateHighCents = Number.isFinite(body.estimateHighCents) ? Math.round(body.estimateHighCents) : null;
@@ -205,10 +223,18 @@ Deno.serve(async (req: Request) => {
     const formatDollars = (cents: number | null) =>
       cents == null ? "—" : `$${(cents / 100).toLocaleString("en-CA", { minimumFractionDigits: 0 })}`;
 
-    const prefRows = Object.entries(materialPrefs as Record<string, unknown>)
-      .filter(([, v]) => v != null && String(v).length > 0)
+    const prefRecord = materialPrefs as Record<string, unknown>;
+    const tradeNames = ["Stone work", "Timber work"];
+    const tradeRows = tradeNames
+      .filter((name) => prefRecord[name] != null && String(prefRecord[name]).length > 0)
+      .map((name) => `<li><strong>${escapeHtml(name)}:</strong> ${escapeHtml(String(prefRecord[name]))}</li>`)
+      .join("");
+    const prefRows = Object.entries(prefRecord)
+      .filter(([k, v]) => !tradeNames.includes(k) && v != null && String(v).length > 0)
       .map(([k, v]) => `<li><strong>${escapeHtml(k)}:</strong> ${escapeHtml(String(v))}</li>`)
       .join("");
+    const place = typeof brief.place === "string" ? brief.place : "";
+    const locationLine = place ? `${place}${location ? ` · ${location}` : ""}` : (location || "—");
 
     const html = `
       <h2>New Stone &amp; Timber lead</h2>
@@ -217,14 +243,15 @@ Deno.serve(async (req: Request) => {
         <li><strong>Name:</strong> ${escapeHtml(name)}</li>
         <li><strong>Email:</strong> ${escapeHtml(email)}</li>
         <li><strong>Phone:</strong> ${escapeHtml(phone || "Not provided (optional until deposit)")}</li>
-        <li><strong>Location:</strong> ${escapeHtml(location || "—")}</li>
-        <li><strong>Craft:</strong> ${escapeHtml(craft || "—")}</li>
-        <li><strong>Jobs:</strong> ${escapeHtml(jobs.join(", "))}</li>
-        <li><strong>Budget tier:</strong> ${escapeHtml(budgetTier || "—")}</li>
+        <li><strong>Location:</strong> ${escapeHtml(locationLine)}</li>
+        <li><strong>Craft:</strong> ${escapeHtml(labelForCraft(craft) || "—")}</li>
+        <li><strong>Jobs:</strong> ${escapeHtml(jobs.map((job) => labelForJob(job)).join(", "))}</li>
+        <li><strong>Budget:</strong> ${escapeHtml(budgetTier ? labelForBudget(budgetTier) : "—")}</li>
         <li><strong>Estimated range:</strong> ${formatDollars(estimateLowCents)} – ${formatDollars(estimateHighCents)}</li>
         <li><strong>Lead ID:</strong> ${escapeHtml(saved.id)}</li>
       </ul>
       ${notes ? `<p><strong>Notes:</strong><br/>${escapeHtml(notes).replaceAll("\n", "<br/>")}</p>` : ""}
+      ${tradeRows ? `<p><strong>Work by trade</strong></p><ul>${tradeRows}</ul>` : ""}
       ${prefRows ? `<p><strong>Material preferences</strong></p><ul>${prefRows}</ul>` : ""}
       <p>
         <strong>Before photo (homeowner's space — reference):</strong>

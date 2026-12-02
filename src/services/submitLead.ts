@@ -1,6 +1,6 @@
 import { requireSupabase } from '@/lib/supabase';
 import type { Lead } from '@/lib/pricing';
-import { materialPrefsForLead } from '../../supabase/functions/submit-lead/leadPrefs';
+import { briefForLead, materialPrefsForLead } from '../../supabase/functions/submit-lead/leadPrefs';
 
 export interface SubmitLeadResult {
   id: string;
@@ -46,7 +46,9 @@ export async function submitLeadToServer(input: SubmitLeadInput): Promise<Submit
       materialPrefs: materialPrefsForLead({
         jobs: lead.selectedJobs,
         craft: lead.craftMode,
+        setting: lead.setting,
         projects: lead.projects,
+        timberAccents: lead.timberAccents,
         stoneStyle: lead.stoneStyle,
         pavingType: lead.pavingType,
         timberType: lead.timberType,
@@ -64,23 +66,29 @@ export async function submitLeadToServer(input: SubmitLeadInput): Promise<Submit
         privacyScreenLf: lead.privacyScreenLf,
         timberStepCount: lead.timberStepCount,
         crossCraftAddOn: lead.crossCraftAddOn,
+        estimate: lead.estimate,
       }),
       estimateLowCents,
       estimateHighCents,
-      brief: {
+      brief: briefForLead({
         designMode: lead.designMode,
         projectType: lead.projectType,
-        craft: lead.craft,
         projectSqft: lead.projectSqft,
         projects: lead.projects,
         timberAccents: lead.timberAccents,
+        timberType: lead.timberType,
+        timberTone: lead.timberTone,
         privacyScreenLf: lead.privacyScreenLf,
         timberStepCount: lead.timberStepCount,
+        kitchenLayout: lead.kitchenLayout,
+        countertopType: lead.countertopType,
+        mantelType: lead.mantelType,
+        hearthType: lead.hearthType,
         palette: lead.palette,
         comfortBudget: lead.comfortBudget,
         verification: lead.verification ?? null,
         estimate: lead.estimate,
-      },
+      }, { jobs: lead.selectedJobs, craft: lead.craftMode, setting: lead.setting }),
       beforeImageBase64,
       conceptImageBase64,
     }),

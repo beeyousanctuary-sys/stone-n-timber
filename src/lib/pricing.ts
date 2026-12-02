@@ -18,14 +18,19 @@ export type StoneJob =
   | 'firepit'
   | 'garden_beds'
   | 'outdoor_kitchen'
-  | 'fireplace';
+  | 'fireplace'
+  | 'indoor_fireplace'
+  | 'indoor_hearth';
 
 export type TimberAccent =
   | 'pergola'
   | 'gazebo'
   | 'privacy_screen'
   | 'timber_steps'
-  | 'timber_bench';
+  | 'timber_bench'
+  | 'timber_mantel';
+
+export type ProjectSetting = 'outdoor' | 'indoor';
 
 export type JobType = StoneJob | TimberAccent;
 
@@ -33,7 +38,7 @@ export type StoneProjectType = StoneJob;
 export type TimberProjectType = 'pergola' | 'gazebo' | 'deck' | 'portico';
 export type ProjectType = StoneJob | TimberProjectType | 'privacy_screen' | 'timber_steps' | 'timber_bench';
 
-export type StoneUse = 'flagstone' | 'wall' | 'veneer' | 'tread';
+export type StoneUse = 'flagstone' | 'wall' | 'veneer' | 'tread' | 'indoor_veneer' | 'hearth';
 
 export type StoneType =
   | 'BC Basalt Flagstone'
@@ -50,7 +55,10 @@ export type StoneType =
   | 'Granite Thin Veneer'
   | 'Cultured Stone Veneer'
   | 'Basalt Slab Treads'
-  | 'Granite Slab Treads';
+  | 'Granite Slab Treads'
+  | 'BC Fieldstone Veneer'
+  | 'Rundle Thin Veneer'
+  | 'Granite Hearth Slab';
 
 export type PavingType = StoneType;
 
@@ -94,6 +102,7 @@ export interface StoneJobInfo {
   sizeLabel: string;
   sizeHint: string;
   defaultSqft: number;
+  place?: ProjectSetting;
 }
 
 export const STONE_JOBS: StoneJobInfo[] = [
@@ -105,6 +114,8 @@ export const STONE_JOBS: StoneJobInfo[] = [
   { id: 'garden_beds', label: 'Garden beds', sizeLabel: 'Bed wall face', sizeHint: 'Stone face of the beds, not the planting soil.', defaultSqft: 48 },
   { id: 'outdoor_kitchen', label: 'Outdoor kitchen', sizeLabel: 'Stone veneer', sizeHint: 'Stone on the island. The grill, frame, and counter are included.', defaultSqft: 45 },
   { id: 'fireplace', label: 'Fireplace', sizeLabel: 'Stone face', sizeHint: 'Stone on the fireplace. The firebox is included. 60 sq ft is one fireplace, not a whole wall.', defaultSqft: 60 },
+  { id: 'indoor_fireplace', label: 'Fireplace reface', sizeLabel: 'Stone surround', sizeHint: 'The stone on the existing fireplace only. Small is the insert surround. Large is a floor-to-ceiling wall.', defaultSqft: 65, place: 'indoor' },
+  { id: 'indoor_hearth', label: 'Hearth', sizeLabel: 'Hearth slab', sizeHint: 'A stone slab at the floor. It does not include the firebox.', defaultSqft: 18, place: 'indoor' },
 ];
 
 export interface TimberAccentInfo {
@@ -121,8 +132,12 @@ export const TIMBER_ACCENTS: TimberAccentInfo[] = [
   { id: 'timber_bench', label: 'Timber bench', blurb: 'A built-in cedar bench at the stone' },
 ];
 
+export const INDOOR_TIMBER_ACCENTS: TimberAccentInfo[] = [
+  { id: 'timber_mantel', label: 'Timber mantel', blurb: 'A live-edge western red cedar or Douglas fir beam' },
+];
+
 const STONE_JOB_SET = new Set<string>(STONE_JOBS.map((job) => job.id));
-const ACCENT_SET = new Set<string>(TIMBER_ACCENTS.map((accent) => accent.id));
+const ACCENT_SET = new Set<string>([...TIMBER_ACCENTS, ...INDOOR_TIMBER_ACCENTS].map((accent) => accent.id));
 
 export function isStoneJob(value: string): value is StoneJob {
   return STONE_JOB_SET.has(value);
@@ -205,6 +220,18 @@ export const SIZE_OPTIONS: Record<StoneJob, SizeOption[]> = {
     { band: 'l', label: 'Large', detail: 'A tall feature', sqft: 100 },
     { band: 'custom', label: 'Custom', detail: 'Enter the stone face in square feet', sqft: 60 },
   ],
+  indoor_fireplace: [
+    { band: 's', label: 'Small', detail: 'Insert or surround only, about 30–50 sq ft', sqft: 40 },
+    { band: 'm', label: 'Medium', detail: 'Surround to mantel height, about 50–80 sq ft', sqft: 65 },
+    { band: 'l', label: 'Large', detail: 'Floor-to-ceiling wall, about 80–150 sq ft', sqft: 115 },
+    { band: 'custom', label: 'Custom', detail: 'Enter the stone face in square feet', sqft: 65 },
+  ],
+  indoor_hearth: [
+    { band: 's', label: 'Small', detail: 'A compact slab in front of the insert', sqft: 12 },
+    { band: 'm', label: 'Medium', detail: 'A full hearth slab', sqft: 18 },
+    { band: 'l', label: 'Large', detail: 'A wide slab past the surround', sqft: 28 },
+    { band: 'custom', label: 'Custom', detail: 'A hearth slab sized to the fireplace', sqft: 18 },
+  ],
 };
 
 export interface ProjectScope {
@@ -262,7 +289,7 @@ export function pavingVolumeFactor(sqft: number): number {
 }
 
 export type PaletteId = 'dark' | 'warm' | 'cool' | 'coastal' | 'heritage';
-export type ComfortBudget = 'to15' | 'to30' | 'to50' | 'over50';
+export type ComfortBudget = 'to10' | 'to15' | 'to30' | 'to50' | 'over50';
 
 export interface PaletteInfo {
   id: PaletteId;
@@ -280,6 +307,7 @@ export const PALETTES: PaletteInfo[] = [
 ];
 
 export const COMFORT_BUDGETS: { id: ComfortBudget; label: string; high: number }[] = [
+  { id: 'to10', label: 'Under $10k', high: 10000 },
   { id: 'to15', label: 'Under $15k', high: 15000 },
   { id: 'to30', label: '$15k – $30k', high: 30000 },
   { id: 'to50', label: '$30k – $50k', high: 50000 },
@@ -301,32 +329,46 @@ const PALETTE_STONES: Record<PaletteId, Record<StoneUse, StoneType[]>> = {
     wall: ['BC Basalt Wall Rock', 'Coastal Granite'],
     veneer: ['Basalt Thin Veneer', 'Granite Thin Veneer'],
     tread: ['Basalt Slab Treads', 'Granite Slab Treads'],
+    indoor_veneer: ['Basalt Thin Veneer', 'Slate Ledger Veneer'],
+    hearth: ['Granite Hearth Slab'],
   },
   warm: {
     flagstone: ['Mica Sandstone Flagstone', 'Rundle Flagstone', 'Haddington Island Flagstone'],
     wall: ['BC Fieldstone & River Rock', 'Haddington Island Ashlar'],
     veneer: ['Cultured Stone Veneer'],
     tread: ['Basalt Slab Treads'],
+    indoor_veneer: ['Rundle Thin Veneer', 'BC Fieldstone Veneer'],
+    hearth: ['Granite Hearth Slab'],
   },
   cool: {
     flagstone: ['San Juan Slate Flagstone'],
     wall: ['BC Basalt Wall Rock', 'Coastal Granite'],
     veneer: ['Slate Ledger Veneer', 'Granite Thin Veneer'],
     tread: ['Basalt Slab Treads', 'Granite Slab Treads'],
+    indoor_veneer: ['Slate Ledger Veneer', 'Basalt Thin Veneer'],
+    hearth: ['Granite Hearth Slab'],
   },
   coastal: {
     flagstone: ['Mica Sandstone Flagstone', 'Rundle Flagstone', 'BC Basalt Flagstone'],
     wall: ['BC Fieldstone & River Rock', 'BC Basalt Wall Rock'],
     veneer: ['Cultured Stone Veneer', 'Slate Ledger Veneer'],
     tread: ['Basalt Slab Treads', 'Granite Slab Treads'],
+    indoor_veneer: ['BC Fieldstone Veneer', 'Rundle Thin Veneer', 'Slate Ledger Veneer'],
+    hearth: ['Granite Hearth Slab'],
   },
   heritage: {
     flagstone: ['San Juan Slate Flagstone', 'Haddington Island Flagstone'],
     wall: ['BC Basalt Wall Rock', 'Haddington Island Ashlar'],
     veneer: ['Slate Ledger Veneer', 'Granite Thin Veneer'],
     tread: ['Basalt Slab Treads', 'Granite Slab Treads'],
+    indoor_veneer: ['Slate Ledger Veneer', 'Basalt Thin Veneer'],
+    hearth: ['Granite Hearth Slab'],
   },
 };
+
+export function comfortBudgetsFor(setting: ProjectSetting): { id: ComfortBudget; label: string; high: number }[] {
+  return setting === 'indoor' ? COMFORT_BUDGETS : COMFORT_BUDGETS.filter((item) => item.id !== 'to10');
+}
 
 export function allowsPremiumStone(budget: ComfortBudget): boolean {
   return budget === 'to50' || budget === 'over50';
@@ -380,6 +422,9 @@ export const STONE_RATES: StoneRate[] = [
   { id: 'Cultured Stone Veneer', use: 'veneer', thumbnail: '/stones/cultured-veneer.jpg', note: 'Manufactured veneer from building suppliers. Cladding only, not a structural wall.', colour: 'uniform tan and light grey manufactured split face', low: 36, high: 58 },
   { id: 'Basalt Slab Treads', use: 'tread', thumbnail: '/stones/basalt-treads.jpg', note: 'Thick sawn basalt treads. Yards cut steps and risers from the same basalt.', colour: 'dark charcoal slab treads', low: 90, high: 135 },
   { id: 'Granite Slab Treads', use: 'tread', thumbnail: '/stones/granite-treads.jpg', note: 'Thick speckled granite treads.', colour: 'salt-and-pepper speckled grey slab treads', low: 95, high: 145 },
+  { id: 'BC Fieldstone Veneer', use: 'indoor_veneer', thumbnail: '/stones/river-rock.jpg', note: 'Thin fieldstone veneer for an indoor fireplace wall.', colour: 'rounded mixed grey, tan, and rust stones', low: 55, high: 85 },
+  { id: 'Rundle Thin Veneer', use: 'indoor_veneer', thumbnail: '/stones/rundle-flagstone.jpg', note: 'Thin buff Rundle ledges for an indoor surround.', colour: 'warm buff and tan thin ledges', low: 48, high: 78 },
+  { id: 'Granite Hearth Slab', use: 'hearth', thumbnail: '/stones/granite-treads.jpg', note: 'A sawn granite slab for an indoor hearth.', colour: 'salt-and-pepper speckled grey slab', low: 0, high: 0 },
 ];
 
 const JOB_STONE_USE: Record<StoneJob, StoneUse> = {
@@ -391,9 +436,21 @@ const JOB_STONE_USE: Record<StoneJob, StoneUse> = {
   fireplace: 'veneer',
   outdoor_kitchen: 'veneer',
   stone_steps: 'tread',
+  indoor_fireplace: 'indoor_veneer',
+  indoor_hearth: 'hearth',
 };
 
+const INDOOR_SURROUND: StoneType[] = ['Basalt Thin Veneer', 'Slate Ledger Veneer', 'BC Fieldstone Veneer', 'Rundle Thin Veneer'];
+const INDOOR_HEARTH_STONES: StoneType[] = ['Granite Hearth Slab'];
+
 export function stonesForJob(job: StoneJob): StoneRate[] {
+  const allow = job === 'indoor_fireplace' ? INDOOR_SURROUND : job === 'indoor_hearth' ? INDOOR_HEARTH_STONES : null;
+  if (allow) {
+    return allow.flatMap((id) => {
+      const stone = STONE_RATES.find((item) => item.id === id);
+      return stone ? [stone] : [];
+    });
+  }
   const use = JOB_STONE_USE[job];
   return STONE_RATES.filter((stone) => stone.use === use);
 }
@@ -412,6 +469,7 @@ export const PAVING_OPTIONS = STONE_OPTIONS;
 export const JOB_TYPES: { id: JobType; label: string; icon: string; craft: 'stone' | 'timber' }[] = [
   ...STONE_JOBS.map((job) => ({ id: job.id as JobType, label: job.label, icon: job.id, craft: 'stone' as const })),
   ...TIMBER_ACCENTS.map((accent) => ({ id: accent.id as JobType, label: accent.label, icon: accent.id, craft: 'timber' as const })),
+  ...INDOOR_TIMBER_ACCENTS.map((accent) => ({ id: accent.id as JobType, label: accent.label, icon: accent.id, craft: 'timber' as const })),
 ];
 
 export const STONE_PROJECT_TYPES = STONE_JOBS.map((job) => ({ id: job.id, label: job.label, icon: job.id }));
@@ -475,6 +533,16 @@ const MANTEL_LOW = 900;
 const MANTEL_HIGH = 1600;
 const HEARTH_LOW = 1100;
 const HEARTH_HIGH = 1800;
+const INDOOR_MANTEL_LOW = 900;
+const INDOOR_MANTEL_HIGH = 3000;
+const INDOOR_DEMO_LOW = 800;
+const INDOOR_DEMO_HIGH = 2500;
+const INDOOR_HEARTH_BAND: Record<SizeBand, [number, number]> = {
+  s: [1200, 1800],
+  m: [1800, 2600],
+  l: [2600, 3500],
+  custom: [1800, 2600],
+};
 const PERGOLA_LOW = 7500;
 const PERGOLA_HIGH = 14000;
 const GAZEBO_LOW = 12000;
@@ -526,6 +594,10 @@ export interface Estimate {
   sqft: number;
   cornerLinearFt: number;
   addOnTotal: number;
+  stoneLow: number;
+  stoneHigh: number;
+  timberLow: number;
+  timberHigh: number;
   audited?: boolean;
 }
 
@@ -559,6 +631,7 @@ export interface Lead {
   serverId?: string;
   accessToken?: string;
   designMode: DesignMode;
+  setting?: ProjectSetting;
   craftMode: CraftMode;
   craftBalance: CraftBalance;
   craft: Craft;
@@ -650,6 +723,7 @@ interface RangeLine {
   detail: string;
   low: number;
   high: number;
+  trade: 'stone' | 'timber';
 }
 
 function areaBand(sqft: number, lowRate: number, highRate: number, floor: boolean, volume = 1): [number, number] {
@@ -674,6 +748,7 @@ function scopeLines(scope: ProjectScope, input: EstimateInput): RangeLine[] {
         : `${sqft} sq ft installed, materials, labour, and base`,
       low,
       high,
+      trade: 'stone',
     });
   } else if (scope.job === 'retaining_wall') {
     const [low, high] = areaBand(sqft, rate.low, rate.high, true);
@@ -682,6 +757,7 @@ function scopeLines(scope: ProjectScope, input: EstimateInput): RangeLine[] {
       detail: `${sqft} sq ft of face, including drainage allowance. Engineering over 4 ft is extra.`,
       low,
       high,
+      trade: 'stone',
     });
   } else if (scope.job === 'garden_beds') {
     const [low, high] = areaBand(sqft, rate.low * GARDEN_FACTOR, rate.high * GARDEN_FACTOR, true);
@@ -690,6 +766,7 @@ function scopeLines(scope: ProjectScope, input: EstimateInput): RangeLine[] {
       detail: scope.linearFt ? `${scope.linearFt} linear ft of bed wall` : `${sqft} sq ft of bed-wall face`,
       low,
       high,
+      trade: 'stone',
     });
   } else if (scope.job === 'stone_steps') {
     const [low, high] = areaBand(sqft, rate.low, rate.high, true);
@@ -698,12 +775,13 @@ function scopeLines(scope: ProjectScope, input: EstimateInput): RangeLine[] {
       detail: scope.stepCount ? `${scope.stepCount} steps` : `${sqft} sq ft of treads and risers`,
       low,
       high,
+      trade: 'stone',
     });
   } else if (scope.job === 'firepit') {
     const [pitLow, pitHigh] = band(FIREPIT_LOW, FIREPIT_HIGH);
     const [apronLow, apronHigh] = areaBand(sqft, rate.low, rate.high, false, pavingVolumeFactor(sqft));
-    lines.push({ label: 'Stone fire pit', detail: 'Masonry ring, cap, and base', low: pitLow, high: pitHigh });
-    lines.push({ label: `${rate.id} apron`, detail: `${sqft} sq ft around the pit`, low: apronLow, high: apronHigh });
+    lines.push({ label: 'Stone fire pit', detail: 'Masonry ring, cap, and base', low: pitLow, high: pitHigh, trade: 'stone' });
+    lines.push({ label: `${rate.id} apron`, detail: `${sqft} sq ft around the pit`, low: apronLow, high: apronHigh, trade: 'stone' });
   } else if (scope.job === 'outdoor_kitchen') {
     const [kitLow, kitHigh] = band(KITCHEN_LOW, KITCHEN_HIGH);
     const [veneerLow, veneerHigh] = areaBand(sqft, rate.low, rate.high, false);
@@ -713,25 +791,45 @@ function scopeLines(scope: ProjectScope, input: EstimateInput): RangeLine[] {
       detail: wide ? 'L-shaped kitchen with bar seating' : (scope.lengthFt ? `${scope.lengthFt} ft island` : input.kitchenLayout),
       low: kitLow,
       high: kitHigh,
+      trade: 'stone',
     });
-    lines.push({ label: `${rate.id}`, detail: `${sqft} sq ft of veneer`, low: veneerLow, high: veneerHigh });
+    lines.push({ label: `${rate.id}`, detail: `${sqft} sq ft of veneer`, low: veneerLow, high: veneerHigh, trade: 'stone' });
     if (wide) {
       const [extraLow, extraHigh] = band(KITCHEN_L_LOW, KITCHEN_L_HIGH);
-      lines.push({ label: 'L-shaped return', detail: 'Extra counter and stone', low: extraLow, high: extraHigh });
+      lines.push({ label: 'L-shaped return', detail: 'Extra counter and stone', low: extraLow, high: extraHigh, trade: 'stone' });
     }
   } else if (scope.job === 'fireplace') {
     const [boxLow, boxHigh] = band(FIREPLACE_LOW, FIREPLACE_HIGH);
     const [veneerLow, veneerHigh] = areaBand(sqft, rate.low, rate.high, false);
-    lines.push({ label: 'Firebox and structure', detail: 'One outdoor fireplace', low: boxLow, high: boxHigh });
-    lines.push({ label: `${rate.id}`, detail: `${sqft} sq ft of stone face`, low: veneerLow, high: veneerHigh });
+    lines.push({ label: 'Firebox and structure', detail: 'One outdoor fireplace', low: boxLow, high: boxHigh, trade: 'stone' });
+    lines.push({ label: `${rate.id}`, detail: `${sqft} sq ft of stone face`, low: veneerLow, high: veneerHigh, trade: 'stone' });
     if (input.mantel !== NO_MANTEL) {
       const [mantelLow, mantelHigh] = band(MANTEL_LOW, MANTEL_HIGH);
-      lines.push({ label: `Mantel — ${input.mantel}`, detail: 'Beam and install', low: mantelLow, high: mantelHigh });
+      lines.push({ label: `Mantel — ${input.mantel}`, detail: 'Beam and install', low: mantelLow, high: mantelHigh, trade: 'timber' });
     }
     if (input.hearth !== NO_HEARTH) {
       const [hearthLow, hearthHigh] = band(HEARTH_LOW, HEARTH_HIGH);
-      lines.push({ label: `Hearth — ${input.hearth}`, detail: 'Slab, cut, and set', low: hearthLow, high: hearthHigh });
+      lines.push({ label: `Hearth — ${input.hearth}`, detail: 'Slab, cut, and set', low: hearthLow, high: hearthHigh, trade: 'stone' });
     }
+  } else if (scope.job === 'indoor_fireplace') {
+    const [low, high] = areaBand(sqft, rate.low, rate.high, false);
+    lines.push({
+      label: `${rate.id} fireplace reface`,
+      detail: `${sqft} sq ft of indoor stone veneer`,
+      low,
+      high,
+      trade: 'stone',
+    });
+  } else if (scope.job === 'indoor_hearth') {
+    const [rawLow, rawHigh] = INDOOR_HEARTH_BAND[scope.band] ?? INDOOR_HEARTH_BAND.m;
+    const [low, high] = band(rawLow, rawHigh);
+    lines.push({
+      label: `${rate.id} hearth`,
+      detail: 'Stone hearth slab, cut and set',
+      low,
+      high,
+      trade: 'stone',
+    });
   }
   return lines;
 }
@@ -752,39 +850,58 @@ export function calculateEstimate(input: EstimateInput): Estimate {
     ? input.timberAccents
     : input.selectedJobs.filter((job): job is TimberAccent => isTimberAccent(job));
   const lines: RangeLine[] = scopes.flatMap((scope) => scopeLines(scope, input));
-  const sqft = scopes.reduce((sum, scope) => sum + Math.max(20, Math.round(scope.sqft || 0)), 0);
+  const sqft = scopes.reduce((sum, scope) => (
+    scope.job === 'indoor_hearth' ? sum : sum + Math.max(20, Math.round(scope.sqft || 0))
+  ), 0);
+  if (scopes.some((scope) => scope.job === 'indoor_fireplace' || scope.job === 'indoor_hearth')) {
+    lines.push({
+      label: 'Fireplace demo and prep',
+      detail: 'Protect the room, remove the old face, and prepare the wall',
+      low: INDOOR_DEMO_LOW,
+      high: INDOOR_DEMO_HIGH,
+      trade: 'stone',
+    });
+  }
 
   let addOnTotal = 0;
   if (input.craft !== 'timber') {
     for (const accent of accents) {
       if (accent === 'pergola') {
         const [low, high] = band(PERGOLA_LOW, PERGOLA_HIGH);
-        lines.push({ label: `Cedar pergola — ${input.timberType}`, detail: 'About a 12×14 ft open structure, posts and footings', low, high });
+        lines.push({ label: `Cedar pergola — ${input.timberType}`, detail: 'About a 12×14 ft open structure, posts and footings', low, high, trade: 'timber' });
         addOnTotal += Math.round((low + high) / 2);
       } else if (accent === 'gazebo') {
         const [low, high] = band(GAZEBO_LOW, GAZEBO_HIGH);
-        lines.push({ label: `Cedar gazebo — ${input.timberType}`, detail: 'Modest solid-roof pavilion and footings', low, high });
+        lines.push({ label: `Cedar gazebo — ${input.timberType}`, detail: 'Modest solid-roof pavilion and footings', low, high, trade: 'timber' });
         addOnTotal += Math.round((low + high) / 2);
       } else if (accent === 'privacy_screen') {
         const length = Math.max(4, Math.round(input.privacyScreenLf || 16));
         const [low, high] = band(length * SCREEN_LOW_PER_LF, length * SCREEN_HIGH_PER_LF);
-        lines.push({ label: 'Cedar privacy screen', detail: `${length} linear ft, about 6 ft tall`, low, high });
+        lines.push({ label: 'Cedar privacy screen', detail: `${length} linear ft, about 6 ft tall`, low, high, trade: 'timber' });
         addOnTotal += Math.round((low + high) / 2);
       } else if (accent === 'timber_steps') {
         const steps = Math.max(1, Math.round(input.timberStepCount || 4));
         const [low, high] = band(steps * TIMBER_STEP_LOW, steps * TIMBER_STEP_HIGH);
-        lines.push({ label: `Cedar steps — ${input.timberType}`, detail: `${steps} steps`, low, high });
+        lines.push({ label: `Cedar steps — ${input.timberType}`, detail: `${steps} steps`, low, high, trade: 'timber' });
         addOnTotal += Math.round((low + high) / 2);
       } else if (accent === 'timber_bench') {
         const [low, high] = band(BENCH_LOW, BENCH_HIGH);
-        lines.push({ label: `Cedar bench — ${input.timberType}`, detail: 'Built-in bench at the stone', low, high });
+        lines.push({ label: `Cedar bench — ${input.timberType}`, detail: 'Built-in bench at the stone', low, high, trade: 'timber' });
+        addOnTotal += Math.round((low + high) / 2);
+      } else if (accent === 'timber_mantel') {
+        const [low, high] = band(INDOOR_MANTEL_LOW, INDOOR_MANTEL_HIGH);
+        lines.push({ label: `Timber mantel — ${input.timberType}`, detail: 'Installed on the existing fireplace', low, high, trade: 'timber' });
         addOnTotal += Math.round((low + high) / 2);
       }
     }
   }
 
-  const low = lines.reduce((sum, line) => sum + line.low, 0);
-  const high = lines.reduce((sum, line) => sum + line.high, 0);
+  const stoneLow = lines.reduce((sum, line) => sum + (line.trade === 'stone' ? line.low : 0), 0);
+  const stoneHigh = lines.reduce((sum, line) => sum + (line.trade === 'stone' ? line.high : 0), 0);
+  const timberLow = lines.reduce((sum, line) => sum + (line.trade === 'timber' ? line.low : 0), 0);
+  const timberHigh = lines.reduce((sum, line) => sum + (line.trade === 'timber' ? line.high : 0), 0);
+  const low = stoneLow + timberLow;
+  const high = stoneHigh + timberHigh;
   const lineItems: EstimateLineItem[] = lines.map((line) => ({
     label: line.label,
     detail: line.detail,
@@ -807,6 +924,10 @@ export function calculateEstimate(input: EstimateInput): Estimate {
     sqft,
     cornerLinearFt: 0,
     addOnTotal,
+    stoneLow,
+    stoneHigh,
+    timberLow,
+    timberHigh,
   };
 }
 
@@ -857,12 +978,28 @@ export function leadBudgetWindow(lead: { estimate?: Estimate; budget: BudgetTier
 
 export function formatRange(low: number, high: number): string {
   const money = (value: number) => `$${Math.round(value).toLocaleString('en-CA')}`;
-  if (high >= 50000) return `${money(low)} – ${money(high)}`;
   return `${money(low)} – ${money(high)}`;
+}
+
+export function tradeSplitLines(estimate: { stoneLow?: number; stoneHigh?: number; timberLow?: number; timberHigh?: number }): { label: string; value: string }[] {
+  const lines: { label: string; value: string }[] = [];
+  if ((estimate.stoneLow ?? 0) > 0 || (estimate.stoneHigh ?? 0) > 0) {
+    lines.push({ label: 'Stone work', value: formatRange(estimate.stoneLow ?? 0, estimate.stoneHigh ?? 0) });
+  }
+  if ((estimate.timberLow ?? 0) > 0 || (estimate.timberHigh ?? 0) > 0) {
+    lines.push({ label: 'Timber work', value: formatRange(estimate.timberLow ?? 0, estimate.timberHigh ?? 0) });
+  }
+  return lines;
 }
 
 export const LAWN_ILLUSTRATION_NOTE =
   'Lawn and planting shown for illustration; landscaping not included in estimate';
+
+export const INDOOR_SCOPE_NOTE =
+  'Gas, the firebox insert, permits, and chimney work are not included.';
+
+export const INDOOR_PHOTO_GUIDANCE =
+  'Stand back so the whole fireplace wall is in frame, straight on, lights on.';
 
 export const ESTIMATE_DISCLAIMER =
   'This is an estimate to plan the design. The final quote is confirmed after a site visit. It does not include GST, permits, or engineering for walls over 4 ft. A 6% design and reservation deposit is added when the bid is confirmed, and it is credited in full toward the project.';
@@ -918,6 +1055,10 @@ export function buildAuditedEstimate(vr: VerificationResult): Estimate {
     sqft: 0,
     cornerLinearFt: 0,
     addOnTotal: 0,
+    stoneLow: total,
+    stoneHigh: total,
+    timberLow: 0,
+    timberHigh: 0,
     audited: true,
   };
 }
@@ -940,7 +1081,7 @@ export function constrainEstimateToBudget(estimate: Estimate, lowOrTier: number 
 export function projectTypeLabel(pt: ProjectType): string {
   const stone = STONE_JOBS.find((job) => job.id === pt);
   if (stone) return stone.label;
-  const accent = TIMBER_ACCENTS.find((item) => item.id === pt);
+  const accent = [...TIMBER_ACCENTS, ...INDOOR_TIMBER_ACCENTS].find((item) => item.id === pt);
   if (accent) return accent.label;
   const timber = TIMBER_PROJECT_TYPES.find((item) => item.id === pt);
   if (timber) return timber.label;
@@ -1035,6 +1176,7 @@ function accentHighCost(accent: TimberAccent, screenLf: number, stepCount: numbe
     case 'privacy_screen': return Math.max(4, screenLf) * SCREEN_HIGH_PER_LF;
     case 'timber_steps': return Math.max(1, stepCount) * TIMBER_STEP_HIGH;
     case 'timber_bench': return BENCH_HIGH;
+    case 'timber_mantel': return INDOOR_MANTEL_HIGH;
   }
 }
 

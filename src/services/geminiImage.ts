@@ -18,6 +18,7 @@ import type {
   CrossCraftAddOn,
   TimberAccent,
   ProjectScope,
+  ProjectSetting,
   VerificationResult,
 } from '@/lib/pricing';
 import { projectTypeLabel, stoneRate } from '@/lib/pricing';
@@ -33,6 +34,7 @@ export interface TransformParams {
   originalImageBase64: string;
   designMode: DesignMode;
   craftMode: CraftMode;
+  setting?: ProjectSetting;
   craftBalance: string;
   craft: Craft;
   projectType: ProjectType;
@@ -75,6 +77,7 @@ export function toConceptPromptInput(params: TransformParams): ConceptPromptInpu
   }));
   return {
     designMode: 'auto',
+    setting: params.setting === 'indoor' ? 'indoor' : 'outdoor',
     craftMode: params.craftMode === 'harmony' ? 'harmony' : 'stone',
     projectLabel: projectTypeLabel(params.projectType).toLowerCase(),
     projectSqft: params.projectSqft,
