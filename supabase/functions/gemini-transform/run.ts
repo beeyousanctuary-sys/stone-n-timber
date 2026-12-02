@@ -1,8 +1,6 @@
 import {
   buildConceptPrompt,
   buildScopeCritiquePrompt,
-  colourForStone,
-  correctionSuffix,
   type ConceptPromptInput,
 } from "./prompt.ts";
 
@@ -75,7 +73,7 @@ export function promptInputFromBody(body: Record<string, unknown>): ConceptPromp
       label: labels[job] ?? String(row.label ?? job),
       sqft: Number(row.sqft) || 0,
       stoneLabel,
-      colour: colourForStone(stoneLabel, typeof row.colour === "string" ? row.colour : undefined),
+      colour: String(row.colour ?? row.color ?? ""),
       lengthFt: optionalNumber(row.lengthFt),
       heightFt: optionalNumber(row.heightFt),
       linearFt: optionalNumber(row.linearFt),
@@ -107,6 +105,7 @@ export function promptInputFromBody(body: Record<string, unknown>): ConceptPromp
     estimateLow: Number(body.estimateLow) || 0,
     estimateHigh: Number(body.estimateHigh) || 0,
     notes: String(body.notes ?? ""),
+    palette: typeof body.palette === "string" ? body.palette : undefined,
     extraMaterials: extra.join(" "),
     coverage: body.coverage ? String(body.coverage) : undefined,
     ceiling: body.ceiling ? String(body.ceiling) : undefined,
@@ -158,6 +157,25 @@ interface Critique {
   readable: boolean;
 }
 
+function correctionFor(problems: string[]): string {
+  const named = (problems.length > 0 ? problems : ["A scoped piece was missing or not distinguishable."])
+    .map((problem) => `- ${problem}`)
+    .join("\n");
+  const lines = [
+    "The previous edit failed a check. Redo it from this original photograph.",
+    "Fix every problem named here:",
+    named,
+  ];
+  if (problems.some((problem) => /fence|boundary|gate/i.test(problem))) {
+    lines.push("CORRECTIVE LAYOUT: The path ended at a fence or boundary with no gate. Remove that dead end. Start the path at the house, deck, or entry in the foreground and end it at the patio and the fire pit. Do not aim the path at the back fence.");
+  }
+  if (problems.some((problem) => /colour|color/i.test(problem))) {
+    lines.push("CORRECTIVE COLOUR: The stone colour is wrong. Repaint every listed piece to its COLOUR LOCK. For a warm buff or mica sandstone palette, use warm golden buff, tan and brown tones with mica sparkle. No dark grey, charcoal, or black stone.");
+  }
+  lines.push("Keep each piece at the stated square footage. A pathway stays about 4 feet wide with lawn on both long sides. A pergola has an open slatted roof. A gazebo has a solid roof. Put either one on the new stone. Leave the house, fence, trees, chairs, and camera as photographed.");
+  return lines.join("\n");
+}
+
 function readCritique(text: string): Critique {
   const jsonMatch = text.match(/\{[\s\S]*\}/);
   if (!jsonMatch) {
@@ -170,15 +188,22 @@ function readCritique(text: string): Critique {
       problems?: unknown;
       missing?: unknown;
       missingAccents?: unknown;
+      pathEndsAtFence?: boolean;
+      colourMatches?: boolean;
     };
     const problems = Array.isArray(parsed.problems) ? parsed.problems.map((item) => String(item)).filter(Boolean) : [];
     const missing = Array.isArray(parsed.missing) ? parsed.missing.map((item) => `Missing: ${item}`) : [];
     const accents = Array.isArray(parsed.missingAccents) ? parsed.missingAccents.map((item) => `Missing: ${item}`) : [];
+    const critiqueText = typeof parsed.critique === "string" ? parsed.critique.trim() : "";
+    const pathEndsAtFence = parsed.pathEndsAtFence === true
+      || /path (ends|dead-ends|terminates|runs|goes) (straight )?(at|to|into) (a |the )?(fence|boundary|property line)/i.test(critiqueText);
+    const colourMatches = parsed.colourMatches !== false;
     const named = [...missing, ...accents, ...problems];
-    const passed = parsed.passed === true && named.length === 0;
-    const critique = typeof parsed.critique === "string" && parsed.critique.trim()
-      ? parsed.critique.trim()
-      : (passed ? "Scoped to the requested area." : "A scoped piece was missing or not distinguishable.");
+    if (pathEndsAtFence) named.push("The path ends at a fence or boundary with no gate.");
+    if (!colourMatches) named.push("The stone colour does not match the selected stone.");
+    const passed = parsed.passed === true && !pathEndsAtFence && colourMatches && named.length === 0;
+    const critique = critiqueText
+      || (passed ? "Scoped to the requested area." : "The edit missed the layout or the stone colour.");
     return {
       passed,
       critique,
@@ -324,7 +349,7 @@ export async function runTransform(
   if (hasScope) {
     let verdict = await critiqueImage(generated);
     for (let attempt = 0; attempt < CHECK_RETRIES && !verdict.passed && verdict.readable; attempt += 1) {
-      const corrected = await generate(`${engineeredPrompt}\n\n${correctionSuffix(verdict.problems)}`, 0.2);
+      const corrected = await generate(`${engineeredPrompt}\n\n${correctionFor(verdict.problems)}`, 0.2);
       verification.retries = attempt + 1;
       if (!corrected) break;
       generated = corrected;

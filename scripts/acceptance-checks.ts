@@ -1,15 +1,20 @@
 import { computeCommission, STONE_TIMBER_FEE } from '../src/lib/commissionMath.ts';
 import { calculateEstimate, fitToBudget, shrinkToBudget, changesVersus, scopeFromBand, OFFERED_CRAFT_MODES, stonesForJob, stoneForPalette, stoneRate, pavingVolumeFactor, projectTypeLabel, ceilingSqft, projectsForSetting, accentsForSetting, type EstimateInput, type StoneJob, type StoneType, type TimberAccent } from '../src/lib/pricing.ts';
-import { buildConceptPrompt, buildScopeCritiquePrompt, colourForStone, STONE_COLOUR } from '../supabase/functions/gemini-transform/prompt.ts';
-import { promptInputFromBody } from '../supabase/functions/gemini-transform/run.ts';
+import { buildConceptPrompt, buildScopeCritiquePrompt } from '../supabase/functions/gemini-transform/prompt.ts';
+import { STONE_COLOURS } from '../supabase/functions/gemini-transform/stoneColour.ts';
 import { reviewPhoto } from '../src/lib/photoCheck.ts';
 import { designShareUrl } from '../src/lib/shareDesign.ts';
 import { DAILY_DESIGN_LIMIT_COPY, isDailyDesignLimit } from '../src/lib/designLimit.ts';
 import { briefForLead, JOB_LABEL, materialPrefsForLead } from '../supabase/functions/submit-lead/leadPrefs.ts';
 import { JOB_LABEL as workflowJobLabels, labelForJob } from '../supabase/functions/lead-workflow/jobLabels.ts';
 import { clientCanSeeQuote as edgeCanSeeQuote } from '../supabase/functions/lead-workflow/clientQuote.ts';
-import { canTransition, clientCanSeeQuote, depositForQuote, checkoutOffer, leadStatusLabel, masonCanQuote, quoteClosedMessage, quoteRequestHeading, authRedirect, isAdminEmail, parseAllowlist, PARTNER_TERMS, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL } from '../src/lib/quoteFlow.ts';
+import { canTransition, clientCanSeeQuote, depositForQuote, checkoutOffer, leadStatusLabel, masonCanQuote, quoteClosedMessage, quoteRequestHeading, authRedirect, isAdminEmail, parseAllowlist, PARTNER_TERMS, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL, validContactEmail, validPhone, impliedDepositCopy, depositComesOff, PREPARING_QUOTE } from '../src/lib/quoteFlow.ts';
+import { planClientMail, preparingLetter, priceReadyLetter, reminderLetter, depositCentsFromQuote } from '../supabase/functions/lead-workflow/clientMail.ts';
+import { parseMasonContact, tradesForClient, validContactEmail as edgeEmail, validPhone as edgePhone } from '../supabase/functions/lead-workflow/contact.ts';
+import { adminConnectMail, adminRecipients } from '../supabase/functions/stripe-webhook/depositNotice.ts';
 import { destinationAfterAuth, readAuthCallback } from '../src/lib/authCallback.ts';
+import { commitCustomMeasure } from '../src/lib/customSize.ts';
+import { conceptPath, storageSignUrl } from '../supabase/functions/lead-workflow/signedPhoto.ts';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -152,25 +157,22 @@ if (/build one stone fire pit and a stone apron/i.test(seated)) throw new Error(
 if (!/do not add a separate stone apron/i.test(seated)) throw new Error('the prompt should say the patio is the fire pit base');
 if (!/do not add a stone plinth/i.test(seated)) throw new Error('a timber bench must not gain a stone base in the render');
 if (!/do not add extra stone along the patio edge/i.test(seated)) throw new Error('a path and a patio must not grow an extra paved edge');
-if (!/out in the yard/i.test(seated) || !/4 feet wide/i.test(seated) || !/10 feet long/i.test(seated) || !/both long sides/i.test(seated)) {
-  throw new Error('a pathway must be a separate 4-foot walk to a patio out in the yard');
+if (!/never dead-ends at a fence/i.test(seated) || !/adjacent to the house or the main exit/i.test(seated)) {
+  throw new Error('the layout prompt must connect the path and keep the patio by the house');
 }
-if (/adjacent to the house or the main exit/i.test(seated)) {
-  throw new Error('a patio with a pathway must not be pulled against the house');
+if (!/4 feet wide/i.test(seated) || !/10 feet long/i.test(seated) || !/both long sides/i.test(seated)) {
+  throw new Error('a 40 sq ft pathway must stay a 4-foot walk with lawn on both sides');
 }
-if (!/never dead-ends at a fence/i.test(seated)) {
-  throw new Error('a pathway must not dead-end at a fence');
+if (!/open slatted roof/i.test(mixed) || !/solid roof/i.test(mixed)) {
+  throw new Error('a gazebo prompt must name a solid roof and say it is not an open slatted pergola');
 }
 if (!/about 3 metres clear/i.test(seated) || !/benches face the fire pit or the view/i.test(seated)) {
   throw new Error('the layout prompt must place the fire pit and the bench');
 }
-if (!/heritage grey/i.test(seated)) {
-  throw new Error('the seated prompt should keep the stone colour it was given');
-}
-const pathCheck = buildScopeCritiquePrompt({
+if (!/does not connect two features or an entry/i.test(buildScopeCritiquePrompt({
   craftMode: 'harmony',
   projects: [{ label: 'pathway', sqft: 40, stoneLabel: 'BC Basalt Flagstone', colour: 'dark charcoal' }, { label: 'patio', sqft: 120, stoneLabel: 'BC Basalt Flagstone', colour: 'dark charcoal' }],
-  timberAccents: ['pergola'],
+  timberAccents: [],
   timberType: 'Live-Edge Western Red Cedar',
   timberTone: 'Natural Cedar',
   privacyScreenLf: 16,
@@ -178,36 +180,57 @@ const pathCheck = buildScopeCritiquePrompt({
   estimateLow: 8_000,
   estimateHigh: 14_000,
   notes: '',
-});
-for (const phrase of ['both long sides', 'open slatted roof', 'out in the yard', 'no gate', 'dark charcoal']) {
-  if (!pathCheck.toLowerCase().includes(phrase.toLowerCase())) throw new Error(`the checker should name: ${phrase}`);
-}
-const gazeboCheck = buildScopeCritiquePrompt({
+}))) throw new Error('the checker should flag a pathway that does not connect');
+const micaPrompt = buildConceptPrompt({
   craftMode: 'harmony',
-  projects: [{ label: 'patio', sqft: 120, stoneLabel: 'Rundle Flagstone', colour: 'warm buff and tan' }],
-  timberAccents: ['gazebo'],
+  palette: 'warm',
+  projects: [
+    { label: 'patio', sqft: 120, stoneLabel: 'Mica Sandstone Flagstone', colour: 'the natural colour of that stone' },
+    { label: 'pathway', sqft: 40, stoneLabel: 'Mica Sandstone Flagstone', colour: '' },
+    { label: 'fire pit', sqft: 40, stoneLabel: 'Mica Sandstone Flagstone', colour: '' },
+    { label: 'retaining wall', sqft: 32, stoneLabel: 'BC Fieldstone & River Rock', colour: '' },
+  ],
+  timberAccents: ['timber_bench', 'pergola'],
   timberType: 'Live-Edge Western Red Cedar',
   timberTone: 'Natural Cedar',
   privacyScreenLf: 16,
   timberStepCount: 4,
-  estimateLow: 8_000,
-  estimateHigh: 14_000,
+  estimateLow: 12_000,
+  estimateHigh: 22_000,
   notes: '',
 });
-if (!/solid roof/i.test(gazeboCheck) || !/open-slatted/i.test(gazeboCheck)) {
-  throw new Error('the checker should reject a gazebo drawn as a pergola');
+if (micaPrompt.indexOf('HARD LAYOUT CONSTRAINTS') < 0 || micaPrompt.indexOf('HARD LAYOUT CONSTRAINTS') > micaPrompt.indexOf('SCOPE:')) {
+  throw new Error('layout constraints must come before the scope list');
 }
-const resolved = promptInputFromBody({
-  projects: [{ job: 'pathway', sqft: 40, stone: 'Mica Sandstone Flagstone' }, { job: 'patio', sqft: 120, stone: 'Mica Sandstone Flagstone' }],
-  craftMode: 'stone',
+if (!micaPrompt.includes('warm golden buff') || !/no dark grey, charcoal, or black stone/i.test(micaPrompt)) {
+  throw new Error('warm mica stone must be described, with a ban on charcoal');
+}
+if (/keep it dark charcoal/i.test(micaPrompt) || /short run along the fence/i.test(micaPrompt)) {
+  throw new Error('a warm design must not ask for charcoal or a path along the fence');
+}
+if (!micaPrompt.includes('REQUIRED TIMBER: timber bench, pergola') || !micaPrompt.includes('retaining wall')) {
+  throw new Error('timber accents and the wall must stay in the prompt');
+}
+const micaCheck = buildScopeCritiquePrompt({
+  craftMode: 'harmony',
+  palette: 'warm',
+  projects: [{ label: 'pathway', sqft: 40, stoneLabel: 'Mica Sandstone Flagstone', colour: '' }],
+  timberAccents: ['timber_bench'],
+  timberType: 'Live-Edge Western Red Cedar',
+  timberTone: 'Natural Cedar',
+  privacyScreenLf: 16,
+  timberStepCount: 4,
+  estimateLow: 4_000,
+  estimateHigh: 8_000,
+  notes: '',
 });
-if (resolved.projects?.[0]?.colour !== 'gold, honey, and brown') {
-  throw new Error('the server prompt must fill the catalogue colour when the request omits it');
+if (!/does the path end at a fence or boundary without a gate/i.test(micaCheck) || !/colourMatches/.test(micaCheck)) {
+  throw new Error('the checker must ask whether the path ends at a fence and whether the colour matches');
 }
-if (resolved.projects?.[0]?.label !== 'stone pathway') throw new Error('pathway label drifted');
-for (const stone of Object.keys(STONE_COLOUR)) {
-  if (colourForStone(stone) !== stoneRate(stone as StoneType).colour) {
-    throw new Error(`colour words drifted for ${stone}`);
+for (const stone of ['BC Basalt Flagstone', 'Rundle Flagstone', 'San Juan Slate Flagstone', 'Mica Sandstone Flagstone', 'Haddington Island Flagstone', 'BC Basalt Wall Rock', 'Coastal Granite', 'BC Fieldstone & River Rock', 'Haddington Island Ashlar', 'Basalt Thin Veneer', 'Slate Ledger Veneer', 'Granite Thin Veneer', 'Cultured Stone Veneer', 'Basalt Slab Treads', 'Granite Slab Treads', 'BC Fieldstone Veneer', 'Rundle Thin Veneer', 'Granite Hearth Slab'] as StoneType[]) {
+  const described = STONE_COLOURS[stone];
+  if (!described || described.prompt.length < 20 || stoneRate(stone).colour !== described.prompt) {
+    throw new Error(`stone catalogue is missing an explicit prompt colour: ${stone}`);
   }
 }
 if (isDailyDesignLimit('Please try again tomorrow.') !== true || isDailyDesignLimit('The design could not be prepared.') !== false) {
@@ -635,6 +658,102 @@ const quoteBranch = workflow.slice(workflow.indexOf('if (audience === "quote")')
 if (!quoteBranch || /projectUrl|project_token/.test(quoteBranch) || !workflow.includes('return json(masonSafe({ ok: true, lead:')) {
   throw new Error('a mason quote response must not include the client project link');
 }
+if (!validContactEmail('jobs@harbourstone.example') || validContactEmail('not-an-email') || !validPhone('(250) 555-0148') || validPhone('555-0148')) {
+  throw new Error('mason contact needs a real email and a phone with at least 10 digits');
+}
+if (validContactEmail('jobs@harbourstone.example') !== edgeEmail('jobs@harbourstone.example') || validPhone('2505550148') !== edgePhone('2505550148')) {
+  throw new Error('the quote form and the server disagree on contact validation');
+}
+const missingCompany = parseMasonContact({ company: 'A', contactEmail: 'jobs@harbourstone.example', phone: '250-555-0148' });
+const goodContact = parseMasonContact({ company: 'Harbour Stone Co.', contactEmail: 'jobs@harbourstone.example', phone: '250-555-0148', address: '12 Wharf Street' });
+if (missingCompany.ok || !goodContact.ok) throw new Error('the server must require a company name, email, and phone');
+const hidden = tradesForClient(false, { tradesperson_company: 'Harbour Stone Co.', tradesperson_email: 'jobs@harbourstone.example', tradesperson_phone: '250-555-0148', tradesperson_address: '12 Wharf Street' });
+if (hidden.tradesCompany || hidden.tradesEmail || hidden.tradesPhone || hidden.tradesAddress) {
+  throw new Error('the client must not see mason contact before the deposit is paid');
+}
+const shown = tradesForClient(true, { tradesperson_company: 'Harbour Stone Co.', tradesperson_email: 'jobs@harbourstone.example', tradesperson_phone: '250-555-0148', tradesperson_address: '12 Wharf Street' });
+if (shown.tradesCompany !== 'Harbour Stone Co.' || shown.tradesEmail !== 'jobs@harbourstone.example' || !shown.tradesAddress.includes('Wharf')) {
+  throw new Error('after the deposit the client sees the mason company, email, phone, and address');
+}
+const notice = adminConnectMail({ origin: 'https://example.com', token: 'connect-token', clientName: 'Alex Morgan' });
+if (!notice.html.includes('https://example.com/connect/connect-token') || /\/project\//.test(notice.html)) {
+  throw new Error('the admin deposit email must carry the mason connected link and not the client project link');
+}
+if (adminRecipients('BeeyouSanctuary@gmail.com, other@example.com', 'fallback@example.com').join(',') !== 'beeyousanctuary@gmail.com,other@example.com') {
+  throw new Error('deposit mail should go to ADMIN_EMAILS');
+}
+const contactMigration = readFileSync(new URL('../supabase/migrations/20261202223000_mason_contact.sql', import.meta.url), 'utf8');
+if (!/tradesperson_company/.test(contactMigration) || !/mason_connect_token/.test(contactMigration)) {
+  throw new Error('mason contact needs an idempotent company column and a connect token');
+}
+if (!workflow.includes('parseMasonContact') || !workflow.includes('action === "connectGet"') || !workflow.includes('masonSafe({ lead: await present(lead, "connect"')) {
+  throw new Error('the connect link must be a separate token and must not return the client project link');
+}
+if (PREPARING_QUOTE !== 'Your local mason is preparing your quote') throw new Error('the project page heading drifted');
+if (depositComesOff('$1,920') !== "$1,920 today comes off your local mason's final price.") throw new Error('the deposit credit line drifted');
+const implied = impliedDepositCopy(12_000, 20_000);
+if (!implied.includes('$720') || !implied.includes('$1,200') || !implied.includes('credited in full') || /\bfee\b/i.test(implied)) {
+  throw new Error(`the concept screen should show the 6% deposit range: ${implied}`);
+}
+const ready = priceReadyLetter({ email: 'alex@example.com', projectUrl: 'https://example.com/project/abc', depositCents: depositCentsFromQuote(1_200_000) });
+if (!ready.subject.includes('$720') || /\bfee\b/i.test(ready.subject + ready.html) || !ready.html.includes('https://example.com/project/abc')) {
+  throw new Error('the price-ready email needs the deposit in the subject and the project link');
+}
+const preparing = preparingLetter({ email: 'alex@example.com', projectUrl: 'https://example.com/project/abc' });
+if (preparing.subject !== PREPARING_QUOTE || !preparing.html.includes(PREPARING_QUOTE)) throw new Error('the brief email should match the project page');
+const reminder = reminderLetter({ email: 'alex@example.com', projectUrl: 'https://example.com/project/abc', depositCents: 72_000 });
+if (/\bfee\b/i.test(reminder.html) || reminder.html.includes('mason@')) throw new Error('the reminder is for the client only');
+const forward = planClientMail({
+  letter: preparing,
+  mailFrom: '',
+  resendKey: 'test-key',
+  adminEmails: 'Owner@Example.com',
+  notifyFallback: 'fallback@example.com',
+});
+if (forward.mode !== 'forward' || forward.subject !== `Forward to client: ${PREPARING_QUOTE}` || !forward.html.startsWith('<p><strong>Forward this email to alex@example.com</strong></p>') || !forward.html.endsWith(preparing.html) || forward.to.join(',') !== 'owner@example.com') {
+  throw new Error('without MAIL_FROM the admin gets a ready-to-forward copy');
+}
+const direct = planClientMail({
+  letter: ready,
+  mailFrom: 'Stone & Timber <hello@stoneandtimber.example>',
+  resendKey: 'test-key',
+  adminEmails: 'owner@example.com',
+  notifyFallback: 'fallback@example.com',
+});
+if (direct.mode !== 'client' || direct.to.join(',') !== 'alex@example.com' || direct.subject !== ready.subject || direct.html !== ready.html) {
+  throw new Error('a configured MAIL_FROM sends the letter straight to the client');
+}
+const unsent = planClientMail({ letter: ready, mailFrom: '', resendKey: '', adminEmails: '', notifyFallback: '' });
+if (unsent.mode !== 'unsent') throw new Error('missing mail config should not pretend the email was sent');
+const mailCopies = [
+  '../supabase/functions/submit-lead/clientMail.ts',
+  '../supabase/functions/stripe-webhook/clientMail.ts',
+  '../supabase/functions/deposit-reminder/clientMail.ts',
+].map((path) => readFileSync(new URL(path, import.meta.url), 'utf8'));
+const canonicalMail = readFileSync(new URL('../supabase/functions/lead-workflow/clientMail.ts', import.meta.url), 'utf8');
+if (mailCopies.some((copy) => copy !== canonicalMail)) throw new Error('client mail helper copies drifted');
+const reminderMigration = readFileSync(new URL('../supabase/migrations/20261202234500_deposit_reminder.sql', import.meta.url), 'utf8');
+if (!/add column if not exists deposit_reminder_sent_at/i.test(reminderMigration)) throw new Error('the reminder needs an idempotent timestamp');
+const reminderCron = readFileSync(new URL('../supabase/migrations/20261203010000_deposit_reminder_cron.sql', import.meta.url), 'utf8');
+if (!reminderCron.includes('https://khxlznvrdtrntyrxgxde.supabase.co/functions/v1/deposit-reminder') || !reminderCron.includes('vault.decrypted_secrets') || !reminderCron.includes("name = 'deposit_reminder_secret'") || !reminderCron.includes('x-reminder-secret') || !reminderCron.includes('cron.schedule')) {
+  throw new Error('the reminder cron must call the project function with the Vault secret');
+}
+if (/alter database/i.test(reminderCron) || !/secret is null/.test(reminderCron)) {
+  throw new Error('the reminder cron must skip when the Vault secret is missing and must not need superuser settings');
+}
+const reminderFn = readFileSync(new URL('../supabase/functions/deposit-reminder/index.ts', import.meta.url), 'utf8');
+if (!reminderFn.includes('x-reminder-secret') || !reminderFn.includes('deposit_reminder_sent_at') || reminderFn.includes('mason_email')) {
+  throw new Error('the reminder must be secret-gated, sent once, and must not email the mason');
+}
+if (commitCustomMeasure('120', 20, 2000) !== 120) throw new Error('a typed 120 must stay 120');
+if (commitCustomMeasure('1', 20, 2000) !== 20 || commitCustomMeasure('9000', 20, 2000) !== 2000) throw new Error('custom sizes clamp only to the min and max');
+if (commitCustomMeasure('', 20, 2000) !== null || commitCustomMeasure('12', 20, 2000) !== 20) throw new Error('an unfinished custom size should not invent a preset');
+const signed = storageSignUrl('https://example.supabase.co', '/object/sign/lead-photos/id/concept.jpg?token=ab+cd');
+if (!signed.startsWith('https://example.supabase.co/storage/v1/object/sign/') || !signed.includes('token=ab%2Bcd')) {
+  throw new Error('signed photo URLs must keep the storage token');
+}
+if (conceptPath(null, ['a/before.jpg', 'a/concept.jpg']) !== 'a/concept.jpg') throw new Error('the design photo can live beside the before photo');
+if (conceptPath('a/concept.webp', ['a/before.jpg', 'a/other.jpg']) !== 'a/concept.webp') throw new Error('the named design path wins');
 if (!quoteClosedMessage('booked').includes('already booked')) {
   throw new Error('a booked quote link needs a plain message');
 }

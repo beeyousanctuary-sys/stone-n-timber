@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { commitCustomMeasure } from '@/lib/customSize';
 import {
   Upload, X, Image as ImageIcon, Hammer, Mountain, TreePine, Palette, Ruler,
   MapPin, ChevronRight, ArrowRight, AlertCircle, Check,
@@ -501,14 +502,43 @@ const CustomSize: React.FC<{ project: ProjectScope; updateProject: (job: StoneJo
   return <NumberField label="Area (sq ft)" value={project.sqft} min={20} max={2000} onChange={(sqft) => updateProject(project.job, { sqft, band: 'custom' })} />;
 };
 
-const NumberField: React.FC<{ label: string; value: number; min: number; max: number; onChange: (value: number) => void }> = ({ label, value, min, max, onChange }) => (
-  <label className="block">
-    <span className="text-[11px] text-stone-400 uppercase tracking-wider">{label}</span>
-    <input type="number" min={min} max={max} value={value}
-      onChange={(e) => onChange(Math.min(max, Math.max(min, Math.round(Number(e.target.value) || min))))}
-      className="mt-1.5 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm" />
-  </label>
-);
+const NumberField: React.FC<{ label: string; value: number; min: number; max: number; onChange: (value: number) => void }> = ({ label, value, min, max, onChange }) => {
+  const [text, setText] = useState(String(value));
+  const [focused, setFocused] = useState(false);
+  useEffect(() => {
+    if (!focused) setText(String(value));
+  }, [value, focused]);
+  const commit = () => {
+    const next = commitCustomMeasure(text, min, max);
+    setFocused(false);
+    if (next == null) {
+      setText(String(value));
+      return;
+    }
+    setText(String(next));
+    if (next !== value) onChange(next);
+  };
+  return (
+    <label className="block">
+      <span className="text-[11px] text-stone-400 uppercase tracking-wider">{label}</span>
+      <input
+        type="text"
+        inputMode="numeric"
+        value={text}
+        onFocus={() => setFocused(true)}
+        onChange={(event) => {
+          const next = event.target.value;
+          if (next === '' || /^\d+$/.test(next)) setText(next);
+        }}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') event.currentTarget.blur();
+        }}
+        className="mt-1.5 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm"
+      />
+    </label>
+  );
+};
 
 const Section: React.FC<{ title: string; icon: React.ReactNode; children: React.ReactNode }> = ({ title, icon, children }) => (
   <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-3">

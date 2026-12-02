@@ -1,4 +1,11 @@
 import { computeCommission, dollarsToCents, centsToDollars, STONE_TIMBER_FEE } from './commissionMath.ts';
+import { STONE_COLOURS } from '../../supabase/functions/gemini-transform/stoneColour.ts';
+
+function catalogueColour(id: string): string {
+  const found = STONE_COLOURS[id];
+  if (!found) throw new Error(`missing stone colour: ${id}`);
+  return found.prompt;
+}
 
 // ============================================================ //
 // CRAFT, JOBS, AND STONE                                      //
@@ -463,6 +470,13 @@ export function paletteLabel(id: PaletteId): string {
   return PALETTES.find((item) => item.id === id)?.label ?? id;
 }
 
+export function colorProfileForPalette(palette: PaletteId): ColorProfile {
+  if (palette === 'warm' || palette === 'coastal') return 'Warm Island Amber & Earth';
+  if (palette === 'cool') return 'Glacier White & Mist';
+  if (palette === 'heritage') return 'Natural Pacific Driftwood';
+  return 'Coastal Charcoal / Basalt';
+}
+
 export interface StoneRate {
   id: StoneType;
   use: StoneUse;
@@ -478,24 +492,24 @@ export interface StoneRate {
 // Sources and the reasoning for each band are in docs/pricing.md.
 // Swatches in public/stones/ are original reference textures, one per stone.
 export const STONE_RATES: StoneRate[] = [
-  { id: 'BC Basalt Flagstone', use: 'flagstone', thumbnail: '/stones/basalt-flagstone.jpg', note: 'Squamish-corridor basalt, sold as flagstone and stepping stone.', colour: 'dark charcoal, nearly black-grey', low: 58, high: 82 },
-  { id: 'Rundle Flagstone', use: 'flagstone', thumbnail: '/stones/rundle-flagstone.jpg', note: 'Buff Canmore sandstone. BC yards bring it in for patios. Not an Island quarry.', colour: 'warm buff and tan', low: 48, high: 74 },
-  { id: 'San Juan Slate Flagstone', use: 'flagstone', thumbnail: '/stones/slate-flagstone.jpg', note: 'Canadian slate flagstone stocked with the other patio stone.', colour: 'cool blue-grey', low: 52, high: 80 },
-  { id: 'Mica Sandstone Flagstone', use: 'flagstone', thumbnail: '/stones/mica-sandstone.jpg', note: 'Gold and brown mica flagstone (the Cowboy Coffee, Gold Rush, and Sockeye family).', colour: 'gold, honey, and brown', low: 46, high: 72 },
-  { id: 'Haddington Island Flagstone', use: 'flagstone', thumbnail: '/stones/haddington-flagstone.jpg', note: 'Warm grey andesite. A specialty order through Adera in Burnaby, not a yard pallet.', colour: 'warm grey-beige, fine grained, not black', low: 78, high: 115 },
-  { id: 'BC Basalt Wall Rock', use: 'wall', thumbnail: '/stones/basalt-wall.jpg', note: 'Split basalt wallstone quarried in southwest B.C., for walls and beds.', colour: 'grey with brown and golden weathered faces', low: 68, high: 112 },
-  { id: 'Coastal Granite', use: 'wall', thumbnail: '/stones/granite-boulders.jpg', note: 'Local granite boulders from the Squamish corridor and Hardy Island granite.', colour: 'salt-and-pepper speckled grey', low: 75, high: 125 },
-  { id: 'BC Fieldstone & River Rock', use: 'wall', thumbnail: '/stones/river-rock.jpg', note: 'Rounded south-coast river rock and fieldstone for dry-stack walls and beds.', colour: 'rounded mixed grey, tan, and rust stones', low: 55, high: 95 },
-  { id: 'Haddington Island Ashlar', use: 'wall', thumbnail: '/stones/haddington-ashlar.jpg', note: 'Cut andesite blocks. Specialty architectural order, not a landscape-yard pallet.', colour: 'warm grey-beige cut blocks', low: 98, high: 160 },
-  { id: 'Basalt Thin Veneer', use: 'veneer', thumbnail: '/stones/basalt-veneer.jpg', note: 'Thin dark basalt ledgestone for a fireplace or kitchen face.', colour: 'dark charcoal stacked ledges', low: 48, high: 78 },
-  { id: 'Slate Ledger Veneer', use: 'veneer', thumbnail: '/stones/slate-veneer.jpg', note: 'Thin slate ledges for a surround.', colour: 'cool grey-green thin ledges', low: 46, high: 76 },
-  { id: 'Granite Thin Veneer', use: 'veneer', thumbnail: '/stones/granite-veneer.jpg', note: 'Thin speckled granite face.', colour: 'salt-and-pepper speckled grey', low: 52, high: 84 },
-  { id: 'Cultured Stone Veneer', use: 'veneer', thumbnail: '/stones/cultured-veneer.jpg', note: 'Manufactured veneer from building suppliers. Cladding only, not a structural wall.', colour: 'uniform tan and light grey manufactured split face', low: 36, high: 58 },
-  { id: 'Basalt Slab Treads', use: 'tread', thumbnail: '/stones/basalt-treads.jpg', note: 'Thick sawn basalt treads. Yards cut steps and risers from the same basalt.', colour: 'dark charcoal slab treads', low: 90, high: 135 },
-  { id: 'Granite Slab Treads', use: 'tread', thumbnail: '/stones/granite-treads.jpg', note: 'Thick speckled granite treads.', colour: 'salt-and-pepper speckled grey slab treads', low: 95, high: 145 },
-  { id: 'BC Fieldstone Veneer', use: 'indoor_veneer', thumbnail: '/stones/river-rock.jpg', note: 'Thin fieldstone veneer for an indoor fireplace wall.', colour: 'rounded mixed grey, tan, and rust stones', low: 55, high: 85 },
-  { id: 'Rundle Thin Veneer', use: 'indoor_veneer', thumbnail: '/stones/rundle-flagstone.jpg', note: 'Thin buff Rundle ledges for an indoor surround.', colour: 'warm buff and tan thin ledges', low: 48, high: 78 },
-  { id: 'Granite Hearth Slab', use: 'hearth', thumbnail: '/stones/granite-treads.jpg', note: 'A sawn granite slab for an indoor hearth.', colour: 'salt-and-pepper speckled grey slab', low: 0, high: 0 },
+  { id: 'BC Basalt Flagstone', use: 'flagstone', thumbnail: '/stones/basalt-flagstone.jpg', note: 'Squamish-corridor basalt, sold as flagstone and stepping stone.', colour: catalogueColour('BC Basalt Flagstone'), low: 58, high: 82 },
+  { id: 'Rundle Flagstone', use: 'flagstone', thumbnail: '/stones/rundle-flagstone.jpg', note: 'Buff Canmore sandstone. BC yards bring it in for patios. Not an Island quarry.', colour: catalogueColour('Rundle Flagstone'), low: 48, high: 74 },
+  { id: 'San Juan Slate Flagstone', use: 'flagstone', thumbnail: '/stones/slate-flagstone.jpg', note: 'Canadian slate flagstone stocked with the other patio stone.', colour: catalogueColour('San Juan Slate Flagstone'), low: 52, high: 80 },
+  { id: 'Mica Sandstone Flagstone', use: 'flagstone', thumbnail: '/stones/mica-sandstone.jpg', note: 'Gold and brown mica flagstone (the Cowboy Coffee, Gold Rush, and Sockeye family).', colour: catalogueColour('Mica Sandstone Flagstone'), low: 46, high: 72 },
+  { id: 'Haddington Island Flagstone', use: 'flagstone', thumbnail: '/stones/haddington-flagstone.jpg', note: 'Warm grey andesite. A specialty order through Adera in Burnaby, not a yard pallet.', colour: catalogueColour('Haddington Island Flagstone'), low: 78, high: 115 },
+  { id: 'BC Basalt Wall Rock', use: 'wall', thumbnail: '/stones/basalt-wall.jpg', note: 'Split basalt wallstone quarried in southwest B.C., for walls and beds.', colour: catalogueColour('BC Basalt Wall Rock'), low: 68, high: 112 },
+  { id: 'Coastal Granite', use: 'wall', thumbnail: '/stones/granite-boulders.jpg', note: 'Local granite boulders from the Squamish corridor and Hardy Island granite.', colour: catalogueColour('Coastal Granite'), low: 75, high: 125 },
+  { id: 'BC Fieldstone & River Rock', use: 'wall', thumbnail: '/stones/river-rock.jpg', note: 'Rounded south-coast river rock and fieldstone for dry-stack walls and beds.', colour: catalogueColour('BC Fieldstone & River Rock'), low: 55, high: 95 },
+  { id: 'Haddington Island Ashlar', use: 'wall', thumbnail: '/stones/haddington-ashlar.jpg', note: 'Cut andesite blocks. Specialty architectural order, not a landscape-yard pallet.', colour: catalogueColour('Haddington Island Ashlar'), low: 98, high: 160 },
+  { id: 'Basalt Thin Veneer', use: 'veneer', thumbnail: '/stones/basalt-veneer.jpg', note: 'Thin dark basalt ledgestone for a fireplace or kitchen face.', colour: catalogueColour('Basalt Thin Veneer'), low: 48, high: 78 },
+  { id: 'Slate Ledger Veneer', use: 'veneer', thumbnail: '/stones/slate-veneer.jpg', note: 'Thin slate ledges for a surround.', colour: catalogueColour('Slate Ledger Veneer'), low: 46, high: 76 },
+  { id: 'Granite Thin Veneer', use: 'veneer', thumbnail: '/stones/granite-veneer.jpg', note: 'Thin speckled granite face.', colour: catalogueColour('Granite Thin Veneer'), low: 52, high: 84 },
+  { id: 'Cultured Stone Veneer', use: 'veneer', thumbnail: '/stones/cultured-veneer.jpg', note: 'Manufactured veneer from building suppliers. Cladding only, not a structural wall.', colour: catalogueColour('Cultured Stone Veneer'), low: 36, high: 58 },
+  { id: 'Basalt Slab Treads', use: 'tread', thumbnail: '/stones/basalt-treads.jpg', note: 'Thick sawn basalt treads. Yards cut steps and risers from the same basalt.', colour: catalogueColour('Basalt Slab Treads'), low: 90, high: 135 },
+  { id: 'Granite Slab Treads', use: 'tread', thumbnail: '/stones/granite-treads.jpg', note: 'Thick speckled granite treads.', colour: catalogueColour('Granite Slab Treads'), low: 95, high: 145 },
+  { id: 'BC Fieldstone Veneer', use: 'indoor_veneer', thumbnail: '/stones/river-rock.jpg', note: 'Thin fieldstone veneer for an indoor fireplace wall.', colour: catalogueColour('BC Fieldstone Veneer'), low: 55, high: 85 },
+  { id: 'Rundle Thin Veneer', use: 'indoor_veneer', thumbnail: '/stones/rundle-flagstone.jpg', note: 'Thin buff Rundle ledges for an indoor surround.', colour: catalogueColour('Rundle Thin Veneer'), low: 48, high: 78 },
+  { id: 'Granite Hearth Slab', use: 'hearth', thumbnail: '/stones/granite-treads.jpg', note: 'A sawn granite slab for an indoor hearth.', colour: catalogueColour('Granite Hearth Slab'), low: 0, high: 0 },
 ];
 
 const JOB_STONE_USE: Record<StoneJob, StoneUse> = {

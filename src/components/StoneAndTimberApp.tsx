@@ -92,6 +92,7 @@ import {
   COMFORT_BUDGETS,
   stoneForPalette,
   paletteLabel,
+  colorProfileForPalette,
   comfortBudgetLabel,
   fitToBudget,
   shrinkToBudget,
@@ -117,10 +118,10 @@ import { loadLeads, addLead, updateLeadInStorage } from '@/lib/storage';
 import { transformRoomImage } from '@/services/geminiImage';
 import { BrandLogo, STMonogram } from '@/components/BrandLogo';
 import { HomeownerForm } from '@/components/HomeownerForm';
-import { AdminHome, AdminLeadPage, ProjectPage, QuotePage } from '@/components/QuoteFlowPages';
+import { AdminHome, AdminLeadPage, ConnectPage, ProjectPage, QuotePage } from '@/components/QuoteFlowPages';
 import { quoteWorkflow } from '@/services/quoteApi';
 import { designShareUrl, DESIGN_SHARE_TEXT } from '@/lib/shareDesign';
-import { isAdminEmail } from '@/lib/quoteFlow';
+import { impliedDepositCopy, isAdminEmail } from '@/lib/quoteFlow';
 import { clearAuthReturn, destinationAfterAuth, establishSession, hasAuthCallback, peekAuthReturn } from '@/lib/authCallback';
 import type { Session } from '@supabase/supabase-js';
 import { EmailSignIn } from '@/components/EmailSignIn';
@@ -577,12 +578,13 @@ export const StoneAndTimberApp: React.FC = () => {
         estimateHigh: designEstimate.high,
         stoneType: designProjects[0]?.stone ?? leadStone,
         pavingType: designProjects[0]?.stone ?? leadStone,
+        palette,
         kitchenLayout,
         countertopType,
         mantelType: mantel,
         hearthType: hearth,
         timberType,
-        colorPalette: 'Coastal Charcoal / Basalt',
+        colorPalette: colorProfileForPalette(palette),
         stoneProfile: leadStone,
         timberTone,
         budgetTier: budgetTierForRange(designEstimate.high),
@@ -641,7 +643,7 @@ export const StoneAndTimberApp: React.FC = () => {
       mantelType: mantel,
       hearthType: hearth,
       timberType,
-      colorProfile: 'Coastal Charcoal / Basalt',
+      colorProfile: colorProfileForPalette(palette),
       stoneProfile: leadStone,
       timberTone,
       palette,
@@ -807,6 +809,8 @@ export const StoneAndTimberApp: React.FC = () => {
   const adminMatch = path.match(/^\/admin\/leads\/([^/]+)$/);
   const quoteMatch = path.match(/^\/quote\/([^/]+)$/);
   const projectMatch = path.match(/^\/project\/([^/]+)$/);
+  const connectMatch = path.match(/^\/connect\/([^/]+)$/);
+  if (connectMatch) return <ConnectPage token={decodeURIComponent(connectMatch[1])} />;
   if (adminMatch) {
     return <AdminLeadPage leadId={decodeURIComponent(adminMatch[1])} email={staffEmail} role={staffRole} authChecking={authChecking} />;
   }
@@ -1192,6 +1196,7 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
           <span className="text-[10px] bg-amber-500/15 text-amber-200 font-bold uppercase tracking-wider px-2.5 py-1 rounded-full">Estimate</span>
         </div>
         <h3 className="font-serif text-2xl font-bold text-amber-300">{formatRange(estimate.low, estimate.high)}</h3>
+        <p className="text-sm text-stone-200 leading-relaxed">{impliedDepositCopy(estimate.low, estimate.high)}</p>
         <div className="space-y-1">
           {estimate.lineItems.map((item) => (
             <div key={`${item.label}-${item.detail}`} className="flex justify-between gap-3 text-[11px]">

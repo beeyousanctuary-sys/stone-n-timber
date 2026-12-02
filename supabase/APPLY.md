@@ -39,7 +39,7 @@ Secrets:
 
 - `ADMIN_EMAILS` — comma-separated admin addresses. If it is empty, a signed-in user with `app_metadata.role = admin` is accepted.
 - `APP_ORIGIN` — set this to the published site URL after launch. If it is empty, or still a Bolt / webcontainer preview, email links use the browser's Origin header instead. The admin copy buttons use that same published origin when the server sends it, and `window.location.origin` otherwise. Optional matching client variable: `VITE_APP_ORIGIN`. Stripe webhook mail has no browser origin, so set `APP_ORIGIN` to the published URL before relying on those links. Client questions go to `stoneandtimbermarketplace@gmail.com`.
-- `MAIL_FROM` — optional. Defaults to `Stone & Timber <onboarding@resend.dev>`.
+- `MAIL_FROM` — leave empty until a domain is verified. Client emails then go to `ADMIN_EMAILS` as a ready-to-forward copy (`Forward to client: …`). Set it to `Stone & Timber <hello@yourdomain>` once Resend has verified the domain, and those emails go straight to the client. Admin notices still send from `onboarding@resend.dev` when this is empty.
 - `MAIL_REPLY_TO` — optional reply address, for a future Stone & Timber mailbox.
 - `RESEND_API_KEY` and `LEAD_NOTIFY_EMAIL` — already used for lead mail.
 - `STRIPE_SECRET_KEY` — Stripe secret key for Checkout. If it is missing, the client sees “Deposit payments opening soon, we'll contact you”.
@@ -48,6 +48,26 @@ Secrets:
 Stripe setup: create a Stripe account, add a CAD Checkout webhook for `checkout.session.completed` pointing at the `stripe-webhook` function, and set the two secrets. The partner 6% is recorded on the lead and billed outside the app.
 
 No other migration.
+
+## Client project mail and the 48-hour deposit reminder
+
+Apply `supabase/migrations/20261202234500_deposit_reminder.sql`. It adds `deposit_reminder_sent_at`.
+
+`pg_cron` and `pg_net` are already enabled. Deploy `deposit-reminder` with JWT verification off and set its function secret `REMINDER_SECRET`. Do not run `alter database postgres set app.deposit_reminder_url`: Bolt's database role is not a superuser, and that statement fails with `42501`.
+
+Store the same secret in Vault, then apply `supabase/migrations/20261203010000_deposit_reminder_cron.sql`. The migration calls `https://khxlznvrdtrntyrxgxde.supabase.co/functions/v1/deposit-reminder` hourly with header `x-reminder-secret`. The job reads the secret from Vault when it runs. If that Vault secret is missing, the migration does nothing.
+
+```sql
+select vault.create_secret('<REMINDER_SECRET>', 'deposit_reminder_secret');
+```
+
+Confirm the job after the migration:
+
+```sql
+select jobid, jobname, schedule, command from cron.job where jobname = 'deposit-reminder-hourly';
+```
+
+Redeploy `submit-lead`, `lead-workflow`, and `stripe-webhook`. Republish the client. `gemini-transform` is unchanged. `APP_ORIGIN` must be the published site so the reminder link is right.
 
 ## Redeploy after indoor fireplaces and the trade split
 

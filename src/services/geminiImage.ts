@@ -59,6 +59,7 @@ export interface TransformParams {
   budgetTier: BudgetTier;
   crossCraftAddOn: CrossCraftAddOn;
   notes: string;
+  palette?: string;
   coverage?: string;
   ceiling?: string;
   indoorStyle?: string;
@@ -81,10 +82,6 @@ export function toConceptPromptInput(params: TransformParams): ConceptPromptInpu
     sqft: project.sqft,
     stoneLabel: project.stone,
     colour: stoneRate(project.stone).colour,
-    lengthFt: project.lengthFt,
-    heightFt: project.heightFt,
-    linearFt: project.linearFt,
-    stepCount: project.stepCount,
   }));
   return {
     designMode: 'auto',
@@ -102,9 +99,8 @@ export function toConceptPromptInput(params: TransformParams): ConceptPromptInpu
     estimateLow: params.estimateLow,
     estimateHigh: params.estimateHigh,
     notes: params.notes,
+    palette: params.palette,
     extraMaterials: extra.join(' '),
-    mantelType: params.mantelType,
-    hearthType: params.hearthType,
     coverage: params.coverage,
     ceiling: params.ceiling,
     indoorStyle: params.indoorStyle,
@@ -126,17 +122,14 @@ export async function transformRoomImage(params: TransformParams): Promise<Trans
   if (anonKey) headers['Authorization'] = `Bearer ${anonKey}`;
 
   const contextualPrompt = buildContextualPrompt(params);
+  const projects = (params.projects ?? []).map((project) => ({
+    ...project,
+    colour: stoneRate(project.stone).colour,
+  }));
   const response = await fetch(apiUrl, {
     method: 'POST',
     headers,
-    body: JSON.stringify({
-      ...params,
-      projects: params.projects.map((project) => ({
-        ...project,
-        colour: stoneRate(project.stone).colour,
-      })),
-      contextualPrompt,
-    }),
+    body: JSON.stringify({ ...params, projects, palette: params.palette, contextualPrompt }),
   });
 
   if (!response.ok) {

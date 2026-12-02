@@ -1,5 +1,8 @@
 import { clientCanSeeQuote } from "./clientQuote.ts";
 import { labelForJob } from "./jobLabels.ts";
+import { deliverClientMail, priceReadyLetter } from "./clientMail.ts";
+import { conceptPath, storageSignUrl } from "./signedPhoto.ts";
+import { parseMasonContact, tradesForClient } from "./contact.ts";
 import { appOrigin, escapeHtml, money, sendMail } from "./mail.ts";
 import { stripeProvider } from "./payments.ts";
 
@@ -34,7 +37,7 @@ function canMove(from: string, to: string): boolean {
 function masonSafe(body: Record<string, unknown>): Record<string, unknown> {
   const safe: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(body)) {
-    if (key === "projectUrl" || key === "projectToken" || key === "project_token") continue;
+    if (key === "projectUrl" || key === "projectToken" || key === "project_token" || key === "connectUrl" || key === "mason_connect_token") continue;
     safe[key] = value && typeof value === "object" && !Array.isArray(value)
       ? masonSafe(value as Record<string, unknown>)
       : value;
@@ -98,21 +101,29 @@ async function patchLead(id: string, patch: Record<string, unknown>) {
 
 async function signPhoto(path: string | null): Promise<string> {
   if (!path) return "";
+  const clean = path.replace(/^\/+/, "").replace(/^lead-photos\//, "");
   const { url, key } = service();
-  const res = await fetch(`${url}/storage/v1/object/sign/lead-photos/${path}`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${key}`,
-      apikey: key,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ expiresIn: 60 * 60 * 24 * 7 }),
-  });
-  if (!res.ok) return "";
-  const data = await res.json();
-  const signed = data.signedURL || data.signedUrl;
-  if (!signed) return "";
-  return signed.startsWith("http") ? signed : `${url}/storage/v1${signed}`;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(`${url}/storage/v1/object/sign/lead-photos/${clean}`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${key}`,
+          apikey: key,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ expiresIn: 60 * 60 * 24 * 7 }),
+      });
+      if (!res.ok) continue;
+      const data = await res.json();
+      const signed = String(data.signedURL || data.signedUrl || "");
+      const absolute = storageSignUrl(url, signed);
+      if (absolute) return absolute;
+    } catch {
+      // The first sign can miss a cold storage hop. Try once more.
+    }
+  }
+  return "";
 }
 
 function summaryOf(lead: Record<string, unknown>): string {
@@ -157,9 +168,12 @@ function isAdmin(user: { email: string; role: string } | null): boolean {
   return user.role === "admin";
 }
 
-async function present(lead: Record<string, unknown>, audience: "admin" | "quote" | "project", origin = "") {
-  const before = await signPhoto((lead.photo_paths as string[] | null)?.[0] ?? null);
-  const concept = await signPhoto((lead.concept_image_path as string | null) ?? null);
+async function present(lead: Record<string, unknown>, audience: "admin" | "quote" | "project" | "connect", origin = "") {
+  const photos = (lead.photo_paths as string[] | null) ?? [];
+  const [before, concept] = await Promise.all([
+    signPhoto(photos[0] ?? null),
+    signPhoto(conceptPath((lead.concept_image_path as string | null) ?? null, photos)),
+  ]);
   const split = splitLabels(lead);
   const paid = lead.deposit_status === "paid" || lead.status === "booked";
   const quoteCents = Number(lead.quote_total_cents ?? 0);
@@ -191,29 +205,38 @@ async function present(lead: Record<string, unknown>, audience: "admin" | "quote
   if (audience === "admin") {
     return {
       ...base,
+      ...tradesForClient(true, lead),
       clientEmail: lead.email,
       clientPhone: lead.phone ?? "",
       masonEmail: lead.mason_email ?? "",
       carpenterEmail: lead.carpenter_email ?? "",
-      tradesName: lead.tradesperson_name ?? "",
-      tradesPhone: lead.tradesperson_phone ?? "",
       partnerTermsAgreed: Boolean(lead.quote_terms_accepted_at),
       quoteUrl: `${origin}/quote/${lead.quote_token}`,
       projectUrl: `${origin}/project/${lead.project_token}`,
+      connectUrl: lead.mason_connect_token ? `${origin}/connect/${lead.mason_connect_token}` : "",
+    };
+  }
+  if (audience === "connect") {
+    return {
+      ...base,
+      name: String(lead.name ?? ""),
+      clientEmail: String(lead.email ?? ""),
+      clientPhone: String(lead.phone ?? ""),
+      ...tradesForClient(true, lead),
     };
   }
   if (audience === "quote") {
     const first = String(lead.name ?? "").trim().split(/\s+/)[0] || "Client";
     return {
       ...base,
+      ...tradesForClient(true, lead),
       name: first,
       clientEmail: "",
       clientPhone: "",
-      tradesName: lead.tradesperson_name ?? "",
-      tradesPhone: lead.tradesperson_phone ?? "",
     };
   }
   const visible = clientCanSeeQuote(String(lead.status ?? ""));
+  const hiddenTrades = tradesForClient(false, lead);
   if (!visible) {
     return {
       ...base,
@@ -227,17 +250,13 @@ async function present(lead: Record<string, unknown>, audience: "admin" | "quote
       depositLabel: "",
       depositCents: 0,
       paid: false,
-      tradesName: "",
-      tradesPhone: "",
-      tradesEmail: "",
+      ...hiddenTrades,
       paymentsOpen: false,
     };
   }
   return {
     ...base,
-    tradesName: paid ? (lead.tradesperson_name ?? "") : "",
-    tradesPhone: paid ? (lead.tradesperson_phone ?? "") : "",
-    tradesEmail: paid ? (lead.mason_email ?? "") : "",
+    ...tradesForClient(paid, lead),
     paymentsOpen: stripeProvider().configured,
   };
 }
@@ -255,7 +274,7 @@ Deno.serve(async (req: Request) => {
       const user = await caller(req);
       if (!isAdmin(user)) return json({ error: "Sign in as an admin to review leads." }, 401);
       if (action === "adminList") {
-        const rows = await rest("leads?select=id,name,status,jobs,quote_token,project_token,created_at&order=created_at.desc&limit=50");
+        const rows = await rest("leads?select=id,name,status,jobs,quote_token,project_token,mason_connect_token,created_at&order=created_at.desc&limit=50");
         const leads = (Array.isArray(rows) ? rows : []).map((row) => ({
           id: row.id,
           name: row.name,
@@ -263,6 +282,7 @@ Deno.serve(async (req: Request) => {
           jobs: Array.isArray(row.jobs) ? row.jobs.map((job: unknown) => labelForJob(String(job))).join(", ") : "",
           quoteUrl: `${origin}/quote/${row.quote_token}`,
           projectUrl: `${origin}/project/${row.project_token}`,
+          connectUrl: row.mason_connect_token ? `${origin}/connect/${row.mason_connect_token}` : "",
         }));
         return json({ leads });
       }
@@ -306,15 +326,14 @@ Deno.serve(async (req: Request) => {
       if (!canMove(String(lead.status), "approved")) return json({ error: "Approve a quote after it has been submitted." }, 400);
       const updated = await patchLead(String(lead.id), { status: "approved", approved_at: new Date().toISOString() });
       const link = `${origin}/project/${updated.project_token}`;
-      const mail = await sendMail({
-        to: [String(lead.email)],
-        replyTo: "stoneandtimbermarketplace@gmail.com",
-        subject: "Your design is approved",
-        html: `<h2>Your design is approved</h2>
-          <p>Your confirmed price is ${escapeHtml(money(Number(updated.quote_total_cents ?? 0)))}. Open your project to review it or pay the design &amp; reservation deposit.</p>
-          <p><a href="${link}">Open your project</a></p>
-          <p>Questions? Email stoneandtimbermarketplace@gmail.com</p>`,
-      });
+      const deposit = Number(updated.deposit_cents) > 0
+        ? Number(updated.deposit_cents)
+        : depositCents(Number(updated.quote_total_cents ?? 0)).depositCents;
+      const mail = await deliverClientMail(priceReadyLetter({
+        email: String(updated.email),
+        projectUrl: link,
+        depositCents: deposit,
+      }));
       return json({
         lead: await present(updated, "admin", origin),
         projectUrl: link,
@@ -333,6 +352,8 @@ Deno.serve(async (req: Request) => {
         return json({ error: "Enter the price in dollars." }, 400);
       }
       if (body.termsAccepted !== true) return json({ error: "Agree to the partner terms before sending the quote." }, 400);
+      const contact = parseMasonContact(body);
+      if (!contact.ok) return json({ error: contact.error }, 400);
       const quoteStatus = String(lead.status ?? "");
       if (!canMove(quoteStatus, "approved")) return json({ error: quoteClosedMessage(quoteStatus) }, 400);
       const total = stone + timber;
@@ -345,8 +366,11 @@ Deno.serve(async (req: Request) => {
         quote_total_cents: total,
         quote_start_date: body.startDate || null,
         quote_notes: String(body.notes ?? "").slice(0, 2000),
-        tradesperson_name: String(body.name ?? "").slice(0, 120),
-        tradesperson_phone: String(body.phone ?? "").slice(0, 40),
+        tradesperson_name: contact.contact.company,
+        tradesperson_company: contact.contact.company,
+        tradesperson_email: contact.contact.email,
+        tradesperson_phone: contact.contact.phone,
+        tradesperson_address: contact.contact.address || null,
         quoted_at: lead.quoted_at || now,
         approved_at: lead.approved_at || now,
         quote_terms_accepted_at: now,
@@ -361,6 +385,11 @@ Deno.serve(async (req: Request) => {
           <p>Stone ${escapeHtml(money(stone))}${timber > 0 ? `, timber ${escapeHtml(money(timber))}` : ""}. Total ${escapeHtml(money(total))}. Open the admin page to copy the client project link.</p>
           <p><a href="${adminLink}">Review in admin</a></p>`,
       });
+      await deliverClientMail(priceReadyLetter({
+        email: String(updated.email),
+        projectUrl: `${origin}/project/${updated.project_token}`,
+        depositCents: fees.depositCents,
+      }));
       return json(masonSafe({ ok: true, lead: await present(updated, "quote", origin) }));
     }
 
@@ -411,6 +440,14 @@ Deno.serve(async (req: Request) => {
         stripe_session_id: session.sessionId,
       });
       return json({ available: true, url: session.url });
+    }
+
+    if (action === "connectGet") {
+      const lead = await leadBy("mason_connect_token", String(body.token ?? ""));
+      if (!lead) return json({ error: "This link is not valid." }, 404);
+      const paid = lead.deposit_status === "paid" || lead.status === "booked" || lead.status === "deposit_paid";
+      if (!paid) return json({ error: "This link opens after the client pays the deposit." }, 403);
+      return json(masonSafe({ lead: await present(lead, "connect", origin) }));
     }
 
     return json({ error: "Unknown action" }, 400);
