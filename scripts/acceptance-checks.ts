@@ -6,7 +6,7 @@ import { designShareUrl } from '../src/lib/shareDesign.ts';
 import { briefForLead, JOB_LABEL, materialPrefsForLead } from '../supabase/functions/submit-lead/leadPrefs.ts';
 import { JOB_LABEL as workflowJobLabels, labelForJob } from '../supabase/functions/lead-workflow/jobLabels.ts';
 import { clientCanSeeQuote as edgeCanSeeQuote } from '../supabase/functions/lead-workflow/clientQuote.ts';
-import { canTransition, clientCanSeeQuote, depositForQuote, checkoutOffer } from '../src/lib/quoteFlow.ts';
+import { canTransition, clientCanSeeQuote, depositForQuote, checkoutOffer, leadStatusLabel, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL } from '../src/lib/quoteFlow.ts';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -432,6 +432,13 @@ if (labelForJob('timber_mantel') !== 'Timber mantel' || labelForJob('indoor_fire
 for (const status of ['new', 'pending_mason', 'assigned', 'quoted']) {
   if (clientCanSeeQuote(status) || edgeCanSeeQuote(status)) throw new Error(`${status} must hide the mason's quote`);
 }
+if (leadStatusLabel('new') !== 'New' || leadStatusLabel('assigned') !== 'Mason assigned' || leadStatusLabel('quoted') !== 'Quote received' || leadStatusLabel('approved') !== 'Approved' || leadStatusLabel('booked') !== 'Deposit paid') {
+  throw new Error('lead status labels are not plain');
+}
+if (MANUAL_EMAIL_NOTE !== 'Email not sent automatically - copy the link and send it yourself') {
+  throw new Error('manual email note changed');
+}
+if (SUPPORT_EMAIL !== 'stoneandtimbermarketplace@gmail.com') throw new Error('support email changed');
 for (const status of ['approved', 'booked', 'deposit_paid']) {
   if (!clientCanSeeQuote(status) || !edgeCanSeeQuote(status)) throw new Error(`${status} must show the confirmed quote`);
 }

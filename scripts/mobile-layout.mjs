@@ -40,7 +40,13 @@ await shot('mobile-390-admin-home', 390, 844, `${base}/admin`, async (page) => {
   if (!signIn || designer) throw new Error(' /admin should show sign-in, not the designer');
 });
 await shot('tablet-768-admin-home', 768, 1024, `${base}/admin`);
-await shot('mobile-390-admin', 390, 844, `${base}/admin/leads/preview`);
+await shot('mobile-390-admin', 390, 844, `${base}/admin/leads/preview`, async (page) => {
+  const mason = await page.getByRole('button', { name: 'Copy mason quote link' }).count();
+  const client = await page.getByRole('button', { name: 'Copy client project link' }).count();
+  const help = await page.getByText('Send the mason link after assigning.').count();
+  if (!mason || !client || !help) throw new Error('admin lead should offer copyable links');
+  await page.getByRole('button', { name: 'Copy mason quote link' }).click();
+});
 await shot('mobile-390-quote', 390, 844, `${base}/quote/preview`);
 await shot('mobile-390-project', 390, 844, `${base}/project/preview`);
 await shot('mobile-390-preparing', 390, 844, `${base}/project/preparing`, async (page) => {

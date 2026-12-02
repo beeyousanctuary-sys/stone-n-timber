@@ -62,6 +62,41 @@ export function centsFromDollars(dollars: number): number {
 
 export const DEPOSIT_UNAVAILABLE = "Deposit payments opening soon, we'll contact you";
 
+export const SUPPORT_EMAIL = 'stoneandtimbermarketplace@gmail.com';
+
+export const MANUAL_EMAIL_NOTE = 'Email not sent automatically - copy the link and send it yourself';
+
+export function leadStatusLabel(status: string): string {
+  switch (status) {
+    case 'new':
+    case 'pending_mason':
+      return 'New';
+    case 'assigned':
+      return 'Mason assigned';
+    case 'quoted':
+      return 'Quote received';
+    case 'approved':
+    case 'approved_by_mason':
+    case 'accepted_by_client':
+      return 'Approved';
+    case 'deposit_paid':
+    case 'booked':
+      return 'Deposit paid';
+    case 'closed':
+      return 'Closed';
+    default:
+      return status;
+  }
+}
+
+/** Absolute link for the admin to copy. Prefer a server URL, then VITE_APP_ORIGIN, then this page's origin. */
+export function absoluteAppLink(path: string, serverUrl?: string): string {
+  if (serverUrl && /^https?:\/\//.test(serverUrl)) return serverUrl;
+  const configured = String(import.meta.env.VITE_APP_ORIGIN ?? '').replace(/\/$/, '');
+  const origin = configured || (typeof window !== 'undefined' ? window.location.origin : '');
+  return `${origin}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
 export function checkoutOffer(hasStripeSecret: boolean): { available: boolean; message?: string } {
   if (!hasStripeSecret) return { available: false, message: DEPOSIT_UNAVAILABLE };
   return { available: true };
