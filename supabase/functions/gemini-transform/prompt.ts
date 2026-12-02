@@ -14,6 +14,7 @@ export interface PromptPiece {
 
 export interface ConceptPromptInput {
   designMode?: PromptDesignMode;
+  setting?: "outdoor" | "indoor";
   craftMode: PromptCraftMode;
   projectLabel?: string;
   projectSqft?: number;
@@ -36,6 +37,7 @@ const ACCENT_LABEL: Record<string, string> = {
   privacy_screen: "cedar privacy screen",
   timber_steps: "timber steps",
   timber_bench: "timber bench",
+  timber_mantel: "timber mantel",
 };
 
 function dollars(n: number): string {
@@ -113,7 +115,44 @@ function piecesOf(input: ConceptPromptInput): PromptPiece[] {
   }];
 }
 
+function buildIndoorConceptPrompt(input: ConceptPromptInput): string {
+  const pieces = piecesOf(input);
+  const surrounds = pieces.filter((piece) => !/hearth/i.test(piece.label));
+  const hearth = pieces.find((piece) => /hearth/i.test(piece.label));
+  const mantel = input.craftMode === "harmony" && input.timberAccents.includes("timber_mantel");
+  const wood = `${input.timberType || "Live-Edge Western Red Cedar"}, finished ${input.timberTone || "Natural Cedar"}`;
+  const stoneLines = surrounds.map((piece) => {
+    const sqft = Math.max(1, Math.round(piece.sqft || 0));
+    return `- Reface only the existing fireplace surround, about ${sqft} square feet, in ${piece.stoneLabel}. Keep that stone the same size and in the same position as the fireplace already in the photo. Do not move it or extend it onto the rest of the wall. Colour: ${piece.colour}.`;
+  });
+  if (hearth) {
+    stoneLines.push(`- Set one ${hearth.stoneLabel} hearth slab at the floor in front of the existing fireplace. Colour: ${hearth.colour}. Do not rebuild the firebox.`);
+  }
+  const timber = mantel
+    ? `TIMBER: Add one timber mantel, a ${wood} beam, on the existing fireplace. It is the only new timber. A Douglas fir beam or a live-edge western red cedar mantel should match the wood named here.`
+    : "TIMBER: Do not add a mantel, shelf, or any other timber. This fireplace is stone only.";
+  const notes = input.notes.trim()
+    ? `HOMEOWNER NOTES — follow these where they fit the fireplace: ${input.notes.trim()}`
+    : "HOMEOWNER NOTES: none.";
+  return [
+    "Edit this exact photograph of an indoor fireplace. Produce a photorealistic design of the same camera view. Do not create a new room.",
+    "",
+    "SCOPE: Reface only the fireplace surround and the wall area already taken by that fireplace, at the same size and position.",
+    ...stoneLines,
+    "Keep the room, furniture, floors, walls, lighting, and camera exactly as photographed.",
+    "Do not add grass, plants, outdoor paving, or any feature that was not requested.",
+    "",
+    timber,
+    "",
+    `BUDGET: This scope is estimated at ${dollars(input.estimateLow)} to ${dollars(input.estimateHigh)} CAD installed. Do not add a new fireplace, a chimney, or extra stone beyond the area named here.`,
+    notes,
+    "",
+    "Stone should show real joints. Any mantel should show wood grain. The result must look like work a mason could quote.",
+  ].join("\n");
+}
+
 export function buildConceptPrompt(input: ConceptPromptInput): string {
+  if (input.setting === "indoor") return buildIndoorConceptPrompt(input);
   const pieces = piecesOf(input);
   const stoneOnly = input.craftMode !== "harmony" || input.timberAccents.length === 0;
   const accentBlock = stoneOnly
@@ -156,6 +195,19 @@ export function buildConceptPrompt(input: ConceptPromptInput): string {
 }
 
 export function buildScopeCritiquePrompt(input: ConceptPromptInput): string {
+  if (input.setting === "indoor") {
+    const pieces = piecesOf(input);
+    const mantel = input.craftMode === "harmony" && input.timberAccents.includes("timber_mantel");
+    const areas = pieces.map((piece) => `${piece.label} about ${Math.round(piece.sqft)} sq ft in ${piece.stoneLabel}`).join(", ");
+    return `You are checking an indoor fireplace concept against the original photo.
+The concept was supposed to reface only the existing fireplace, same size and position: ${areas}.
+${mantel ? "A timber mantel must be visible on that fireplace." : "No mantel or other timber should be added."}
+The room, furniture, floors, walls, lighting, and camera should still match the original photo.
+Pass only if the fireplace stone matches that area and colour, and the mantel rule above is met.
+Fail if the fireplace moved or grew into a new wall, if the room, furniture, floors, walls, lighting, or camera changed, if grass, plants, or outdoor paving appeared, or if the stone colour is clearly wrong.
+Return JSON only:
+{"passed":true,"critique":"one sentence","missingAccents":[]}`;
+  }
   const pieces = piecesOf(input);
   const required = input.craftMode === "harmony" && input.timberAccents.length > 0
     ? input.timberAccents.map((accent) => ACCENT_LABEL[accent] ?? accent).join(", ")

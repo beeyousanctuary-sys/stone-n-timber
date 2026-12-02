@@ -52,6 +52,7 @@ import {
   type TimberTone,
   type LeadStatus,
   type Estimate,
+  type ProjectSetting,
   type VerificationResult,
   type MasonBid,
   type CrossCraftAddOn,
@@ -61,6 +62,8 @@ import {
   formatRange,
   ESTIMATE_DISCLAIMER,
   LAWN_ILLUSTRATION_NOTE,
+  INDOOR_SCOPE_NOTE,
+  tradeSplitLines,
   calculateClientTotal,
   commissionForQuote,
   STONE_JOBS,
@@ -121,7 +124,16 @@ const MASON = {
   company: 'Stone & Timber',
 };
 
-function buildLoaderMessages(jobLabel: string): string[] {
+function buildLoaderMessages(jobLabel: string, indoor: boolean): string[] {
+  if (indoor) {
+    return [
+      'Reading the fireplace in your photo...',
+      `Placing the ${jobLabel}...`,
+      'Keeping the stone to the size and place you asked for...',
+      'Leaving the room as it is...',
+      'Preparing your design concept...',
+    ];
+  }
   return [
     'Reading the yard in your photo...',
     `Placing the ${jobLabel}...`,
@@ -165,6 +177,7 @@ type HomeownerStep = 'form' | 'generating' | 'concept' | 'submitted';
 export const StoneAndTimberApp: React.FC = () => {
   const [activePortal, setActivePortal] = useState<'homeowner' | 'mason'>('homeowner');
   const [craftMode, setCraftMode] = useState<Exclude<CraftMode, 'timber'>>('stone');
+  const [setting, setSetting] = useState<ProjectSetting>('outdoor');
   const [palette, setPalette] = useState<PaletteId>('dark');
   const [comfortBudget, setComfortBudget] = useState<ComfortBudget>('to30');
   const [projects, setProjects] = useState<ProjectScope[]>(() => {
@@ -329,6 +342,17 @@ export const StoneAndTimberApp: React.FC = () => {
     if (file) handlePhotoSelect(file);
   };
 
+  const chooseSetting = (next: ProjectSetting) => {
+    if (next === setting) return;
+    setHoldSelections(false);
+    setSetting(next);
+    setTimberAccents([]);
+    const nextBudget = next === 'outdoor' && comfortBudget === 'to10' ? 'to15' as const : comfortBudget;
+    if (nextBudget !== comfortBudget) setComfortBudget(nextBudget);
+    const job = next === 'indoor' ? 'indoor_fireplace' as const : 'patio' as const;
+    setProjects([{ ...scopeFromBand(job, 'm'), stone: stoneForPalette(job, palette, nextBudget) }]);
+  };
+
   const toggleProject = (job: StoneJob) => {
     setHoldSelections(false);
     setProjects((prev) => {
@@ -389,7 +413,7 @@ export const StoneAndTimberApp: React.FC = () => {
     setTransformedImage(null);
     setVerification(null);
     if (!planFits) return;
-    const messages = buildLoaderMessages(designProjects.map((project) => projectTypeLabel(project.job).toLowerCase()).join(' and ') || 'stonework');
+    const messages = buildLoaderMessages(designProjects.map((project) => projectTypeLabel(project.job).toLowerCase()).join(' and ') || 'stonework', setting === 'indoor');
     setLoaderMessages(messages);
     loaderTimerRef.current = setInterval(() => setLoaderMsgIndex((prev) => prev + 1), 2500);
 
@@ -397,6 +421,7 @@ export const StoneAndTimberApp: React.FC = () => {
       const result = await transformRoomImage({
         originalImageBase64: photo,
         designMode: 'auto',
+        setting,
         craftMode,
         craftBalance: craftModeToBalance(craftMode),
         craft: 'stone',
@@ -450,6 +475,7 @@ export const StoneAndTimberApp: React.FC = () => {
       phone,
       location,
       designMode: 'auto',
+      setting,
       craftMode: designAccents.length > 0 ? 'harmony' : 'stone',
       craftBalance: craftModeToBalance(designAccents.length > 0 ? 'harmony' : 'stone'),
       craft: 'stone',
@@ -691,6 +717,8 @@ export const StoneAndTimberApp: React.FC = () => {
         <main className="max-w-xl mx-auto px-4 pt-6 space-y-5">
           {step === 'form' && (
             <HomeownerForm
+              setting={setting}
+              setSetting={chooseSetting}
               craftMode={craftMode}
               setCraftMode={(mode) => { setCraftMode(mode); if (mode === 'stone') setTimberAccents([]); }}
               projects={projects}
@@ -753,6 +781,7 @@ export const StoneAndTimberApp: React.FC = () => {
               sliderPos={sliderPos}
               setSliderPos={setSliderPos}
               craftMode={craftMode}
+              setting={setting}
               projects={designProjects}
               timberAccents={designAccents}
               palette={palette}
@@ -872,6 +901,7 @@ interface ConceptRevealProps {
   sliderPos: number;
   setSliderPos: (n: number) => void;
   craftMode: CraftMode;
+  setting?: ProjectSetting;
   projects: ProjectScope[];
   timberAccents: TimberAccent[];
   palette: PaletteId;
@@ -891,7 +921,7 @@ interface ConceptRevealProps {
 
 const ConceptReveal: React.FC<ConceptRevealProps> = ({
   photo, transformedImage, imageAspectRatio, sliderPos, setSliderPos,
-  craftMode, projects, timberAccents, palette, comfortBudget, estimate, shareNote, onShare, onSubmit,
+  craftMode, setting = 'outdoor', projects, timberAccents, palette, comfortBudget, estimate, shareNote, onShare, onSubmit,
   canSubmit, submitBusy, submitError, clientName, setClientName, clientEmail, setClientEmail,
 }) => {
   const comfortHigh = COMFORT_BUDGETS.find((item) => item.id === comfortBudget)?.high ?? 30000;
@@ -921,7 +951,7 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
             <div key={project.job} className="flex items-center gap-3">
               <img src={rate.thumbnail} alt="" className="h-12 w-12 rounded-lg object-cover" />
               <div>
-                <p className="text-sm text-stone-100">{projectTypeLabel(project.job)} · {project.sqft} sq ft</p>
+                <p className="text-sm text-stone-100">{projectTypeLabel(project.job)}{project.job === 'indoor_hearth' ? '' : ` · ${project.sqft} sq ft`}</p>
                 <p className="text-[11px] text-stone-400 leading-relaxed">{rate.id}. {rate.note}</p>
               </div>
             </div>
@@ -946,7 +976,12 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
         </div>
         {overBudget && <p className="text-[11px] text-amber-200 leading-relaxed">This size is above the {comfortBudgetLabel(comfortBudget)} budget you marked. A smaller size brings it down.</p>}
         <p className="text-xs text-stone-400 leading-relaxed">{ESTIMATE_DISCLAIMER}</p>
-        <p className="text-xs text-stone-300 leading-relaxed">{LAWN_ILLUSTRATION_NOTE}</p>
+        {(estimate.timberHigh ?? 0) > 0 && (
+          <p className="text-[11px] text-stone-400 leading-relaxed">
+            {tradeSplitLines(estimate).map((line) => `${line.label}: ${line.value}`).join(' · ')}
+          </p>
+        )}
+        <p className="text-xs text-stone-300 leading-relaxed">{setting === 'indoor' ? INDOOR_SCOPE_NOTE : LAWN_ILLUSTRATION_NOTE}</p>
       </div>
 
       <button type="button" onClick={onShare}
@@ -1030,6 +1065,7 @@ const SubmittedStatusCard: React.FC<{ lead: Lead; onAccept: () => void; onNewPro
       {(!lead.projects || lead.projects.length === 0) && <SpecRow label="Stone project" value={projectTypeLabel(lead.projectType)} />}
       {lead.timberAccents?.length > 0 && <SpecRow label="Timber accents" value={[lead.timberAccents.map((accent) => jobTypeLabel(accent)).join(', '), lead.timberType, lead.timberTone].filter(Boolean).join(' · ')} />}
       <SpecRow label="Stone" value={lead.stoneStyle} />
+      {(lead.estimate?.timberHigh ?? 0) > 0 && tradeSplitLines(lead.estimate ?? {}).map((line) => <SpecRow key={line.label} label={line.label} value={line.value} />)}
       <SpecRow label="Estimate" value={lead.estimate?.low ? formatRange(lead.estimate.low, lead.estimate.high) : budgetTierLabel(lead.budget)} />
       <SpecRow label="Location" value={lead.location} />
       {lead.notes && <SpecRow label="Notes" value={lead.notes} />}
@@ -1190,6 +1226,8 @@ const MasonLeadCard: React.FC<{ lead: Lead; onClaim: (id: string, bid: MasonBid)
           {lead.comfortBudget && <SpecRow label="Budget in mind" value={comfortBudgetLabel(lead.comfortBudget)} />}
           {(!lead.projects || lead.projects.length === 0) && <SpecRow label="Stone" value={lead.stoneStyle} />}
           {accents.length > 0 && <SpecRow label="Timber accents" value={[accents.map((accent) => jobTypeLabel(accent)).join(', '), lead.timberType, lead.timberTone].filter(Boolean).join(' · ')} />}
+          {tradeSplitLines(lead.estimate ?? {}).map((line) => <SpecRow key={line.label} label={line.label} value={line.value} />)}
+          {lead.setting === 'indoor' && <SpecRow label="Project" value="Indoor fireplace" />}
           {lead.estimate?.low > 0 && <SpecRow label="Estimate" value={formatRange(lead.estimate.low, lead.estimate.high)} />}
           {lead.notes && <SpecRow label="Client notes" value={lead.notes} />}
         </div>

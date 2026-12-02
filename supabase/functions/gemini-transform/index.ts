@@ -39,12 +39,14 @@ function promptInputFromBody(body: Record<string, unknown>): ConceptPromptInput 
     garden_beds: "stone garden beds",
     outdoor_kitchen: "outdoor stone kitchen",
     fireplace: "outdoor stone fireplace",
+    indoor_fireplace: "fireplace reface",
+    indoor_hearth: "stone hearth",
   };
   const jobs = asStringArray(body.selectedJobs);
   const accents = asStringArray(body.timberAccents);
   const timberAccents = accents.length > 0
     ? accents
-    : jobs.filter((job) => ["pergola", "gazebo", "privacy_screen", "timber_steps", "timber_bench"].includes(job));
+    : jobs.filter((job) => ["pergola", "gazebo", "privacy_screen", "timber_steps", "timber_bench", "timber_mantel"].includes(job));
   const craftMode = body.craftMode === "harmony" || body.craftMode === "timber" || body.craftMode === "stone"
     ? body.craftMode
     : timberAccents.length > 0 ? "harmony" : "stone";
@@ -69,8 +71,10 @@ function promptInputFromBody(body: Record<string, unknown>): ConceptPromptInput 
     extra.push(`Kitchen layout: ${body.kitchenLayout ?? "straight island"}. Counter: ${body.countertopType ?? "stone"}.`);
   }
 
+  const setting = body.setting === "indoor" ? "indoor" : "outdoor";
   return {
     designMode: "auto",
+    setting,
     craftMode,
     projectLabel: labels[projectType] ?? String(body.projectLabel ?? projectType),
     projectSqft: Number(body.projectSqft) || projects.reduce((sum, item) => sum + item.sqft, 0) || 250,
@@ -173,7 +177,10 @@ Deno.serve(async (req: Request) => {
     }
 
     if (!generatedImageData) {
-      const retryPrompt = `${engineeredPrompt}\n\nYou must return the edited photograph. Keep the stonework to the stated square footage and leave the rest of the yard unchanged.`;
+      const retryHint = promptInput.setting === "indoor"
+        ? "You must return the edited photograph. Reface only the fireplace and leave the room unchanged."
+        : "You must return the edited photograph. Keep the stonework to the stated square footage and leave the rest of the yard unchanged.";
+      const retryPrompt = `${engineeredPrompt}\n\n${retryHint}`;
       const retryResponse = await fetch(generateUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },

@@ -28,3 +28,7 @@ Redeploy both `submit-lead` and `gemini-transform`. `submit-lead` now stores and
 ## Redeploy after the brief filter
 
 Redeploy `submit-lead` again. The stored brief now matches the craft the homeowner chose, keeps the selected timber accent with its wood, and drops lengths and counts for accents they did not pick. The notification email is built only from those filtered labels. No new migration. `gemini-transform` does not need another deploy for this change.
+
+## Redeploy after indoor fireplaces and the trade split
+
+Redeploy both `submit-lead` and `gemini-transform`. Indoor fireplaces are a separate project from the backyard, with their own prompt, and the lead email now lists stone work and timber work. Those subtotals live on the stored brief and in the material preferences. No new migration.

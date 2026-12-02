@@ -76,11 +76,12 @@ Deno.serve(async (req: Request) => {
       palette: first(incomingBrief.palette, rawPrefs.palette),
       comfortBudget: first(incomingBrief.comfortBudget, rawPrefs.comfortBudget),
       projectSqft: first(incomingBrief.projectSqft, rawPrefs.projectSqft),
-    }, { jobs, craft });
+    }, { jobs, craft, setting: body.setting === "indoor" ? "indoor" : undefined });
     const projects = Array.isArray(brief.projects) ? brief.projects : [];
     const materialPrefs = materialPrefsForLead({
       jobs,
       craft,
+      setting: body.setting === "indoor" || brief.setting === "indoor" ? "indoor" : undefined,
       projects,
       timberAccents: Array.isArray(brief.timberAccents) ? brief.timberAccents.map((accent) => String(accent)) : [],
       stoneStyle: rawPrefs.stoneStyle ?? (projects[0] as { stone?: unknown } | undefined)?.stone,
@@ -99,6 +100,7 @@ Deno.serve(async (req: Request) => {
       hearthType: brief.hearthType,
       privacyScreenLf: brief.privacyScreenLf,
       timberStepCount: brief.timberStepCount,
+      estimate: brief.estimate as { stoneLow?: unknown; stoneHigh?: unknown; timberLow?: unknown; timberHigh?: unknown },
     });
     const estimateLowCents = Number.isFinite(body.estimateLowCents) ? Math.round(body.estimateLowCents) : null;
     const estimateHighCents = Number.isFinite(body.estimateHighCents) ? Math.round(body.estimateHighCents) : null;
@@ -221,10 +223,18 @@ Deno.serve(async (req: Request) => {
     const formatDollars = (cents: number | null) =>
       cents == null ? "—" : `$${(cents / 100).toLocaleString("en-CA", { minimumFractionDigits: 0 })}`;
 
-    const prefRows = Object.entries(materialPrefs as Record<string, unknown>)
-      .filter(([, v]) => v != null && String(v).length > 0)
+    const prefRecord = materialPrefs as Record<string, unknown>;
+    const tradeNames = ["Stone work", "Timber work"];
+    const tradeRows = tradeNames
+      .filter((name) => prefRecord[name] != null && String(prefRecord[name]).length > 0)
+      .map((name) => `<li><strong>${escapeHtml(name)}:</strong> ${escapeHtml(String(prefRecord[name]))}</li>`)
+      .join("");
+    const prefRows = Object.entries(prefRecord)
+      .filter(([k, v]) => !tradeNames.includes(k) && v != null && String(v).length > 0)
       .map(([k, v]) => `<li><strong>${escapeHtml(k)}:</strong> ${escapeHtml(String(v))}</li>`)
       .join("");
+    const place = typeof brief.place === "string" ? brief.place : "";
+    const locationLine = place ? `${place}${location ? ` · ${location}` : ""}` : (location || "—");
 
     const html = `
       <h2>New Stone &amp; Timber lead</h2>
@@ -233,7 +243,7 @@ Deno.serve(async (req: Request) => {
         <li><strong>Name:</strong> ${escapeHtml(name)}</li>
         <li><strong>Email:</strong> ${escapeHtml(email)}</li>
         <li><strong>Phone:</strong> ${escapeHtml(phone || "Not provided (optional until deposit)")}</li>
-        <li><strong>Location:</strong> ${escapeHtml(location || "—")}</li>
+        <li><strong>Location:</strong> ${escapeHtml(locationLine)}</li>
         <li><strong>Craft:</strong> ${escapeHtml(labelForCraft(craft) || "—")}</li>
         <li><strong>Jobs:</strong> ${escapeHtml(jobs.map((job) => labelForJob(job)).join(", "))}</li>
         <li><strong>Budget:</strong> ${escapeHtml(budgetTier ? labelForBudget(budgetTier) : "—")}</li>
@@ -241,6 +251,7 @@ Deno.serve(async (req: Request) => {
         <li><strong>Lead ID:</strong> ${escapeHtml(saved.id)}</li>
       </ul>
       ${notes ? `<p><strong>Notes:</strong><br/>${escapeHtml(notes).replaceAll("\n", "<br/>")}</p>` : ""}
+      ${tradeRows ? `<p><strong>Work by trade</strong></p><ul>${tradeRows}</ul>` : ""}
       ${prefRows ? `<p><strong>Material preferences</strong></p><ul>${prefRows}</ul>` : ""}
       <p>
         <strong>Before photo (homeowner's space — reference):</strong>

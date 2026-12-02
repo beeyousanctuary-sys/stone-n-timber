@@ -1,7 +1,7 @@
 // Shared by the browser and the submit-lead function.
 // Only the jobs the homeowner actually chose are written into the email and the stored prefs.
 
-const TIMBER = new Set(["pergola", "gazebo", "privacy_screen", "timber_steps", "timber_bench", "deck", "portico"]);
+const TIMBER = new Set(["pergola", "gazebo", "privacy_screen", "timber_steps", "timber_bench", "timber_mantel", "deck", "portico"]);
 const PAVING = new Set(["patio", "pathway", "firepit"]);
 const JOB_LABEL: Record<string, string> = {
   patio: "Patio",
@@ -12,6 +12,8 @@ const JOB_LABEL: Record<string, string> = {
   garden_beds: "Garden beds",
   outdoor_kitchen: "Outdoor kitchen",
   fireplace: "Fireplace",
+  indoor_fireplace: "Fireplace reface",
+  indoor_hearth: "Hearth",
   pergola: "Pergola",
   gazebo: "Gazebo",
   privacy_screen: "Privacy screen",
@@ -28,6 +30,7 @@ const PALETTE_LABEL: Record<string, string> = {
 };
 
 const BUDGET_LABEL: Record<string, string> = {
+  to10: "Under $10k",
   to15: "Under $15k",
   to30: "$15k – $30k",
   to50: "$30k – $50k",
@@ -51,11 +54,13 @@ const ACCENT_LEAD: Record<string, string> = {
   privacy_screen: "Cedar privacy screen",
   timber_steps: "Cedar steps",
   timber_bench: "Cedar bench",
+  timber_mantel: "Live-edge mantel",
 };
 
 export interface PrefSource {
   jobs?: string[];
   craft?: string | null;
+  setting?: string | null;
   projects?: PrefProject[];
   timberAccents?: string[];
   stoneStyle?: unknown;
@@ -75,6 +80,7 @@ export interface PrefSource {
   privacyScreenLf?: unknown;
   timberStepCount?: unknown;
   crossCraftAddOn?: unknown;
+  estimate?: { stoneLow?: unknown; stoneHigh?: unknown; timberLow?: unknown; timberHigh?: unknown };
 }
 
 function text(value: unknown): string {
@@ -118,7 +124,19 @@ function selectedJobs(source: PrefSource): Set<string> {
   return jobs;
 }
 
+function moneyRange(low: number, high: number): string {
+  const money = (value: number) => `$${Math.round(value).toLocaleString("en-CA")}`;
+  return `${money(low)} – ${money(high)}`;
+}
+
 function accentDetail(job: string, source: PrefSource): string {
+  if (job === "timber_mantel") {
+    const wood = text(source.timberType);
+    const bits = [/fir/i.test(wood) ? "Douglas fir beam" : "Live-edge western red cedar mantel"];
+    if (!blank(wood)) bits.push(wood);
+    if (!blank(source.timberTone)) bits.push(`${text(source.timberTone)} tone`);
+    return bits.join(", ");
+  }
   const bits = [ACCENT_LEAD[job] ?? labelOf(job)];
   if (job === "privacy_screen" && Number(source.privacyScreenLf) > 0) {
     bits.push(`${Math.round(Number(source.privacyScreenLf))} ft`);
@@ -141,11 +159,18 @@ export function materialPrefsForLead(source: PrefSource): Record<string, string>
   const pavingStone = text(source.pavingType);
 
   if (projects.length > 0) {
-    const total = projects.reduce((sum, project) => sum + (Number(project.sqft) || 0), 0) || Number(source.projectSqft) || 0;
+    const total = projects.reduce((sum, project) => (
+      project.job === "indoor_hearth" ? sum : sum + (Number(project.sqft) || 0)
+    ), 0) || Number(source.projectSqft) || 0;
     if (total > 0) lines["Project size"] = `${Math.round(total)} sq ft`;
     for (const project of projects) {
       const job = String(project.job);
       if (TIMBER.has(job)) continue;
+      if (job === "indoor_hearth") {
+        const stoneName = text(project.stone);
+        lines[labelOf(job)] = stoneName || "Stone hearth slab";
+        continue;
+      }
       const bits = [];
       if (project.sqft) bits.push(`${Math.round(Number(project.sqft))} sq ft`);
       if (!blank(project.stone)) bits.push(text(project.stone));
@@ -196,6 +221,20 @@ export function materialPrefsForLead(source: PrefSource): Record<string, string>
     lines["Stone profile"] = profile;
   }
 
+  const indoor = source.setting === "indoor" || [...jobs].some((job) => job === "indoor_fireplace" || job === "indoor_hearth");
+  if (indoor) lines["Location"] = "Indoor fireplace";
+
+  const stoneLow = Number(source.estimate?.stoneLow);
+  const stoneHigh = Number(source.estimate?.stoneHigh);
+  const timberLow = Number(source.estimate?.timberLow);
+  const timberHigh = Number(source.estimate?.timberHigh);
+  if ((Number.isFinite(stoneLow) && stoneLow > 0) || (Number.isFinite(stoneHigh) && stoneHigh > 0)) {
+    lines["Stone work"] = moneyRange(stoneLow || 0, stoneHigh || stoneLow || 0);
+  }
+  if ((Number.isFinite(timberLow) && timberLow > 0) || (Number.isFinite(timberHigh) && timberHigh > 0)) {
+    lines["Timber work"] = moneyRange(timberLow || 0, timberHigh || timberLow || 0);
+  }
+
   return lines;
 }
 
@@ -206,7 +245,7 @@ function keep(value: unknown): boolean {
 /** Stored brief: the chosen craft, and only the fields for jobs the homeowner selected. */
 export function briefForLead(
   source: Record<string, unknown>,
-  selection: { jobs?: string[]; craft?: string },
+  selection: { jobs?: string[]; craft?: string; setting?: string },
 ): Record<string, unknown> {
   const jobs = new Set((selection.jobs ?? []).map((job) => String(job)));
   const craft = text(selection.craft) || text(source.craft);
@@ -251,6 +290,12 @@ export function briefForLead(
   if (keep(source.comfortBudget)) brief.comfortBudget = source.comfortBudget;
   if (source.verification) brief.verification = source.verification;
   if (source.estimate && typeof source.estimate === "object") brief.estimate = source.estimate;
+  const indoor = selection.setting === "indoor"
+    || [...jobs].some((job) => job === "indoor_fireplace" || job === "indoor_hearth" || job === "timber_mantel");
+  if (indoor) {
+    brief.setting = "indoor";
+    brief.place = "Indoor fireplace";
+  }
   return brief;
 }
 

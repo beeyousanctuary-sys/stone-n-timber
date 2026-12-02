@@ -6,13 +6,16 @@ import {
 import {
   type CraftMode, type StoneJob, type TimberAccent, type StoneType, type ProjectScope,
   type SizeBand, type PaletteId, type ComfortBudget, type MantelType, type HearthType,
-  type TimberType, type TimberTone, type KitchenLayout, type CountertopType,
-  STONE_JOBS, TIMBER_ACCENTS, SIZE_OPTIONS, PALETTES, COMFORT_BUDGETS, OFFERED_CRAFT_MODES,
+  type TimberType, type TimberTone, type KitchenLayout, type CountertopType, type ProjectSetting,
+  STONE_JOBS, TIMBER_ACCENTS, INDOOR_TIMBER_ACCENTS, SIZE_OPTIONS, PALETTES, OFFERED_CRAFT_MODES,
   stonesForJob, stoneRate, scopeFromBand, sqftForSteps, sqftForWall, sqftForBeds, sqftForKitchen,
+  comfortBudgetsFor, INDOOR_SCOPE_NOTE, INDOOR_PHOTO_GUIDANCE,
   MANTEL_OPTIONS, HEARTH_OPTIONS, KITCHEN_LAYOUT_OPTIONS, COUNTERTOP_OPTIONS, TIMBER_OPTIONS,
 } from '@/lib/pricing';
 
 export interface HomeownerFormProps {
+  setting: ProjectSetting;
+  setSetting: (setting: ProjectSetting) => void;
   craftMode: Exclude<CraftMode, 'timber'>;
   setCraftMode: (mode: Exclude<CraftMode, 'timber'>) => void;
   projects: ProjectScope[];
@@ -70,7 +73,7 @@ const STEPS = ['Photo', 'Project', 'Colour', 'Send'];
 
 export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
   const {
-    craftMode, setCraftMode, projects, toggleProject, updateProject, palette, setPalette,
+    setting, setSetting, craftMode, setCraftMode, projects, toggleProject, updateProject, palette, setPalette,
     comfortBudget, setComfortBudget, timberAccents, toggleAccent, privacyScreenLf, setPrivacyScreenLf,
     timberStepCount, setTimberStepCount, mantel, setMantel, hearth, setHearth, kitchenLayout, setKitchenLayout,
     countertopType, setCountertopType, timberType, setTimberType, timberTone, setTimberTone,
@@ -79,6 +82,10 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
     onGenerate, canGenerate, genError, sharedVisit,
   } = props;
   const [showStones, setShowStones] = useState(false);
+  const indoor = setting === 'indoor';
+  const jobChoices = STONE_JOBS.filter((job) => (job.place ?? 'outdoor') === setting);
+  const accentChoices = indoor ? INDOOR_TIMBER_ACCENTS : TIMBER_ACCENTS;
+  const budgets = comfortBudgetsFor(setting);
   const done = [Boolean(photo), projects.length > 0, true, canGenerate];
 
   return (
@@ -99,8 +106,8 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
       </div>
 
       <div className="text-center pb-1">
-        <h2 className="font-serif text-2xl font-bold text-stone-100 leading-tight">Design your backyard</h2>
-        <p className="text-xs text-stone-400 mt-1 leading-relaxed">Upload the area you want built. A local mason reviews the concept before anyone quotes the work.</p>
+        <h2 className="font-serif text-2xl font-bold text-stone-100 leading-tight">{indoor ? 'Design your fireplace' : 'Design your backyard'}</h2>
+        <p className="text-xs text-stone-400 mt-1 leading-relaxed">{indoor ? 'Upload the fireplace wall. A local mason reviews the concept before anyone quotes the work.' : 'Upload the area you want built. A local mason reviews the concept before anyone quotes the work.'}</p>
       </div>
 
       {genError && (
@@ -114,7 +121,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
       )}
 
       <Section title="Upload your space" icon={<Upload size={14} className="text-amber-500" />}>
-        <p className="text-[11px] text-stone-400 leading-relaxed -mt-1">Photograph the exact area to be built. Hold steady, in daylight, landscape if you can. Include a door, the fence, or a chair so the size is clear.</p>
+        <p className="text-[11px] text-stone-400 leading-relaxed -mt-1">{indoor ? INDOOR_PHOTO_GUIDANCE : 'Photograph the exact area to be built. Hold steady, in daylight, landscape if you can. Include a door, the fence, or a chair so the size is clear.'}</p>
         <input ref={fileInputRef} type="file" accept="image/*" className="hidden"
           onChange={(e) => { const file = e.target.files?.[0]; if (file) handlePhotoSelect(file); }} />
         {!photo ? (
@@ -153,10 +160,19 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
         </div>
       </Section>
 
-      <Section title="Stone projects" icon={<Mountain size={14} className="text-amber-500" />}>
-        <p className="text-[11px] text-stone-500 leading-relaxed -mt-1">Choose one or more. Each has its own size. Pergolas and gazebos are timber accents.</p>
+      <Section title={indoor ? 'Indoor fireplace' : 'Stone projects'} icon={<Mountain size={14} className="text-amber-500" />}>
+        <div className="grid grid-cols-2 gap-2">
+          {(['outdoor', 'indoor'] as const).map((place) => (
+            <button key={place} type="button" onClick={() => setSetting(place)}
+              className={`min-h-11 py-3 px-3 rounded-2xl border text-left ${setting === place ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-400'}`}>
+              <span className="block text-xs font-semibold">{place === 'indoor' ? 'Indoor' : 'Outdoor'}</span>
+              <span className="block text-[10px] mt-1 leading-relaxed opacity-80">{place === 'indoor' ? 'An existing fireplace' : 'The backyard'}</span>
+            </button>
+          ))}
+        </div>
+        <p className="text-[11px] text-stone-500 leading-relaxed">{indoor ? 'Choose a reface, a hearth, or both. A timber mantel is a separate accent.' : 'Choose one or more. Each has its own size. Pergolas and gazebos are timber accents.'}</p>
         <div className="flex flex-wrap gap-2">
-          {STONE_JOBS.map((job) => {
+          {jobChoices.map((job) => {
             const active = projects.some((project) => project.job === job.id);
             return (
               <button key={job.id} type="button" onClick={() => toggleProject(job.id)}
@@ -170,13 +186,14 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
           <ProjectSizeCard key={project.job} project={project} updateProject={updateProject} showStones={showStones} />
         ))}
         {projects.length === 0 && <p className="text-[11px] text-amber-300">Choose at least one stone project.</p>}
+        {indoor && <p className="text-[11px] text-stone-400 leading-relaxed">{INDOOR_SCOPE_NOTE}</p>}
       </Section>
 
       {craftMode === 'harmony' && (
         <Section title="Timber accents" icon={<TreePine size={14} className="text-amber-500" />}>
-          <p className="text-[11px] text-stone-500 leading-relaxed -mt-1">A pergola or gazebo sits on the new stone, not on the bare yard.</p>
+          <p className="text-[11px] text-stone-500 leading-relaxed -mt-1">{indoor ? 'A timber mantel on the fireplace. Stone only leaves the surround without a mantel.' : 'A pergola or gazebo sits on the new stone, not on the bare yard.'}</p>
           <div className="flex flex-wrap gap-2">
-            {TIMBER_ACCENTS.map((accent) => {
+            {accentChoices.map((accent) => {
               const active = timberAccents.includes(accent.id);
               return (
                 <button key={accent.id} type="button" onClick={() => toggleAccent(accent.id)}
@@ -206,7 +223,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
               </select>
             </div>
           )}
-          {timberAccents.length === 0 && <p className="text-[11px] text-amber-300">Choose a timber accent, or switch to Stone only.</p>}
+          {timberAccents.length === 0 && <p className="text-[11px] text-amber-300">{indoor ? 'Choose a timber mantel, or switch to Stone only.' : 'Choose a timber accent, or switch to Stone only.'}</p>}
         </Section>
       )}
 
@@ -251,7 +268,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
       <Section title="Comfortable budget" icon={<Ruler size={14} className="text-amber-500" />}>
         <p className="text-[11px] text-stone-500 leading-relaxed -mt-1">This chooses a standard or a premium local stone. The range is shown with your design.</p>
         <div className="grid grid-cols-2 gap-2">
-          {COMFORT_BUDGETS.map((item) => (
+          {budgets.map((item) => (
             <button key={item.id} type="button" onClick={() => setComfortBudget(item.id)}
               className={`min-h-11 py-3 px-3 rounded-2xl border text-sm font-medium ${comfortBudget === item.id ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-400'}`}>
               {item.label}
@@ -263,7 +280,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
       <Section title="Notes" icon={<Hammer size={14} className="text-amber-500" />}>
         <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3}
           className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none resize-y"
-          placeholder="Optional. Example: keep the patio along the concrete, and leave the chairs where they are." />
+          placeholder={indoor ? 'Optional. Example: keep the hearth flush with the floor, and leave the furniture where it is.' : 'Optional. Example: keep the patio along the concrete, and leave the chairs where they are.'} />
       </Section>
 
       <Section title="Where to reach you" icon={<MapPin size={14} className="text-amber-500" />}>
@@ -368,6 +385,10 @@ const CustomSize: React.FC<{ project: ProjectScope; updateProject: (job: StoneJo
   }
   if (project.job === 'outdoor_kitchen') {
     return <NumberField label="Island length (ft)" value={project.lengthFt ?? 8} min={4} max={30} onChange={(lengthFt) => updateProject(project.job, { lengthFt, sqft: sqftForKitchen(lengthFt), band: 'custom' })} />;
+  }
+  if (project.job === 'indoor_hearth') return null;
+  if (project.job === 'indoor_fireplace') {
+    return <NumberField label="Stone face (sq ft)" value={project.sqft} min={30} max={200} onChange={(sqft) => updateProject(project.job, { sqft, band: 'custom' })} />;
   }
   return <NumberField label="Area (sq ft)" value={project.sqft} min={20} max={2000} onChange={(sqft) => updateProject(project.job, { sqft, band: 'custom' })} />;
 };

@@ -53,12 +53,20 @@ function priceJob(job: StoneJob, sqft: number, stone: StoneType, accents: Timber
 const patio = priceJob('patio', 250, 'BC Basalt Flagstone');
 assertEqual('basalt patio low', patio.low, 14_500);
 assertEqual('basalt patio high', patio.high, 20_500);
+assertEqual('basalt patio stone low', patio.stoneLow, patio.low);
+assertEqual('basalt patio stone high', patio.stoneHigh, patio.high);
+assertEqual('basalt patio timber', patio.timberHigh, 0);
 
 const estate = priceJob('patio', 600, 'Haddington Island Flagstone', ['gazebo']);
 if (estate.high < 50_000) throw new Error(`large patio plus gazebo high was ${estate.high}, expected at least $50,000`);
 if (!estate.lineItems.some((item) => item.label.toLowerCase().includes('gazebo'))) {
   throw new Error('gazebo accent missing from the estimate');
 }
+if (estate.stoneLow + estate.timberLow !== estate.low || estate.stoneHigh + estate.timberHigh !== estate.high) {
+  throw new Error('stone and timber subtotals must add up to the total');
+}
+assertEqual('gazebo timber low', estate.timberLow, 12_000);
+assertEqual('gazebo timber high', estate.timberHigh, 25_000);
 
 const walk = priceJob('pathway', 80, 'Mica Sandstone Flagstone');
 if (walk.high >= 8_000) throw new Error('a short sandstone path should be able to price under $8k');
@@ -114,6 +122,29 @@ if (!mixed.toLowerCase().includes('gazebo') || !mixed.includes('not on bare soil
   throw new Error('harmonized prompt must put the gazebo on the stone');
 }
 if (mixed.includes('This project is stone only')) throw new Error('harmonized prompt must not forbid timber');
+
+const indoorPrompt = buildConceptPrompt({
+  setting: 'indoor',
+  craftMode: 'harmony',
+  projects: [
+    { label: 'fireplace reface', sqft: 65, stoneLabel: 'Basalt Thin Veneer', colour: 'dark charcoal stacked ledges' },
+    { label: 'stone hearth', sqft: 18, stoneLabel: 'Granite Hearth Slab', colour: 'salt-and-pepper speckled grey slab' },
+  ],
+  timberAccents: ['timber_mantel'],
+  timberType: 'Live-Edge Western Red Cedar',
+  timberTone: 'Natural Cedar',
+  privacyScreenLf: 16,
+  timberStepCount: 4,
+  estimateLow: 6_000,
+  estimateHigh: 13_000,
+  notes: '',
+});
+if (!indoorPrompt.includes('same size and position') || !indoorPrompt.toLowerCase().includes('timber mantel')) {
+  throw new Error('indoor prompt must reface the fireplace and add the mantel');
+}
+if (/neatly mown|LAWN/i.test(indoorPrompt)) throw new Error('indoor prompt must not tidy a lawn');
+const indoorStone = buildConceptPrompt({ ...indoorPrompt && {}, setting: 'indoor', craftMode: 'stone', projects: [{ label: 'fireplace reface', sqft: 40, stoneLabel: 'Basalt Thin Veneer', colour: 'dark charcoal stacked ledges' }], timberAccents: [], timberType: 'Live-Edge Western Red Cedar', timberTone: 'Natural Cedar', privacyScreenLf: 16, timberStepCount: 4, estimateLow: 2_000, estimateHigh: 6_000, notes: '' });
+if (!indoorStone.includes('Do not add a mantel')) throw new Error('stone-only indoor prompt must leave the mantel off');
 
 const tiny = reviewPhoto(400, 300, 20);
 if (!tiny.blocked) throw new Error('a thumbnail should be rejected');
@@ -194,6 +225,80 @@ if (prefs['Timber'] || prefs['Timber tone']) throw new Error(`timber should sit 
 if (prefs['Palette'] !== 'Dark charcoal') throw new Error(`palette label: ${prefText}`);
 if (prefs['Budget'] !== '$30k – $50k') throw new Error(`budget label: ${prefText}`);
 if (prefs['Project size'] !== '330 sq ft') throw new Error(`size label: ${prefText}`);
+if (prefs['Stone work'] || prefs['Timber work']) throw new Error('trade lines need an estimate');
+
+const traded = materialPrefsForLead({
+  jobs: ['patio', 'gazebo'],
+  craft: 'harmony',
+  projects: [{ job: 'patio', sqft: 250, stone: 'BC Basalt Flagstone' }],
+  timberType: 'Live-Edge Western Red Cedar',
+  timberTone: 'Natural Cedar',
+  estimate: { stoneLow: 14500, stoneHigh: 20500, timberLow: 12000, timberHigh: 25000 },
+});
+if (traded['Stone work'] !== '$14,500 – $20,500') throw new Error(`stone work label: ${JSON.stringify(traded)}`);
+if (traded['Timber work'] !== '$12,000 – $25,000') throw new Error(`timber work label: ${JSON.stringify(traded)}`);
+if (traded['Gazebo'] !== 'Cedar gazebo, Live-Edge Western Red Cedar, Natural Cedar tone') throw new Error(`gazebo with trades: ${JSON.stringify(traded)}`);
+
+const indoor = priceJob('indoor_fireplace', 65, 'Basalt Thin Veneer');
+assertEqual('indoor reface low', indoor.low, 3_900);
+assertEqual('indoor reface high', indoor.high, 7_550);
+assertEqual('indoor reface is stone', indoor.timberHigh, 0);
+const surroundIds = stonesForJob('indoor_fireplace').map((stone) => stone.id);
+for (const id of ['Basalt Thin Veneer', 'Slate Ledger Veneer', 'BC Fieldstone Veneer', 'Rundle Thin Veneer']) {
+  if (!surroundIds.includes(id as StoneType)) throw new Error(`indoor veneer missing ${id}`);
+}
+if (surroundIds.includes('Cultured Stone Veneer')) throw new Error('cultured veneer is not an indoor surround stone');
+if (stonesForJob('indoor_hearth').map((stone) => stone.id).join(',') !== 'Granite Hearth Slab') {
+  throw new Error('the indoor hearth is a granite slab');
+}
+if (stonesForJob('patio').some((stone) => stone.id === 'Granite Hearth Slab' || stone.id === 'BC Fieldstone Veneer')) {
+  throw new Error('indoor stones must stay off the patio list');
+}
+const indoorPlan: EstimateInput = {
+  craft: 'stone',
+  projectType: 'indoor_fireplace',
+  selectedJobs: ['indoor_fireplace', 'indoor_hearth', 'timber_mantel'],
+  stone: 'Basalt Thin Veneer',
+  pavingType: 'Basalt Thin Veneer',
+  kitchenLayout: '8ft Straight Stone Island with Built-in Grill',
+  countertopType: 'Flamed Black Granite',
+  mantel: 'Full Stone / No Mantel',
+  hearth: 'None / Flush Floor',
+  timberType: 'Live-Edge Western Red Cedar',
+  budget: 'tier2',
+  crossCraftAddOn: 'none',
+  projectSqft: 65,
+  projects: [
+    { ...scopeFromBand('indoor_fireplace', 'm', 'Basalt Thin Veneer'), stone: 'Basalt Thin Veneer' },
+    { ...scopeFromBand('indoor_hearth', 'm', 'Granite Hearth Slab'), stone: 'Granite Hearth Slab' },
+  ],
+  timberAccents: ['timber_mantel'],
+  privacyScreenLf: 16,
+  timberStepCount: 4,
+};
+const indoorFull = calculateEstimate(indoorPlan);
+if (indoorFull.stoneLow + indoorFull.timberLow !== indoorFull.low || indoorFull.stoneHigh + indoorFull.timberHigh !== indoorFull.high) {
+  throw new Error('indoor trade subtotals must add up to the total');
+}
+if (indoorFull.high <= 10_000) throw new Error(`indoor package should start above $10k, high was ${indoorFull.high}`);
+const indoorFit = fitToBudget(indoorPlan, 'dark', 'to10');
+if (!indoorFit.fits || indoorFit.estimate.high > 10_000) {
+  throw new Error(`indoor plan did not fit under $10k (${indoorFit.estimate.high})`);
+}
+const indoorBrief = briefForLead({
+  projects: indoorPlan.projects,
+  timberType: 'Live-Edge Western Red Cedar',
+  timberTone: 'Natural Cedar',
+  privacyScreenLf: 16,
+  timberStepCount: 4,
+  estimate: indoorFull,
+}, { jobs: ['indoor_fireplace', 'indoor_hearth', 'timber_mantel'], craft: 'harmony', setting: 'indoor' });
+if (indoorBrief.place !== 'Indoor fireplace' || indoorBrief.craft !== 'harmony') {
+  throw new Error(`indoor brief: ${JSON.stringify(indoorBrief)}`);
+}
+if ('privacyScreenLf' in indoorBrief || 'timberStepCount' in indoorBrief) {
+  throw new Error('indoor brief kept outdoor accent defaults');
+}
 
 const brief = briefForLead({
   designMode: 'auto',
