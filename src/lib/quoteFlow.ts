@@ -102,6 +102,23 @@ export function leadStatusLabel(status: string): string {
   }
 }
 
+function isLocalOrigin(value: string): boolean {
+  return /localhost|127\.0\.0\.1/i.test(value);
+}
+
+/** Magic-link return URL. A published APP_ORIGIN wins over a localhost page so Supabase does not fall back to Site URL localhost. */
+export function authRedirect(path: string, origins?: { configured?: string; pageOrigin?: string }): string {
+  const configured = String(origins?.configured ?? import.meta.env.VITE_APP_ORIGIN ?? '').replace(/\/$/, '');
+  const page = String(origins?.pageOrigin ?? (typeof window !== 'undefined' ? window.location.origin : '')).replace(/\/$/, '');
+  const origin = configured && !isLocalOrigin(configured)
+    ? configured
+    : page && !isLocalOrigin(page)
+      ? page
+      : (configured || page);
+  const route = path.startsWith('/') ? path : `/${path}`;
+  return `${origin}${route}`;
+}
+
 /** Absolute link for the admin to copy. Prefer a server URL, then VITE_APP_ORIGIN, then this page's origin. */
 export function absoluteAppLink(path: string, serverUrl?: string): string {
   if (serverUrl && /^https?:\/\//.test(serverUrl)) return serverUrl;

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { BrandLogo } from '@/components/BrandLogo';
 import { quoteWorkflow } from '@/services/quoteApi';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
-import { absoluteAppLink, clientCanSeeQuote, isAdminEmail, leadStatusLabel, MANUAL_EMAIL_NOTE, quoteRequestHeading, SUPPORT_EMAIL } from '@/lib/quoteFlow';
+import { absoluteAppLink, authRedirect, clientCanSeeQuote, isAdminEmail, leadStatusLabel, MANUAL_EMAIL_NOTE, quoteRequestHeading, SUPPORT_EMAIL } from '@/lib/quoteFlow';
 import { jobTypeLabel, type JobType } from '@/lib/pricing';
 
 interface LeadCard {
@@ -107,11 +107,44 @@ function LeadLinks({ quoteUrl, projectUrl }: { quoteUrl?: string; projectUrl?: s
   );
 }
 
+function AdminMagicLink({ email }: { email: string }) {
+  const [sent, setSent] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const send = async () => {
+    if (!supabase) {
+      setNote('Supabase is not configured yet.');
+      return;
+    }
+    setSending(true);
+    setNote(null);
+    const { error } = await supabase.auth.signInWithOtp({
+      email: email.trim(),
+      options: { emailRedirectTo: authRedirect('/admin') },
+    });
+    setSending(false);
+    if (error) {
+      setNote(error.message);
+      return;
+    }
+    setSent(true);
+    setNote('Check your email');
+  };
+  return (
+    <>
+      <button type="button" disabled={!isSupabaseConfigured || sending || sent} onClick={() => void send()} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm disabled:opacity-40">
+        {sent ? 'Check your email' : sending ? 'Sending…' : 'Email me a sign-in link'}
+      </button>
+      {note && <p className="text-xs text-stone-300">{note}</p>}
+    </>
+  );
+}
+
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-[#0B0C0E] text-stone-100 font-sans pb-16">
-      <header className="sticky top-0 z-50 bg-[#0B0C0E] border-b border-white/10 px-4 py-3">
-        <BrandLogo compact />
+      <header className="sticky top-0 z-50 bg-[#0B0C0E] border-b border-white/10 px-4 py-4">
+        <div className="flex justify-center"><BrandLogo centered /></div>
       </header>
       <main className="max-w-xl mx-auto px-4 pt-6 space-y-5">{children}</main>
     </div>
@@ -163,7 +196,7 @@ export const AdminHome: React.FC<{ email: string | null; role: string | null; au
           <p className="text-xs text-stone-400">Use the same magic link as the trades desk. Only an allowlisted admin can review leads.</p>
           {email && !admin && <p className="text-xs text-stone-300">This account cannot review leads.</p>}
           <input value={signInEmail} onChange={(event) => setSignInEmail(event.target.value)} type="email" placeholder="Email" className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
-          <button type="button" disabled={!isSupabaseConfigured} onClick={() => void supabase?.auth.signInWithOtp({ email: signInEmail.trim(), options: { emailRedirectTo: window.location.href } })} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm">Email me a sign-in link</button>
+          <AdminMagicLink email={signInEmail} />
           {message && <p className="text-xs text-stone-300">{message}</p>}
         </div>
       </Shell>
@@ -247,7 +280,7 @@ export const AdminLeadPage: React.FC<{ leadId: string; email: string | null; rol
           <h2 className="font-serif text-xl font-bold">Admin sign in</h2>
           <p className="text-xs text-stone-400">Use the same magic link as the trades desk. Only an allowlisted admin can assign leads.</p>
           <input value={signInEmail} onChange={(event) => setSignInEmail(event.target.value)} type="email" placeholder="Email" className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
-          <button type="button" disabled={!isSupabaseConfigured} onClick={() => void supabase?.auth.signInWithOtp({ email: signInEmail.trim(), options: { emailRedirectTo: window.location.href } })} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm">Email me a sign-in link</button>
+          <AdminMagicLink email={signInEmail} />
         </div>
       </Shell>
     );

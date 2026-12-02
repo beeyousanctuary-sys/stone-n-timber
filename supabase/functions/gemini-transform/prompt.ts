@@ -78,7 +78,9 @@ function accentLines(input: ConceptPromptInput): string {
         `A short run of ${input.timberStepCount} ${wood} steps, clearly visible, connecting to the stone. Do not build a grand staircase.`,
       );
     } else if (accent === "timber_bench") {
-      lines.push(`A built-in ${wood} bench, clearly visible, at the edge of the stone.`);
+      lines.push(
+        `A ${wood} bench, clearly visible. If a patio is listed, set the bench on that patio. If not, set it on the existing ground. Do not add a stone plinth, knee wall, paved pad, or any other stone structure under or around the bench. Any footing is hidden and is not new stonework.`,
+      );
     } else {
       lines.push(`A clearly visible ${ACCENT_LABEL[accent] ?? accent} in ${wood}, built with the stone.`);
     }
@@ -86,10 +88,14 @@ function accentLines(input: ConceptPromptInput): string {
   return lines.map((line) => `- ${line}`).join("\n");
 }
 
-function placement(label: string): string {
+function hasPiece(pieces: { label: string }[], pattern: RegExp): boolean {
+  return pieces.some((piece) => pattern.test(piece.label));
+}
+
+function placement(label: string, pieces: { label: string }[]): string {
   const key = label.toLowerCase();
   if (key.includes("pathway") || key.includes("path")) {
-    return "Lay a walkway about 3 to 5 feet wide, running to a door, gate, or the fence. Do not widen it into a patio.";
+    return "Lay a walkway about 3 to 5 feet wide, running to a door, gate, or the fence. Do not widen it into a patio, and do not add extra paving where it meets a patio.";
   }
   if (key.includes("wall")) {
     return "Build one low stone wall along the slope or the fence. Keep it under about 4 feet tall. Do not terrace the whole yard.";
@@ -101,7 +107,10 @@ function placement(label: string): string {
     return "Build one outdoor fireplace against the house or the fence. Do not clad an entire wall unless the square footage needs it.";
   }
   if (key.includes("fire")) {
-    return "Build one stone fire pit and a stone apron of the requested size. Leave the surrounding ground bare.";
+    if (hasPiece(pieces, /patio/i)) {
+      return "Build one stone fire pit sitting on the patio already listed. Do not add a separate stone apron or pad. The patio is the base.";
+    }
+    return "There is no patio. Build one stone fire pit and a surround pad of the requested size as its paved base. Leave the ground beyond that pad bare.";
   }
   if (key.includes("garden") || key.includes("bed")) {
     return "Build stone-edged beds along the fence or the house. Do not pave the ground between them.";
@@ -194,15 +203,22 @@ export function buildConceptPrompt(input: ConceptPromptInput): string {
   const stoneOnly = input.craftMode !== "harmony" || input.timberAccents.length === 0;
   const accentBlock = stoneOnly
     ? "TIMBER: Do not add a pergola, gazebo, deck, cedar screen, timber stairs, or timber bench. This project is stone only."
-    : `TIMBER ACCENTS — each of these must be clearly visible, built with the stone, not instead of it:\n${accentLines(input)}`;
+    : `TIMBER ACCENTS — each of these must be clearly visible. Do not replace the listed stone with timber, and do not add stone that is not listed:\n${accentLines(input)}`;
 
   const scopeLines = pieces.map((piece) => {
     const sqft = Math.max(1, Math.round(piece.sqft || 0));
+    const fireOnPatio = /fire/i.test(piece.label) && hasPiece(pieces, /patio/i);
+    const description = fireOnPatio
+      ? `- ${piece.label}: one masonry fire pit in ${piece.stoneLabel}, set on the patio. Do not pave a separate pad around it. ${placement(piece.label, pieces)}`
+      : `- ${piece.label}: about ${sqft} square feet in ${piece.stoneLabel}. ${footprintSentence(sqft)} ${placement(piece.label, pieces)}`;
     return [
-      `- ${piece.label}: about ${sqft} square feet in ${piece.stoneLabel}. ${footprintSentence(sqft)} ${placement(piece.label)}`,
+      description,
       `  COLOUR LOCK: The ${piece.stoneLabel} must read as ${piece.colour}. If that colour is dark charcoal or nearly black, keep it dark charcoal, almost black. Do not lighten it to a medium grey or a pale grey. Do not substitute a different colour.`,
     ].join("\n");
   });
+  const overlapNote = hasPiece(pieces, /patio/i) && hasPiece(pieces, /path/i)
+    ? "The pathway is its own walk. Do not add extra stone along the patio edge, and do not merge the path into a larger patio."
+    : "";
 
   const notes = input.notes.trim()
     ? `HOMEOWNER NOTES — follow these where they fit the pieces above: ${input.notes.trim()}`
@@ -216,6 +232,7 @@ export function buildConceptPrompt(input: ConceptPromptInput): string {
     "SCOPE: Build only the pieces listed. Do not add stone beyond those areas.",
     "COLOUR: Hold the named stone colour. A dark charcoal patio stays nearly black, not a lighter grey.",
     ...scopeLines,
+    overlapNote,
     "Do not pave, gravel, or add paths or other hardscape on the rest of the yard.",
     "LAWN: Where the ground outside the new stone is bare dirt, dust, or patchy worn grass, turn it into healthy, neatly mown green lawn and tidy the edges where that lawn meets the stone, concrete, and fence. Keep the lawn subtle and realistic. Do not add gardens, shrubs, flower beds, or any other planting.",
     "Leave the house, fence, trees, sky, camera angle, and existing objects such as chairs exactly as photographed. Do not remove chairs or other objects unless they sit inside the new footprint. If one is in the way, move it to the edge of the new stone.",
@@ -228,7 +245,7 @@ export function buildConceptPrompt(input: ConceptPromptInput): string {
     input.extraMaterials?.trim() ? `MATERIALS: ${input.extraMaterials.trim()}` : "",
     notes,
     "",
-    "Keep the same camera, season, and lighting of the original photo. Stone should show real joints and thickness, in the colour named above. Any timber should show grain, posts, and metal fasteners, and a pergola or gazebo stands on the new stone. The result must look like a build a mason could quote, not a full-yard renovation.",
+    "Keep the same camera, season, and lighting of the original photo. Stone should show real joints and thickness, in the colour named above. Any timber should show grain, posts, and metal fasteners, and a pergola or gazebo stands on the new stone. A timber bench sits on the listed patio or the existing ground and does not get a stone base. The result must look like a build a mason could quote, not a full-yard renovation.",
   ].filter((line) => line !== undefined).join("\n");
 }
 
@@ -257,11 +274,11 @@ Return JSON only:
 The concept was supposed to add: ${areas}.
 Stone colour must match: ${colours}. A dark charcoal stone that looks medium or light grey is a failure.
 The house, fence, trees, sky, and chairs should still match the original photo. A tidy green lawn on former bare dirt is expected and is not a failure.
-Required timber pieces that must be visible, standing on the new stone rather than on bare ground: ${required}.
+Required timber pieces that must be visible: ${required}. A pergola or gazebo stands on the new stone. A timber bench may sit on the listed patio or the existing ground, and must not have a new stone plinth or pad of its own.
 Notes: ${input.notes.trim() || "none"}.
 
-Pass only if the new stone matches those areas, the stone colour is right, and every required timber piece is visible on the stone.
-Fail if the yard was paved wall to wall, if the house, fence, trees, sky, or chairs were changed, if extra plants, paths, or structures were added, if a required timber piece is missing, if a pergola or gazebo stands on bare soil, or if the stone colour is clearly wrong.
+Pass only if the new stone matches those areas, the stone colour is right, and every required timber piece is visible.
+Fail if the yard was paved wall to wall, if the house, fence, trees, sky, or chairs were changed, if extra plants, paths, or structures were added, if a stone apron or pad was added around a fire pit that already sits on a patio, if a stone base was added for a timber bench, if a required timber piece is missing, if a pergola or gazebo stands on bare soil, or if the stone colour is clearly wrong.
 
 Return JSON only:
 {"passed":true,"critique":"one sentence","missingAccents":[]}`;

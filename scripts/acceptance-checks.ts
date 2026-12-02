@@ -6,7 +6,7 @@ import { designShareUrl } from '../src/lib/shareDesign.ts';
 import { briefForLead, JOB_LABEL, materialPrefsForLead } from '../supabase/functions/submit-lead/leadPrefs.ts';
 import { JOB_LABEL as workflowJobLabels, labelForJob } from '../supabase/functions/lead-workflow/jobLabels.ts';
 import { clientCanSeeQuote as edgeCanSeeQuote } from '../supabase/functions/lead-workflow/clientQuote.ts';
-import { canTransition, clientCanSeeQuote, depositForQuote, checkoutOffer, leadStatusLabel, quoteRequestHeading, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL } from '../src/lib/quoteFlow.ts';
+import { canTransition, clientCanSeeQuote, depositForQuote, checkoutOffer, leadStatusLabel, quoteRequestHeading, authRedirect, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL } from '../src/lib/quoteFlow.ts';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -129,6 +129,48 @@ if (!mixed.toLowerCase().includes('gazebo') || !mixed.includes('not on bare soil
 }
 if (mixed.includes('This project is stone only')) throw new Error('harmonized prompt must not forbid timber');
 
+const seated = buildConceptPrompt({
+  craftMode: 'harmony',
+  projects: [
+    { label: 'patio', sqft: 120, stoneLabel: 'Haddington Island Flagstone', colour: 'heritage grey' },
+    { label: 'pathway', sqft: 40, stoneLabel: 'Haddington Island Flagstone', colour: 'heritage grey' },
+    { label: 'fire pit', sqft: 40, stoneLabel: 'Haddington Island Flagstone', colour: 'heritage grey' },
+  ],
+  timberAccents: ['timber_bench'],
+  timberType: 'Live-Edge Western Red Cedar',
+  timberTone: 'Natural Cedar',
+  privacyScreenLf: 16,
+  timberStepCount: 4,
+  estimateLow: 12_000,
+  estimateHigh: 22_000,
+  notes: '',
+});
+if (/build one stone fire pit and a stone apron/i.test(seated)) throw new Error('a fire pit on a patio must not ask for a stone apron');
+if (!/do not add a separate stone apron/i.test(seated)) throw new Error('the prompt should say the patio is the fire pit base');
+if (!/do not add a stone plinth/i.test(seated)) throw new Error('a timber bench must not gain a stone base in the render');
+if (!/do not add extra stone along the patio edge/i.test(seated)) throw new Error('a path and a patio must not grow an extra paved edge');
+const lonePit = buildConceptPrompt({
+  craftMode: 'stone',
+  projects: [{ label: 'fire pit', sqft: 40, stoneLabel: 'BC Basalt Flagstone', colour: 'dark charcoal, nearly black' }],
+  timberAccents: [],
+  timberType: 'Live-Edge Western Red Cedar',
+  timberTone: 'Natural Cedar',
+  privacyScreenLf: 16,
+  timberStepCount: 4,
+  estimateLow: 4_000,
+  estimateHigh: 8_000,
+  notes: '',
+});
+if (!/there is no patio/i.test(lonePit) || !/surround pad/i.test(lonePit)) {
+  throw new Error('a fire pit without a patio should include a surround pad and say why');
+}
+if (authRedirect('/admin', { configured: 'https://stone.example', pageOrigin: 'http://localhost:5173' }) !== 'https://stone.example/admin') {
+  throw new Error('admin magic link must prefer the published origin over localhost');
+}
+if (authRedirect('/admin', { configured: '', pageOrigin: 'https://stone.example' }) !== 'https://stone.example/admin') {
+  throw new Error('admin magic link must use the page origin when no published origin is set');
+}
+
 const indoorPrompt = buildConceptPrompt({
   setting: 'indoor',
   craftMode: 'harmony',
@@ -195,6 +237,41 @@ const kept = shrinkToBudget(pergolaPlan, 'dark', 'to50');
 if (!kept.timberAccents.includes('pergola')) throw new Error('shrinking a plan must keep the pergola the client chose');
 if (kept.changes.some((change) => change.includes('leaving off'))) throw new Error('shrinking must not drop a timber piece');
 if (kept.timberAccents.length === 0) throw new Error('a harmonized plan must not become stone only while the pergola remains');
+const heritageStone = 'Haddington Island Flagstone' as StoneType;
+const ownerMix = calculateEstimate({
+  ...overPlan,
+  selectedJobs: ['patio', 'pathway', 'firepit', 'timber_bench'],
+  stone: heritageStone,
+  pavingType: heritageStone,
+  projectSqft: 200,
+  projects: [
+    { ...scopeFromBand('patio', 's', heritageStone), stone: heritageStone },
+    { ...scopeFromBand('pathway', 's', heritageStone), stone: heritageStone },
+    { ...scopeFromBand('firepit', 's', heritageStone), stone: heritageStone },
+  ],
+  timberAccents: ['timber_bench'],
+});
+if (ownerMix.lineItems.some((item) => /surround pad/i.test(item.label))) {
+  throw new Error('a fire pit on a patio must not add a surround pad');
+}
+const benchLine = ownerMix.lineItems.find((item) => /bench/i.test(item.label));
+if (!benchLine || !/no separate stone base/i.test(benchLine.detail ?? '') || !/cedar bench/i.test(benchLine.label)) {
+  throw new Error('a timber bench must stay timber, without a stone base');
+}
+if (ownerMix.lineItems.some((item) => /plinth|bench base/i.test(item.label))) {
+  throw new Error('the estimate must not add a stone base for the bench');
+}
+if ((ownerMix.timberHigh ?? 0) <= 0) throw new Error('the bench price should be in the timber total');
+const pitOnly = calculateEstimate({
+  ...overPlan,
+  selectedJobs: ['firepit'],
+  projects: [{ ...scopeFromBand('firepit', 's', heritageStone), stone: heritageStone }],
+  timberAccents: [],
+});
+const padLine = pitOnly.lineItems.find((item) => /surround pad/i.test(item.label));
+if (!padLine || !/no patio/i.test(padLine.detail ?? '')) {
+  throw new Error('a fire pit without a patio should price a pad and say there is no patio');
+}
 const versusKept = changesVersus(
   { projects: kept.projects, timberAccents: kept.timberAccents },
   fitToBudget(pergolaPlan, 'dark', 'to50'),

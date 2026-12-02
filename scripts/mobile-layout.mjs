@@ -19,7 +19,13 @@ async function shot(name, width, height, url, prep) {
   console.log(`${name} ok`);
 }
 
-await shot('mobile-390-form', 390, 844, `${base}/`);
+await shot('mobile-390-form', 390, 844, `${base}/`, async (page) => {
+  for (const label of ['Photo', 'Project', 'Colour', 'Send']) {
+    if (!(await page.getByText(label, { exact: false }).count())) throw new Error(`step label missing: ${label}`);
+  }
+  const brand = await page.getByText('STONE', { exact: false }).count();
+  if (!brand) throw new Error('the brand should be in the header');
+});
 await shot('mobile-390-indoor', 390, 844, `${base}/`, async (page) => {
   await page.getByRole('button', { name: 'Indoor' }).click();
   const guidance = await page.getByText('Stand back so the whole fireplace wall is in frame, straight on, lights on.').count();
