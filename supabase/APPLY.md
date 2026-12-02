@@ -20,3 +20,7 @@ Redeploy the `gemini-transform` edge function. It now builds the design prompt f
 ## Redeploy after the palette update
 
 Redeploy `gemini-transform` again. The prompt now lists every stone project with its size and colour, and it asks for a pergola or gazebo to stand on the new stone. Palette, comfortable budget, and per-project sizes are stored on the lead brief. No new migration.
+
+## Redeploy after the lead-email and lawn update
+
+Redeploy both `submit-lead` and `gemini-transform`. `submit-lead` now stores and emails only the material fields for the jobs the homeowner chose. `gemini-transform` now tidies bare dirt into a mown lawn without moving the stone. No new migration.

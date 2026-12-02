@@ -60,6 +60,7 @@ import {
   leadBudgetWindow,
   formatRange,
   ESTIMATE_DISCLAIMER,
+  LAWN_ILLUSTRATION_NOTE,
   calculateClientTotal,
   commissionForQuote,
   STONE_JOBS,
@@ -945,6 +946,7 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
         </div>
         {overBudget && <p className="text-[11px] text-amber-200 leading-relaxed">This size is above the {comfortBudgetLabel(comfortBudget)} budget you marked. A smaller size brings it down.</p>}
         <p className="text-xs text-stone-400 leading-relaxed">{ESTIMATE_DISCLAIMER}</p>
+        <p className="text-xs text-stone-300 leading-relaxed">{LAWN_ILLUSTRATION_NOTE}</p>
       </div>
 
       <button type="button" onClick={onShare}

@@ -861,6 +861,9 @@ export function formatRange(low: number, high: number): string {
   return `${money(low)} – ${money(high)}`;
 }
 
+export const LAWN_ILLUSTRATION_NOTE =
+  'Lawn and planting shown for illustration; landscaping not included in estimate';
+
 export const ESTIMATE_DISCLAIMER =
   'This is an estimate to plan the design. The final quote is confirmed after a site visit. It does not include GST, permits, or engineering for walls over 4 ft. A 6% design and reservation deposit is added when the bid is confirmed, and it is credited in full toward the project.';
 
