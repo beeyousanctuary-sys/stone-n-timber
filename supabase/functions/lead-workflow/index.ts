@@ -1,5 +1,6 @@
+import { clientCanSeeQuote } from "./clientQuote.ts";
+import { labelForJob } from "./jobLabels.ts";
 import { appOrigin, escapeHtml, money, sendMail } from "./mail.ts";
-import { labelForJob } from "../submit-lead/leadPrefs.ts";
 import { stripeProvider } from "./payments.ts";
 
 const corsHeaders = {
@@ -179,6 +180,26 @@ async function present(lead: Record<string, unknown>, audience: "admin" | "quote
       name: "Homeowner",
       clientEmail: "",
       clientPhone: "",
+    };
+  }
+  const visible = clientCanSeeQuote(String(lead.status ?? ""));
+  if (!visible) {
+    return {
+      ...base,
+      notes: lead.notes ?? "",
+      quoteNotes: "",
+      startDate: "",
+      quoteStoneCents: null,
+      quoteTimberCents: null,
+      quoteCents: 0,
+      priceLabel: "",
+      depositLabel: "",
+      depositCents: 0,
+      paid: false,
+      tradesName: "",
+      tradesPhone: "",
+      tradesEmail: "",
+      paymentsOpen: false,
     };
   }
   return {

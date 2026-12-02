@@ -17,6 +17,11 @@ export function canTransition(from: string, to: string): boolean {
   return (NEXT[from] ?? []).includes(to);
 }
 
+/** Confirmed price, mason notes, start date, and deposit stay hidden until an admin approves. */
+export function clientCanSeeQuote(status: string): boolean {
+  return status === 'approved' || status === 'booked' || status === 'approved_by_mason' || status === 'deposit_paid' || status === 'accepted_by_client';
+}
+
 export function assertTransition(from: string, to: string): void {
   if (!canTransition(from, to)) {
     throw new Error(`A lead cannot move from ${from} to ${to}.`);

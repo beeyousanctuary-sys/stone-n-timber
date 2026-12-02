@@ -3,7 +3,7 @@
 
 const TIMBER = new Set(["pergola", "gazebo", "privacy_screen", "timber_steps", "timber_bench", "timber_mantel", "timber_shelves", "timber_nooks", "deck", "portico"]);
 const PAVING = new Set(["patio", "pathway", "firepit"]);
-const JOB_LABEL: Record<string, string> = {
+export const JOB_LABEL: Record<string, string> = {
   patio: "Patio",
   pathway: "Pathway",
   firepit: "Fire pit",

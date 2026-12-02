@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { BrandLogo } from '@/components/BrandLogo';
 import { quoteWorkflow } from '@/services/quoteApi';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
-import { isAdminEmail } from '@/lib/quoteFlow';
+import { clientCanSeeQuote, isAdminEmail } from '@/lib/quoteFlow';
 
 interface LeadCard {
   id?: string;
@@ -274,8 +274,11 @@ export const QuotePage: React.FC<{ token: string }> = ({ token }) => {
 };
 
 export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
-  const preview = token === 'preview';
-  const [lead, setLead] = useState<LeadCard | null>(preview ? previewLead('project') : null);
+  const preview = token === 'preview' || token === 'preparing';
+  const [lead, setLead] = useState<LeadCard | null>(preview ? {
+    ...previewLead('project'),
+    ...(token === 'preparing' ? { status: 'quoted', priceLabel: '', depositLabel: '', quoteNotes: '', startDate: '' } : {}),
+  } : null);
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -305,18 +308,23 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
   };
 
   if (!lead) return <Shell><p className="text-sm text-stone-400">{message || 'Loading your project…'}</p></Shell>;
+  const quoteReady = clientCanSeeQuote(lead.status ?? '');
   return (
     <Shell>
       <p className="text-[11px] uppercase tracking-wider text-amber-300">Your project</p>
       <Photos lead={lead} />
       <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-2">
-        <h2 className="font-serif text-2xl font-bold text-amber-300">{lead.priceLabel || 'Price pending'}</h2>
-        {!lead.priceLabel && lead.stoneLabel && <p className="text-sm text-stone-300">Stone work: {lead.stoneLabel}</p>}
-        {!lead.priceLabel && lead.timberLabel && <p className="text-sm text-stone-300">Timber work: {lead.timberLabel}</p>}
+        {quoteReady ? (
+          <h2 className="font-serif text-2xl font-bold text-amber-300">{lead.priceLabel || 'Price pending'}</h2>
+        ) : (
+          <h2 className="font-serif text-xl font-bold text-stone-100">Your mason is preparing your quote</h2>
+        )}
+        {lead.stoneLabel && <p className="text-sm text-stone-300">Stone work: {lead.stoneLabel}</p>}
+        {lead.timberLabel && <p className="text-sm text-stone-300">Timber work: {lead.timberLabel}</p>}
         <p className="text-sm text-stone-200 leading-relaxed">{lead.summary}</p>
-        {lead.quoteNotes && <p className="text-sm text-stone-300 leading-relaxed">{lead.quoteNotes}</p>}
-        {lead.startDate && <p className="text-sm text-stone-300">Earliest start {lead.startDate}</p>}
-        {lead.depositLabel && <p className="text-xs text-stone-400 leading-relaxed">Design & reservation deposit {lead.depositLabel}, credited in full toward your project.</p>}
+        {quoteReady && lead.quoteNotes && <p className="text-sm text-stone-300 leading-relaxed">{lead.quoteNotes}</p>}
+        {quoteReady && lead.startDate && <p className="text-sm text-stone-300">Earliest start {lead.startDate}</p>}
+        {quoteReady && lead.depositLabel && <p className="text-xs text-stone-400 leading-relaxed">Design & reservation deposit {lead.depositLabel}, credited in full toward your project.</p>}
       </div>
       {lead.paid && (lead.tradesName || lead.tradesEmail) && (
         <div className="bg-[#121316] rounded-3xl p-5 border border-emerald-500/30 space-y-1">
@@ -326,8 +334,8 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
           {lead.tradesEmail && <p className="text-sm">{lead.tradesEmail}</p>}
         </div>
       )}
-      <a href={`/?revise=${token}`} className="w-full min-h-12 rounded-2xl bg-[#21252D] border border-white/10 text-stone-100 font-semibold text-sm flex items-center justify-center">Adjust my design within this price</a>
-      {!lead.paid && <button type="button" onClick={() => void pay()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm">Pay deposit to lock in your project</button>}
+      {quoteReady && <a href={`/?revise=${token}`} className="w-full min-h-12 rounded-2xl bg-[#21252D] border border-white/10 text-stone-100 font-semibold text-sm flex items-center justify-center">Adjust my design within this price</a>}
+      {quoteReady && !lead.paid && <button type="button" onClick={() => void pay()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm">Pay deposit to lock in your project</button>}
       {message && <p className="text-sm text-stone-300 leading-relaxed">{message}</p>}
     </Shell>
   );
