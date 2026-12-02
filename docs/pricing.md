@@ -21,7 +21,7 @@ The old flat bands ($3.5k–$7k, $7k–$14k, $16k–$28k) are not used. The rang
 | Indoor stone style | Stacked ledgestone uses the thin-veneer rate. Fieldstone is at least $55–$85. Cut ashlar is $72–$115 a foot. Full-bed stone is $90–$145 a foot, plus $800–$1,800 to check the wall can carry it. |
 | Indoor hearth | None, a flush slab at $1,200–$2,200, or a raised hearth bench at $2,400–$4,200. |
 | Indoor timber | A live-edge mantel is $1,600–$3,200, a rustic beam $900–$2,000, a squared beam $1,100–$2,400. Floating shelves are $450–$950. Built-in nooks are $800–$1,800. |
-| Pergola | $7,500–$14,000 for one cedar open structure of about 12×14 ft, including posts and footings. It does not grow with the patio. |
+| Pergola | $7,500–$14,000 for one cedar structure of about 12×14 ft with an open slatted roof, including posts and footings. It does not grow with the patio. A solid roof is a gazebo, not a pergola. |
 | Gazebo | $12,000–$25,000 for one modest cedar pavilion with a solid roof. |
 | Cedar privacy screen | $95–$145 per linear foot. The form defaults to 16 ft. |
 | Timber steps | $400–$750 per step. The form defaults to 4. |
@@ -65,7 +65,7 @@ Two Fraser Valley and mid-island posts quote natural stone much lower (about $12
 
 | Accent | Range | What it assumes |
 | --- | --- | --- |
-| Pergola | $7,500–$14,000 | Cedar, open or lightly roofed, about 12×14 ft, posts and footings. Metro Vancouver 2026 quotes for that footprint run about $7,500–$14,300. |
+| Pergola | $7,500–$14,000 | Cedar, open slatted roof, about 12×14 ft, posts and footings. Metro Vancouver 2026 quotes for that footprint run about $7,500–$14,300. A solid roof is priced as a gazebo. |
 | Gazebo | $12,000–$25,000 | Cedar, solid roof, residential size, footings. Vancouver and Burnaby quotes for this run about $8,000–$25,000; the low end here skips the kit-built floor. |
 | Privacy screen | $95–$145 / ft | Architectural cedar screen with posts and footings, about 6 ft tall. A deck privacy wall in Metro Vancouver is quoted at $75–$120 / ft. A property-line fence on the Island is lower ($55–$85 / ft) and is not this item. |
 | Timber steps | $400–$750 each | Cedar stringers and treads. Natural-stone staircases in Vancouver are quoted from $3,000, and paver steps at $150–$350 each; cedar sits between a paver step and a cut-stone step. |

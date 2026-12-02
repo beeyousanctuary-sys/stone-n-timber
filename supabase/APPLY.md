@@ -52,3 +52,7 @@ No other migration.
 ## Redeploy after indoor fireplaces and the trade split
 
 Redeploy both `submit-lead` and `gemini-transform`. Indoor fireplaces are a separate project from the backyard, with their own prompt, and the lead email now lists stone work and timber work. Those subtotals live on the stored brief and in the material preferences. No new migration.
+
+## Redeploy after the pathway layout and the design check
+
+Redeploy `gemini-transform` only. The function now draws a pathway as its own walk, checks that every scoped piece is present, and redraws up to twice when the check names what is wrong. No new migration. `submit-lead`, `lead-workflow`, and `stripe-webhook` do not need another deploy.

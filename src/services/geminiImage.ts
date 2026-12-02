@@ -81,6 +81,10 @@ export function toConceptPromptInput(params: TransformParams): ConceptPromptInpu
     sqft: project.sqft,
     stoneLabel: project.stone,
     colour: stoneRate(project.stone).colour,
+    lengthFt: project.lengthFt,
+    heightFt: project.heightFt,
+    linearFt: project.linearFt,
+    stepCount: project.stepCount,
   }));
   return {
     designMode: 'auto',
@@ -99,6 +103,8 @@ export function toConceptPromptInput(params: TransformParams): ConceptPromptInpu
     estimateHigh: params.estimateHigh,
     notes: params.notes,
     extraMaterials: extra.join(' '),
+    mantelType: params.mantelType,
+    hearthType: params.hearthType,
     coverage: params.coverage,
     ceiling: params.ceiling,
     indoorStyle: params.indoorStyle,
@@ -123,7 +129,14 @@ export async function transformRoomImage(params: TransformParams): Promise<Trans
   const response = await fetch(apiUrl, {
     method: 'POST',
     headers,
-    body: JSON.stringify({ ...params, contextualPrompt }),
+    body: JSON.stringify({
+      ...params,
+      projects: params.projects.map((project) => ({
+        ...project,
+        colour: stoneRate(project.stone).colour,
+      })),
+      contextualPrompt,
+    }),
   });
 
   if (!response.ok) {

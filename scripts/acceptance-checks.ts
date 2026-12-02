@@ -1,6 +1,7 @@
 import { computeCommission, STONE_TIMBER_FEE } from '../src/lib/commissionMath.ts';
-import { calculateEstimate, fitToBudget, shrinkToBudget, changesVersus, scopeFromBand, OFFERED_CRAFT_MODES, stonesForJob, stoneForPalette, pavingVolumeFactor, projectTypeLabel, ceilingSqft, projectsForSetting, accentsForSetting, type EstimateInput, type StoneJob, type StoneType, type TimberAccent } from '../src/lib/pricing.ts';
-import { buildConceptPrompt, buildScopeCritiquePrompt } from '../supabase/functions/gemini-transform/prompt.ts';
+import { calculateEstimate, fitToBudget, shrinkToBudget, changesVersus, scopeFromBand, OFFERED_CRAFT_MODES, stonesForJob, stoneForPalette, stoneRate, pavingVolumeFactor, projectTypeLabel, ceilingSqft, projectsForSetting, accentsForSetting, type EstimateInput, type StoneJob, type StoneType, type TimberAccent } from '../src/lib/pricing.ts';
+import { buildConceptPrompt, buildScopeCritiquePrompt, colourForStone, STONE_COLOUR } from '../supabase/functions/gemini-transform/prompt.ts';
+import { promptInputFromBody } from '../supabase/functions/gemini-transform/run.ts';
 import { reviewPhoto } from '../src/lib/photoCheck.ts';
 import { designShareUrl } from '../src/lib/shareDesign.ts';
 import { DAILY_DESIGN_LIMIT_COPY, isDailyDesignLimit } from '../src/lib/designLimit.ts';
@@ -151,16 +152,25 @@ if (/build one stone fire pit and a stone apron/i.test(seated)) throw new Error(
 if (!/do not add a separate stone apron/i.test(seated)) throw new Error('the prompt should say the patio is the fire pit base');
 if (!/do not add a stone plinth/i.test(seated)) throw new Error('a timber bench must not gain a stone base in the render');
 if (!/do not add extra stone along the patio edge/i.test(seated)) throw new Error('a path and a patio must not grow an extra paved edge');
-if (!/never dead-ends at a fence/i.test(seated) || !/adjacent to the house or the main exit/i.test(seated)) {
-  throw new Error('the layout prompt must connect the path and keep the patio by the house');
+if (!/out in the yard/i.test(seated) || !/4 feet wide/i.test(seated) || !/10 feet long/i.test(seated) || !/both long sides/i.test(seated)) {
+  throw new Error('a pathway must be a separate 4-foot walk to a patio out in the yard');
+}
+if (/adjacent to the house or the main exit/i.test(seated)) {
+  throw new Error('a patio with a pathway must not be pulled against the house');
+}
+if (!/never dead-ends at a fence/i.test(seated)) {
+  throw new Error('a pathway must not dead-end at a fence');
 }
 if (!/about 3 metres clear/i.test(seated) || !/benches face the fire pit or the view/i.test(seated)) {
   throw new Error('the layout prompt must place the fire pit and the bench');
 }
-if (!/does not connect two features or an entry/i.test(buildScopeCritiquePrompt({
+if (!/heritage grey/i.test(seated)) {
+  throw new Error('the seated prompt should keep the stone colour it was given');
+}
+const pathCheck = buildScopeCritiquePrompt({
   craftMode: 'harmony',
   projects: [{ label: 'pathway', sqft: 40, stoneLabel: 'BC Basalt Flagstone', colour: 'dark charcoal' }, { label: 'patio', sqft: 120, stoneLabel: 'BC Basalt Flagstone', colour: 'dark charcoal' }],
-  timberAccents: [],
+  timberAccents: ['pergola'],
   timberType: 'Live-Edge Western Red Cedar',
   timberTone: 'Natural Cedar',
   privacyScreenLf: 16,
@@ -168,7 +178,38 @@ if (!/does not connect two features or an entry/i.test(buildScopeCritiquePrompt(
   estimateLow: 8_000,
   estimateHigh: 14_000,
   notes: '',
-}))) throw new Error('the checker should flag a pathway that does not connect');
+});
+for (const phrase of ['both long sides', 'open slatted roof', 'out in the yard', 'no gate', 'dark charcoal']) {
+  if (!pathCheck.toLowerCase().includes(phrase.toLowerCase())) throw new Error(`the checker should name: ${phrase}`);
+}
+const gazeboCheck = buildScopeCritiquePrompt({
+  craftMode: 'harmony',
+  projects: [{ label: 'patio', sqft: 120, stoneLabel: 'Rundle Flagstone', colour: 'warm buff and tan' }],
+  timberAccents: ['gazebo'],
+  timberType: 'Live-Edge Western Red Cedar',
+  timberTone: 'Natural Cedar',
+  privacyScreenLf: 16,
+  timberStepCount: 4,
+  estimateLow: 8_000,
+  estimateHigh: 14_000,
+  notes: '',
+});
+if (!/solid roof/i.test(gazeboCheck) || !/open-slatted/i.test(gazeboCheck)) {
+  throw new Error('the checker should reject a gazebo drawn as a pergola');
+}
+const resolved = promptInputFromBody({
+  projects: [{ job: 'pathway', sqft: 40, stone: 'Mica Sandstone Flagstone' }, { job: 'patio', sqft: 120, stone: 'Mica Sandstone Flagstone' }],
+  craftMode: 'stone',
+});
+if (resolved.projects?.[0]?.colour !== 'gold, honey, and brown') {
+  throw new Error('the server prompt must fill the catalogue colour when the request omits it');
+}
+if (resolved.projects?.[0]?.label !== 'stone pathway') throw new Error('pathway label drifted');
+for (const stone of Object.keys(STONE_COLOUR)) {
+  if (colourForStone(stone) !== stoneRate(stone as StoneType).colour) {
+    throw new Error(`colour words drifted for ${stone}`);
+  }
+}
 if (isDailyDesignLimit('Please try again tomorrow.') !== true || isDailyDesignLimit('The design could not be prepared.') !== false) {
   throw new Error('the daily design limit should be recognized only from the existing email cap');
 }
