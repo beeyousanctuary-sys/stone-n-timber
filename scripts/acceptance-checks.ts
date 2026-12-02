@@ -3,8 +3,13 @@ import { calculateEstimate, fitToBudget, scopeFromBand, OFFERED_CRAFT_MODES, sto
 import { buildConceptPrompt } from '../supabase/functions/gemini-transform/prompt.ts';
 import { reviewPhoto } from '../src/lib/photoCheck.ts';
 import { designShareUrl } from '../src/lib/shareDesign.ts';
-import { briefForLead, materialPrefsForLead } from '../supabase/functions/submit-lead/leadPrefs.ts';
-import { canTransition, depositForQuote, checkoutOffer } from '../src/lib/quoteFlow.ts';
+import { briefForLead, JOB_LABEL, materialPrefsForLead } from '../supabase/functions/submit-lead/leadPrefs.ts';
+import { JOB_LABEL as workflowJobLabels, labelForJob } from '../supabase/functions/lead-workflow/jobLabels.ts';
+import { clientCanSeeQuote as edgeCanSeeQuote } from '../supabase/functions/lead-workflow/clientQuote.ts';
+import { canTransition, clientCanSeeQuote, depositForQuote, checkoutOffer } from '../src/lib/quoteFlow.ts';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 function assertEqual(label: string, actual: number, expected: number) {
   if (actual !== expected) {
@@ -417,5 +422,30 @@ if (bookedDeposit.depositCents !== 72_000 || bookedDeposit.partnerFeeCents !== 7
 if (bookedDeposit.depositCents !== Math.round(1_200_000 * 0.06)) throw new Error('deposit must be 6% in integer cents');
 const closed = checkoutOffer(false);
 if (closed.available || !closed.message?.includes("opening soon")) throw new Error('missing Stripe keys should offer a calm fallback');
+
+if (JSON.stringify(JOB_LABEL) !== JSON.stringify(workflowJobLabels)) {
+  throw new Error('job labels in submit-lead and lead-workflow have drifted');
+}
+if (labelForJob('timber_mantel') !== 'Timber mantel' || labelForJob('indoor_fireplace') !== 'Fireplace reface') {
+  throw new Error('lead-workflow job labels are not human readable');
+}
+for (const status of ['new', 'pending_mason', 'assigned', 'quoted']) {
+  if (clientCanSeeQuote(status) || edgeCanSeeQuote(status)) throw new Error(`${status} must hide the mason's quote`);
+}
+for (const status of ['approved', 'booked', 'deposit_paid']) {
+  if (!clientCanSeeQuote(status) || !edgeCanSeeQuote(status)) throw new Error(`${status} must show the confirmed quote`);
+}
+const functionsRoot = join(dirname(fileURLToPath(import.meta.url)), '../supabase/functions');
+for (const folder of readdirSync(functionsRoot)) {
+  const dir = join(functionsRoot, folder);
+  if (!statSync(dir).isDirectory()) continue;
+  for (const file of readdirSync(dir)) {
+    if (!file.endsWith('.ts')) continue;
+    const source = readFileSync(join(dir, file), 'utf8');
+    if (/from\s+["']\.\.\//.test(source)) {
+      throw new Error(`${folder}/${file} imports another function folder, which Bolt cannot bundle`);
+    }
+  }
+}
 
 console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; estate high ${estate.high}; scope prompt OK`);

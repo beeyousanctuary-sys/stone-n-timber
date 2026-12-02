@@ -43,6 +43,15 @@ await shot('tablet-768-admin-home', 768, 1024, `${base}/admin`);
 await shot('mobile-390-admin', 390, 844, `${base}/admin/leads/preview`);
 await shot('mobile-390-quote', 390, 844, `${base}/quote/preview`);
 await shot('mobile-390-project', 390, 844, `${base}/project/preview`);
+await shot('mobile-390-preparing', 390, 844, `${base}/project/preparing`, async (page) => {
+  const waiting = await page.getByText('Your mason is preparing your quote').count();
+  const deposit = await page.getByRole('button', { name: 'Pay deposit to lock in your project' }).count();
+  const confirmed = await page.getByText('$32,000').count();
+  const timber = await page.getByText('Timber work:').count();
+  if (!waiting || deposit || confirmed || !timber) {
+    throw new Error('a quote in progress should show the estimate only');
+  }
+});
 await shot('tablet-768-admin', 768, 1024, `${base}/admin/leads/preview`);
 await shot('tablet-768-quote', 768, 1024, `${base}/quote/preview`);
 await shot('tablet-768-project', 768, 1024, `${base}/project/preview`);
