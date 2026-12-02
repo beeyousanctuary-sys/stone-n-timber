@@ -49,6 +49,16 @@ Stripe setup: create a Stripe account, add a CAD Checkout webhook for `checkout.
 
 No other migration.
 
+## Fees, deposit policy, sources, and referrals
+
+Apply `supabase/migrations/20261202193000_sources_partners_policy.sql`. It adds `leads.source`, referral partner columns, a `partners` table, and `policy_acceptances`. Row level security is on and forced. `anon` and `authenticated` have no grants, so they cannot read partners or policy acceptances. The edge functions write with the service role.
+
+Redeploy `lead-workflow` and `submit-lead`. `lead-workflow` now prices the deposit and partner fee, records policy acceptance before checkout, and serves admin sources, partners, and referral links. `submit-lead` stores the landing source and the referring mason. `gemini-transform` and `stripe-webhook` do not need a redeploy for this change.
+
+New secret: `IP_HASH_SALT`. Checkout stores a salted SHA-256 of the client IP, never the raw address. Set a long random value before taking deposits. Optional client `VITE_APP_ORIGIN` is already used for magic-link return URLs.
+
+Credits are not applied yet. Every charge passes `availableCreditCents: 0`. The client fee stays 6%. A referred lead uses a 3% partner fee only when that lead's referring mason is the assigned mason and that mason's referral rate is on.
+
 ## Redeploy after indoor fireplaces and the trade split
 
 Redeploy both `submit-lead` and `gemini-transform`. Indoor fireplaces are a separate project from the backyard, with their own prompt, and the lead email now lists stone work and timber work. Those subtotals live on the stored brief and in the material preferences. No new migration.

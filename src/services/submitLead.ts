@@ -1,6 +1,7 @@
 import { requireSupabase } from '@/lib/supabase';
 import type { Lead } from '@/lib/pricing';
 import { briefForLead, materialPrefsForLead } from '../../supabase/functions/submit-lead/leadPrefs';
+import { currentLeadSource, currentReferralId } from '@/lib/leadSource';
 
 export interface SubmitLeadResult {
   id: string;
@@ -105,6 +106,8 @@ export async function submitLeadToServer(input: SubmitLeadInput): Promise<Submit
       }, { jobs: lead.selectedJobs, craft: lead.craftMode, setting: lead.setting }),
       beforeImageBase64,
       conceptImageBase64,
+      source: currentLeadSource(),
+      referredByPartnerId: currentReferralId(),
     }),
   });
 
