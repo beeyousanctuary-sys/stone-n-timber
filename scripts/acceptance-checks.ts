@@ -1,6 +1,7 @@
 import { computeCommission, STONE_TIMBER_FEE } from '../src/lib/commissionMath.ts';
-import { calculateEstimate, fitToBudget, shrinkToBudget, changesVersus, scopeFromBand, OFFERED_CRAFT_MODES, stonesForJob, stoneForPalette, pavingVolumeFactor, projectTypeLabel, ceilingSqft, projectsForSetting, accentsForSetting, type EstimateInput, type StoneJob, type StoneType, type TimberAccent } from '../src/lib/pricing.ts';
+import { calculateEstimate, fitToBudget, shrinkToBudget, changesVersus, scopeFromBand, OFFERED_CRAFT_MODES, stonesForJob, stoneForPalette, stoneRate, pavingVolumeFactor, projectTypeLabel, ceilingSqft, projectsForSetting, accentsForSetting, type EstimateInput, type StoneJob, type StoneType, type TimberAccent } from '../src/lib/pricing.ts';
 import { buildConceptPrompt, buildScopeCritiquePrompt } from '../supabase/functions/gemini-transform/prompt.ts';
+import { STONE_COLOURS } from '../supabase/functions/gemini-transform/stoneColour.ts';
 import { reviewPhoto } from '../src/lib/photoCheck.ts';
 import { designShareUrl } from '../src/lib/shareDesign.ts';
 import { DAILY_DESIGN_LIMIT_COPY, isDailyDesignLimit } from '../src/lib/designLimit.ts';
@@ -169,6 +170,58 @@ if (!/does not connect two features or an entry/i.test(buildScopeCritiquePrompt(
   estimateHigh: 14_000,
   notes: '',
 }))) throw new Error('the checker should flag a pathway that does not connect');
+const micaPrompt = buildConceptPrompt({
+  craftMode: 'harmony',
+  palette: 'warm',
+  projects: [
+    { label: 'patio', sqft: 120, stoneLabel: 'Mica Sandstone Flagstone', colour: 'the natural colour of that stone' },
+    { label: 'pathway', sqft: 40, stoneLabel: 'Mica Sandstone Flagstone', colour: '' },
+    { label: 'fire pit', sqft: 40, stoneLabel: 'Mica Sandstone Flagstone', colour: '' },
+    { label: 'retaining wall', sqft: 32, stoneLabel: 'BC Fieldstone & River Rock', colour: '' },
+  ],
+  timberAccents: ['timber_bench', 'pergola'],
+  timberType: 'Live-Edge Western Red Cedar',
+  timberTone: 'Natural Cedar',
+  privacyScreenLf: 16,
+  timberStepCount: 4,
+  estimateLow: 12_000,
+  estimateHigh: 22_000,
+  notes: '',
+});
+if (micaPrompt.indexOf('HARD LAYOUT CONSTRAINTS') < 0 || micaPrompt.indexOf('HARD LAYOUT CONSTRAINTS') > micaPrompt.indexOf('SCOPE:')) {
+  throw new Error('layout constraints must come before the scope list');
+}
+if (!micaPrompt.includes('warm golden buff') || !/no dark grey, charcoal, or black stone/i.test(micaPrompt)) {
+  throw new Error('warm mica stone must be described, with a ban on charcoal');
+}
+if (/keep it dark charcoal/i.test(micaPrompt) || /short run along the fence/i.test(micaPrompt)) {
+  throw new Error('a warm design must not ask for charcoal or a path along the fence');
+}
+if (!micaPrompt.includes('REQUIRED TIMBER: timber bench, pergola') || !micaPrompt.includes('retaining wall')) {
+  throw new Error('timber accents and the wall must stay in the prompt');
+}
+const micaCheck = buildScopeCritiquePrompt({
+  craftMode: 'harmony',
+  palette: 'warm',
+  projects: [{ label: 'pathway', sqft: 40, stoneLabel: 'Mica Sandstone Flagstone', colour: '' }],
+  timberAccents: ['timber_bench'],
+  timberType: 'Live-Edge Western Red Cedar',
+  timberTone: 'Natural Cedar',
+  privacyScreenLf: 16,
+  timberStepCount: 4,
+  estimateLow: 4_000,
+  estimateHigh: 8_000,
+  notes: '',
+});
+if (!/does the path end at a fence or boundary without a gate/i.test(micaCheck) || !/colourMatches/.test(micaCheck)) {
+  throw new Error('the checker must ask whether the path ends at a fence and whether the colour matches');
+}
+for (const stone of ['BC Basalt Flagstone', 'Rundle Flagstone', 'San Juan Slate Flagstone', 'Mica Sandstone Flagstone', 'Haddington Island Flagstone', 'BC Basalt Wall Rock', 'Coastal Granite', 'BC Fieldstone & River Rock', 'Haddington Island Ashlar', 'Basalt Thin Veneer', 'Slate Ledger Veneer', 'Granite Thin Veneer', 'Cultured Stone Veneer', 'Basalt Slab Treads', 'Granite Slab Treads', 'BC Fieldstone Veneer', 'Rundle Thin Veneer', 'Granite Hearth Slab'] as StoneType[]) {
+  const described = STONE_COLOURS[stone];
+  if (!described || described.prompt.length < 20 || stoneRate(stone).colour !== described.prompt) {
+    throw new Error(`stone catalogue is missing an explicit prompt colour: ${stone}`);
+  }
+}
 if (isDailyDesignLimit('Please try again tomorrow.') !== true || isDailyDesignLimit('The design could not be prepared.') !== false) {
   throw new Error('the daily design limit should be recognized only from the existing email cap');
 }

@@ -46,7 +46,7 @@ function promptInputFromBody(body: Record<string, unknown>): ConceptPromptInput 
   const accents = asStringArray(body.timberAccents);
   const timberAccents = accents.length > 0
     ? accents
-    : jobs.filter((job) => ["pergola", "gazebo", "privacy_screen", "timber_steps", "timber_bench", "timber_mantel"].includes(job));
+    : jobs.filter((job) => ["pergola", "gazebo", "privacy_screen", "timber_steps", "timber_bench", "timber_mantel", "timber_shelves", "timber_nooks"].includes(job));
   const craftMode = body.craftMode === "harmony" || body.craftMode === "timber" || body.craftMode === "stone"
     ? body.craftMode
     : timberAccents.length > 0 ? "harmony" : "stone";
@@ -60,7 +60,7 @@ function promptInputFromBody(body: Record<string, unknown>): ConceptPromptInput 
       label: labels[job] ?? String(row.label ?? job),
       sqft: Number(row.sqft) || 0,
       stoneLabel: String(row.stone ?? row.stoneLabel ?? "BC Basalt Flagstone"),
-      colour: String(row.colour ?? "the natural colour of that stone"),
+      colour: String(row.colour ?? row.color ?? ""),
     };
   }).filter((item) => item.sqft > 0);
 
@@ -80,7 +80,7 @@ function promptInputFromBody(body: Record<string, unknown>): ConceptPromptInput 
     projectSqft: Number(body.projectSqft) || projects.reduce((sum, item) => sum + item.sqft, 0) || 250,
     stoneLabel: String(body.stoneType ?? body.pavingType ?? projects[0]?.stoneLabel ?? "BC Basalt Flagstone"),
     projects,
-    timberAccents: craftMode === "stone" ? [] : timberAccents,
+    timberAccents,
     timberType: String(body.timberType ?? "Live-Edge Western Red Cedar"),
     timberTone: String(body.timberTone ?? "Natural Cedar"),
     privacyScreenLf: Number(body.privacyScreenLf) || 16,
@@ -88,6 +88,7 @@ function promptInputFromBody(body: Record<string, unknown>): ConceptPromptInput 
     estimateLow: Number(body.estimateLow) || 0,
     estimateHigh: Number(body.estimateHigh) || 0,
     notes: String(body.notes ?? ""),
+    palette: typeof body.palette === "string" ? body.palette : undefined,
     extraMaterials: extra.join(" "),
     coverage: body.coverage ? String(body.coverage) : undefined,
     ceiling: body.ceiling ? String(body.ceiling) : undefined,
@@ -216,52 +217,75 @@ Deno.serve(async (req: Request) => {
     };
 
     if (hasScope) {
-      const criticResponse = await fetch(analysisUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{
-            parts: [
-              { text: buildScopeCritiquePrompt(promptInput) },
-              { inline_data: { mime_type: generatedImageData.mime, data: generatedImageData.data } },
-            ],
-          }],
-          generationConfig: { temperature: 0.2, maxOutputTokens: 512 },
-        }),
-      });
-
-      if (criticResponse.ok) {
-        const criticData = await criticResponse.json();
-        const criticText = criticData?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+      const readCheck = (criticText: string) => {
+        const jsonMatch = criticText.match(/\{[\s\S]*\}/);
+        if (!jsonMatch) return null;
+        const parsed = JSON.parse(jsonMatch[0]);
+        const critique = typeof parsed.critique === "string" ? parsed.critique : "";
+        const pathEndsAtFence = parsed.pathEndsAtFence === true
+          || /path (ends|dead-ends|terminates|runs|goes) (straight )?(at|to|into) (a |the )?(fence|boundary|property line)/i.test(critique);
+        const colourMatches = parsed.colourMatches !== false;
+        const passed = parsed.passed === true && !pathEndsAtFence && colourMatches;
+        return {
+          passed,
+          pathEndsAtFence,
+          colourMatches,
+          critique: critique || (passed ? "Scoped to the requested area." : "The edit missed the layout or the stone colour."),
+        };
+      };
+      const correctivePrompt = (check: { critique: string; pathEndsAtFence: boolean; colourMatches: boolean }) => {
+        const lines = [
+          engineeredPrompt,
+          "",
+          `The previous edit failed a check: ${check.critique}`,
+        ];
+        if (check.pathEndsAtFence) {
+          lines.push("CORRECTIVE LAYOUT: The path ended at a fence or boundary with no gate. Remove that dead end. Start the path at the house, deck, or entry in the foreground and end it at the patio and the fire pit. Do not aim the path at the back fence.");
+        }
+        if (!check.colourMatches) {
+          lines.push("CORRECTIVE COLOUR: The stone colour is wrong. Repaint every listed piece to its COLOUR LOCK. For a warm buff or mica sandstone palette, use warm golden buff, tan and brown tones with mica sparkle. No dark grey, charcoal, or black stone.");
+        }
+        lines.push("Keep each piece at the stated square footage. Put any pergola or gazebo on the new stone. Leave the house, fence, trees, chairs, and camera as photographed.");
+        return lines.join("\n");
+      };
+      for (let retry = 0; retry <= 2; retry++) {
+        const criticResponse = await fetch(analysisUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{
+              parts: [
+                { text: "ORIGINAL PHOTO, before the edit:" },
+                { inline_data: { mime_type: "image/jpeg", data: base64Data } },
+                { text: "EDITED CONCEPT to check:" },
+                { inline_data: { mime_type: generatedImageData.mime, data: generatedImageData.data } },
+                { text: buildScopeCritiquePrompt(promptInput) },
+              ],
+            }],
+            generationConfig: { temperature: 0.2, maxOutputTokens: 512 },
+          }),
+        });
+        if (!criticResponse.ok) break;
         try {
-          const jsonMatch = criticText.match(/\{[\s\S]*\}/);
-          if (jsonMatch) {
-            const parsed = JSON.parse(jsonMatch[0]);
-            const passed = parsed.passed === true;
-            verificationResult.passed = passed;
-            verificationResult.critique = typeof parsed.critique === "string"
-              ? parsed.critique
-              : (passed ? "Scoped to the requested area." : "The first pass covered too much of the yard.");
-            if (!passed) {
-              const correction = `${engineeredPrompt}\n\nThe previous edit failed a check: ${verificationResult.critique}. Redo it. Keep each stone piece at the square footage already stated. Match the named stone colour. Put any pergola or gazebo on the new stone, not on bare ground. Leave the rest of the yard, the fence, and the house as photographed.`;
-              const regenResponse = await fetch(generateUrl, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(buildGenBody(correction, base64Data)),
-              });
-              if (regenResponse.ok) {
-                const regenImg = extractImage(await regenResponse.json());
-                if (regenImg) {
-                  generatedImageData = regenImg;
-                  verificationResult.regenerated = true;
-                  verificationResult.passed = true;
-                  verificationResult.critique = "Adjusted to the requested area.";
-                }
-              }
-            }
-          }
+          const criticData = await criticResponse.json();
+          const criticText = criticData?.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text ?? "").join("\n") ?? "";
+          const check = readCheck(criticText);
+          if (!check) break;
+          verificationResult.passed = check.passed;
+          verificationResult.critique = check.critique;
+          if (check.passed || retry === 2) break;
+          const regenResponse = await fetch(generateUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(buildGenBody(correctivePrompt(check), base64Data)),
+          });
+          if (!regenResponse.ok) break;
+          const regenImg = extractImage(await regenResponse.json());
+          if (!regenImg) break;
+          generatedImageData = regenImg;
+          verificationResult.regenerated = true;
         } catch {
-          // Keep the first image if the check cannot be read.
+          break;
         }
       }
     }
