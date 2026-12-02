@@ -1,0 +1,137 @@
+import { computeCommission, dollarsToCents } from './commissionMath.ts';
+
+/** Inbox to booked. Admin approval sits between a quote and a deposit. */
+export const QUOTE_STATUSES = ['new', 'assigned', 'quoted', 'approved', 'booked'] as const;
+export type QuoteFlowStatus = (typeof QUOTE_STATUSES)[number];
+
+const NEXT: Record<string, readonly string[]> = {
+  new: ['assigned'],
+  pending_mason: ['assigned'],
+  assigned: ['quoted'],
+  quoted: ['approved', 'quoted'],
+  approved: ['booked', 'assigned'],
+  booked: [],
+};
+
+export function canTransition(from: string, to: string): boolean {
+  return (NEXT[from] ?? []).includes(to);
+}
+
+export function assertTransition(from: string, to: string): void {
+  if (!canTransition(from, to)) {
+    throw new Error(`A lead cannot move from ${from} to ${to}.`);
+  }
+}
+
+export function quoteTotalCents(stoneCents: number, timberCents: number): number {
+  if (!Number.isInteger(stoneCents) || stoneCents < 0) {
+    throw new Error('The stone price must be a whole number of cents.');
+  }
+  if (!Number.isInteger(timberCents) || timberCents < 0) {
+    throw new Error('The timber price must be a whole number of cents.');
+  }
+  return stoneCents + timberCents;
+}
+
+export interface DepositQuote {
+  quoteCents: number;
+  depositCents: number;
+  partnerFeeCents: number;
+  dueCents: number;
+}
+
+/** Design & reservation deposit: 6% of the confirmed quote, in integer cents. Partner 6% is recorded, not charged here. */
+export function depositForQuote(quoteCents: number): DepositQuote {
+  const fees = computeCommission(quoteCents);
+  return {
+    quoteCents: fees.quoteCents,
+    depositCents: fees.depositCents,
+    partnerFeeCents: fees.partnerFeeCents,
+    dueCents: fees.dueCents,
+  };
+}
+
+export function centsFromDollars(dollars: number): number {
+  return dollarsToCents(dollars);
+}
+
+export const DEPOSIT_UNAVAILABLE = "Deposit payments opening soon, we'll contact you";
+
+export function checkoutOffer(hasStripeSecret: boolean): { available: boolean; message?: string } {
+  if (!hasStripeSecret) return { available: false, message: DEPOSIT_UNAVAILABLE };
+  return { available: true };
+}
+
+export function isAdminEmail(email: string | null | undefined, allowlist: string, role?: string | null): boolean {
+  const listed = allowlist.split(',').map((item) => item.trim().toLowerCase()).filter(Boolean);
+  const normalized = (email ?? '').trim().toLowerCase();
+  if (normalized && listed.includes(normalized)) return true;
+  return role === 'admin';
+}
+
+export interface PublicProjectView {
+  name: string;
+  location: string;
+  summary: string;
+  beforeUrl: string;
+  conceptUrl: string;
+  stoneLabel: string;
+  timberLabel: string;
+  priceLabel: string;
+  depositLabel: string;
+  notes: string;
+  startDate: string;
+  status: string;
+  depositAvailable: boolean;
+  depositMessage: string;
+  paid: boolean;
+  tradesName: string;
+  tradesPhone: string;
+  tradesEmail: string;
+  quoteCents: number;
+  hasTimber: boolean;
+}
+
+export function projectView(input: {
+  name: string;
+  location: string;
+  summary: string;
+  beforeUrl: string;
+  conceptUrl: string;
+  stoneCents: number;
+  timberCents: number;
+  notes: string;
+  startDate: string;
+  status: string;
+  paid: boolean;
+  tradesName: string;
+  tradesPhone: string;
+  tradesEmail: string;
+  paymentsOpen: boolean;
+}): PublicProjectView {
+  const total = quoteTotalCents(input.stoneCents, Math.max(0, input.timberCents));
+  const deposit = total > 0 ? depositForQuote(total) : null;
+  const money = (cents: number) => `$${(cents / 100).toLocaleString('en-CA', { maximumFractionDigits: 0 })}`;
+  return {
+    name: input.name,
+    location: input.location,
+    summary: input.summary,
+    beforeUrl: input.beforeUrl,
+    conceptUrl: input.conceptUrl,
+    stoneLabel: money(input.stoneCents),
+    timberLabel: input.timberCents > 0 ? money(input.timberCents) : '',
+    priceLabel: money(total),
+    depositLabel: deposit ? money(deposit.depositCents) : '',
+    notes: input.notes,
+    startDate: input.startDate,
+    status: input.status,
+    depositAvailable: input.paymentsOpen && input.status === 'approved' && !input.paid,
+    depositMessage: input.paymentsOpen ? '' : DEPOSIT_UNAVAILABLE,
+    paid: input.paid,
+    tradesName: input.paid ? input.tradesName : '',
+    tradesPhone: input.paid ? input.tradesPhone : '',
+    tradesEmail: input.paid ? input.tradesEmail : '',
+    quoteCents: total,
+    hasTimber: input.timberCents > 0,
+  };
+}

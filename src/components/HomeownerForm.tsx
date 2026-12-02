@@ -7,9 +7,11 @@ import {
   type CraftMode, type StoneJob, type TimberAccent, type StoneType, type ProjectScope,
   type SizeBand, type PaletteId, type ComfortBudget, type MantelType, type HearthType,
   type TimberType, type TimberTone, type KitchenLayout, type CountertopType, type ProjectSetting,
+  type CeilingHeight, type IndoorStoneStyle, type HearthKind, type FireboxKind, type MantelStyle,
   STONE_JOBS, TIMBER_ACCENTS, INDOOR_TIMBER_ACCENTS, SIZE_OPTIONS, PALETTES, OFFERED_CRAFT_MODES,
-  stonesForJob, stoneRate, scopeFromBand, sqftForSteps, sqftForWall, sqftForBeds, sqftForKitchen,
+  stonesForJob, stonesForIndoorStyle, stoneRate, scopeFromBand, ceilingSqft, sqftForSteps, sqftForWall, sqftForBeds, sqftForKitchen,
   comfortBudgetsFor, INDOOR_SCOPE_NOTE, INDOOR_PHOTO_GUIDANCE,
+  INDOOR_STONE_STYLES, HEARTH_KINDS, MANTEL_STYLES, FIREBOX_KINDS, CEILING_HEIGHTS,
   MANTEL_OPTIONS, HEARTH_OPTIONS, KITCHEN_LAYOUT_OPTIONS, COUNTERTOP_OPTIONS, TIMBER_OPTIONS,
 } from '@/lib/pricing';
 
@@ -63,6 +65,18 @@ export interface HomeownerFormProps {
   handleDrop: (event: React.DragEvent) => void;
   notes: string;
   setNotes: (notes: string) => void;
+  ceiling: CeilingHeight;
+  setCeiling: (height: CeilingHeight) => void;
+  stoneStyle: IndoorStoneStyle;
+  setStoneStyle: (style: IndoorStoneStyle) => void;
+  hearthKind: HearthKind;
+  setHearthKind: (kind: HearthKind) => void;
+  firebox: FireboxKind;
+  setFirebox: (kind: FireboxKind) => void;
+  existingFire: boolean;
+  setExistingFire: (value: boolean) => void;
+  mantelStyle: MantelStyle;
+  setMantelStyle: (style: MantelStyle) => void;
   onGenerate: () => void;
   canGenerate: boolean;
   genError: string | null;
@@ -78,7 +92,8 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
     timberStepCount, setTimberStepCount, mantel, setMantel, hearth, setHearth, kitchenLayout, setKitchenLayout,
     countertopType, setCountertopType, timberType, setTimberType, timberTone, setTimberTone,
     location, setLocation, locations, clientName, setClientName, clientEmail, setClientEmail, phone, setPhone,
-    photo, setPhoto, photoError, photoWarning, fitNote, onKeepSelections, fileInputRef, handlePhotoSelect, handleDrop, notes, setNotes,
+    photo, setPhoto, photoError, photoWarning, fitNote, onKeepSelections, fileInputRef, handlePhotoSelect, handleDrop,     notes, setNotes, ceiling, setCeiling, stoneStyle, setStoneStyle, hearthKind, setHearthKind,
+    firebox, setFirebox, existingFire, setExistingFire, mantelStyle, setMantelStyle,
     onGenerate, canGenerate, genError, sharedVisit,
   } = props;
   const [showStones, setShowStones] = useState(false);
@@ -183,8 +198,39 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
           })}
         </div>
         {projects.map((project) => (
-          <ProjectSizeCard key={project.job} project={project} updateProject={updateProject} showStones={showStones} />
+          <ProjectSizeCard key={project.job} project={project} updateProject={updateProject} showStones={showStones && project.job !== 'indoor_fireplace'} ceiling={ceiling} setCeiling={setCeiling} stoneStyle={stoneStyle} setStoneStyle={setStoneStyle} />
         ))}
+        {indoor && projects.some((project) => project.job === 'indoor_fireplace') && (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-2">
+              {HEARTH_KINDS.map((item) => (
+                <button key={item.id} type="button" onClick={() => setHearthKind(item.id)}
+                  className={`min-h-11 rounded-xl border px-2 py-2 text-[11px] font-medium ${hearthKind === item.id ? 'border-amber-500 text-amber-300 bg-amber-600/15' : 'border-white/10 text-stone-400'}`}>
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            {hearthKind !== 'none' && (
+              <div className="flex flex-wrap gap-2">
+                {stonesForJob('indoor_hearth').map((stone) => (
+                  <span key={stone.id} className="text-[11px] text-stone-300">{stone.id}</span>
+                ))}
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2">
+              {FIREBOX_KINDS.map((item) => (
+                <button key={item.id} type="button" onClick={() => setFirebox(item.id)}
+                  className={`min-h-11 rounded-xl border px-3 py-2 text-[11px] font-medium ${firebox === item.id ? 'border-amber-500 text-amber-300 bg-amber-600/15' : 'border-white/10 text-stone-400'}`}>
+                  {item.label}
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setExistingFire(true)} className={`min-h-11 rounded-xl border px-2 py-2 text-[11px] ${existingFire ? 'border-amber-500 text-amber-300' : 'border-white/10 text-stone-400'}`}>Existing fireplace</button>
+              <button type="button" onClick={() => setExistingFire(false)} className={`min-h-11 rounded-xl border px-2 py-2 text-[11px] ${!existingFire ? 'border-amber-500 text-amber-300' : 'border-white/10 text-stone-400'}`}>New build-out</button>
+            </div>
+          </div>
+        )}
         {projects.length === 0 && <p className="text-[11px] text-amber-300">Choose at least one stone project.</p>}
         {indoor && <p className="text-[11px] text-stone-400 leading-relaxed">{INDOOR_SCOPE_NOTE}</p>}
       </Section>
@@ -209,7 +255,17 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
           {timberAccents.includes('timber_steps') && (
             <NumberField label="Number of timber steps" value={timberStepCount} min={1} max={20} onChange={setTimberStepCount} />
           )}
-          {timberAccents.length > 0 && (
+          {indoor && timberAccents.includes('timber_mantel') && (
+            <div className="grid grid-cols-1 gap-2">
+              {MANTEL_STYLES.map((item) => (
+                <button key={item.id} type="button" onClick={() => { setMantelStyle(item.id); setTimberType(item.timber); }}
+                  className={`min-h-11 rounded-xl border px-3 py-2 text-left text-[11px] font-medium ${mantelStyle === item.id ? 'border-amber-500 text-amber-300 bg-amber-600/15' : 'border-white/10 text-stone-400'}`}>
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {timberAccents.length > 0 && !indoor && (
             <div className="space-y-2">
               <label className="text-[11px] text-stone-400 uppercase tracking-wider block">Timber</label>
               <select value={timberType} onChange={(e) => setTimberType(e.target.value as TimberType)} className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm">
@@ -332,12 +388,19 @@ const ProjectSizeCard: React.FC<{
   project: ProjectScope;
   updateProject: (job: StoneJob, patch: Partial<ProjectScope>) => void;
   showStones: boolean;
-}> = ({ project, updateProject, showStones }) => {
+  ceiling?: CeilingHeight;
+  setCeiling?: (height: CeilingHeight) => void;
+  stoneStyle?: IndoorStoneStyle;
+  setStoneStyle?: (style: IndoorStoneStyle) => void;
+}> = ({ project, updateProject, showStones, ceiling = '9', setCeiling, stoneStyle = 'stacked', setStoneStyle }) => {
   const options = SIZE_OPTIONS[project.job];
+  const indoorFace = project.job === 'indoor_fireplace';
   const chooseBand = (band: SizeBand) => {
     const next = scopeFromBand(project.job, band, project.stone);
-    updateProject(project.job, { ...next, stone: project.stone, stoneLocked: project.stoneLocked });
+    const sqft = indoorFace && band === 'l' ? ceilingSqft(ceiling) : next.sqft;
+    updateProject(project.job, { ...next, sqft, stone: project.stone, stoneLocked: project.stoneLocked });
   };
+  const styleStones = indoorFace ? stonesForIndoorStyle(stoneStyle) : [];
   return (
     <div className="rounded-2xl border border-white/10 bg-[#1C1F25] p-3 space-y-2">
       <p className="text-xs font-semibold text-stone-200">{STONE_JOBS.find((job) => job.id === project.job)?.label}</p>
@@ -350,6 +413,45 @@ const ProjectSizeCard: React.FC<{
         ))}
       </div>
       <p className="text-[10px] text-stone-500 leading-relaxed">{options.find((option) => option.band === project.band)?.detail}</p>
+      {indoorFace && project.band === 'l' && setCeiling && (
+        <div className="grid grid-cols-4 gap-1.5">
+          {CEILING_HEIGHTS.map((item) => (
+            <button key={item.id} type="button" onClick={() => { setCeiling(item.id); updateProject(project.job, { sqft: item.sqft, band: 'l' }); }}
+              className={`min-h-11 rounded-xl border px-1 py-2 text-[10px] ${ceiling === item.id ? 'border-amber-500 text-amber-300' : 'border-white/10 text-stone-400'}`}>
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {indoorFace && setStoneStyle && (
+        <div className="grid grid-cols-2 gap-1.5">
+          {INDOOR_STONE_STYLES.map((item) => (
+            <button key={item.id} type="button" onClick={() => {
+              setStoneStyle(item.id);
+              const nextStone = stonesForIndoorStyle(item.id)[0];
+              if (nextStone) updateProject(project.job, { stone: nextStone, stoneLocked: true });
+            }}
+              className={`min-h-11 rounded-xl border px-2 py-2 text-left text-[10px] ${stoneStyle === item.id ? 'border-amber-500 text-amber-300' : 'border-white/10 text-stone-400'}`}>
+              <span className="block font-medium">{item.label}</span>
+              <span className="block opacity-80">{item.detail}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {indoorFace && styleStones.length > 0 && (
+        <div className="grid grid-cols-2 gap-2">
+          {styleStones.map((id) => {
+            const stone = stoneRate(id);
+            return (
+              <button key={id} type="button" onClick={() => updateProject(project.job, { stone: id, stoneLocked: true })}
+                className={`rounded-xl border overflow-hidden text-left ${project.stone === id ? 'border-amber-500' : 'border-white/10'}`}>
+                <img src={stone.thumbnail} alt="" className="h-12 w-full object-cover" />
+                <span className="block px-2 py-1 text-[10px] text-stone-200">{id}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
       {project.band === 'custom' && (
         <CustomSize project={project} updateProject={updateProject} />
       )}

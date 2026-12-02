@@ -1,0 +1,289 @@
+import React, { useEffect, useState } from 'react';
+import { BrandLogo } from '@/components/BrandLogo';
+import { quoteWorkflow } from '@/services/quoteApi';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { isAdminEmail } from '@/lib/quoteFlow';
+
+interface LeadCard {
+  id?: string;
+  status?: string;
+  name?: string;
+  location?: string;
+  summary?: string;
+  beforeUrl?: string;
+  conceptUrl?: string;
+  stoneLabel?: string;
+  timberLabel?: string;
+  notes?: string;
+  quoteNotes?: string;
+  startDate?: string;
+  priceLabel?: string;
+  depositLabel?: string;
+  hasTimber?: boolean;
+  paid?: boolean;
+  tradesName?: string;
+  tradesPhone?: string;
+  tradesEmail?: string;
+  clientEmail?: string;
+  clientPhone?: string;
+  masonEmail?: string;
+  carpenterEmail?: string;
+  paymentsOpen?: boolean;
+  revisionNote?: string;
+  quoteCents?: number;
+}
+
+const previewLead = (kind: 'admin' | 'quote' | 'project'): LeadCard => ({
+  id: 'preview',
+  status: kind === 'project' ? 'approved' : kind === 'quote' ? 'assigned' : 'new',
+  name: kind === 'quote' ? 'Homeowner' : 'Alex Morgan',
+  location: 'Victoria',
+  summary: 'Patio · 250 sq ft, BC Basalt Flagstone · Gazebo · Palette: Dark charcoal',
+  beforeUrl: '/stones/basalt-flagstone.jpg',
+  conceptUrl: '/stones/rundle-flagstone.jpg',
+  stoneLabel: '$14,500 – $20,500',
+  timberLabel: '$12,000 – $25,000',
+  notes: 'Keep the patio along the concrete.',
+  quoteNotes: kind === 'project' ? 'We can start after the site visit.' : '',
+  startDate: kind === 'project' ? '2026-06-15' : '',
+  priceLabel: kind === 'quote' ? '' : '$32,000',
+  depositLabel: kind === 'project' ? '$1,920' : '',
+  hasTimber: true,
+  paid: false,
+  paymentsOpen: false,
+  clientEmail: kind === 'admin' ? 'alex@example.com' : '',
+  clientPhone: kind === 'admin' ? '250-555-0100' : '',
+});
+
+function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="min-h-screen bg-[#0B0C0E] text-stone-100 font-sans pb-16">
+      <header className="sticky top-0 z-50 bg-[#121316]/95 backdrop-blur-md border-b border-white/10 px-4 py-3">
+        <BrandLogo compact />
+      </header>
+      <main className="max-w-xl mx-auto px-4 pt-6 space-y-5">{children}</main>
+    </div>
+  );
+}
+
+function Photos({ lead }: { lead: LeadCard }) {
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      {lead.beforeUrl && <img src={lead.beforeUrl} alt="Before" className="w-full h-36 object-cover rounded-2xl bg-[#121316]" />}
+      {lead.conceptUrl && <img src={lead.conceptUrl} alt="Design" className="w-full h-36 object-cover rounded-2xl bg-[#121316]" />}
+    </div>
+  );
+}
+
+function Brief({ lead }: { lead: LeadCard }) {
+  return (
+    <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-2">
+      <h2 className="font-serif text-xl font-bold text-stone-100">{lead.name || 'Lead'}</h2>
+      {lead.location && <p className="text-xs text-stone-400">{lead.location}</p>}
+      <p className="text-sm text-stone-300 leading-relaxed">{lead.summary}</p>
+      {lead.stoneLabel && <p className="text-sm text-stone-200">Stone work: {lead.stoneLabel}</p>}
+      {lead.timberLabel && <p className="text-sm text-stone-200">Timber work: {lead.timberLabel}</p>}
+      {lead.notes && <p className="text-xs text-stone-400 leading-relaxed">{lead.notes}</p>}
+      {lead.revisionNote && <p className="text-xs text-amber-200 leading-relaxed">Revision: {lead.revisionNote}</p>}
+    </div>
+  );
+}
+
+export const AdminLeadPage: React.FC<{ leadId: string; email: string | null; role: string | null; authChecking: boolean }> = ({ leadId, email, role, authChecking }) => {
+  const preview = leadId === 'preview';
+  const allow = import.meta.env.VITE_ADMIN_EMAILS ?? '';
+  const admin = preview || isAdminEmail(email, allow, role);
+  const [lead, setLead] = useState<LeadCard | null>(preview ? previewLead('admin') : null);
+  const [masonEmail, setMasonEmail] = useState('');
+  const [carpenterEmail, setCarpenterEmail] = useState('');
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [signInEmail, setSignInEmail] = useState('');
+
+  useEffect(() => {
+    if (preview || !admin) return;
+    void quoteWorkflow<{ lead: LeadCard }>('adminGet', { leadId }, true).then((payload) => setLead(payload.lead)).catch((err) => setMessage(err.message));
+  }, [admin, leadId, preview]);
+
+  const assign = async () => {
+    if (preview) {
+      setMessage(`Quote link ready for ${masonEmail || 'the mason'}.`);
+      setLead((current) => current ? { ...current, status: 'assigned' } : current);
+      return;
+    }
+    setBusy(true);
+    try {
+      const payload = await quoteWorkflow<{ lead: LeadCard }>('assign', { leadId, masonEmail, carpenterEmail }, true);
+      setLead(payload.lead);
+      setMessage('The tradesperson has the quote link.');
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'Could not assign.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const approve = async () => {
+    if (preview) {
+      setLead((current) => current ? { ...current, status: 'approved' } : current);
+      setMessage('The client has the project link.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const payload = await quoteWorkflow<{ lead: LeadCard }>('approve', { leadId }, true);
+      setLead(payload.lead);
+      setMessage('Approved. The client has their project link.');
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'Could not approve.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!preview && (authChecking || (!admin && !email))) {
+    return (
+      <Shell>
+        <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-3">
+          <h2 className="font-serif text-xl font-bold">Admin sign in</h2>
+          <p className="text-xs text-stone-400">Use the same magic link as the trades desk. Only an allowlisted admin can assign leads.</p>
+          <input value={signInEmail} onChange={(event) => setSignInEmail(event.target.value)} type="email" placeholder="Email" className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
+          <button type="button" disabled={!isSupabaseConfigured} onClick={() => void supabase?.auth.signInWithOtp({ email: signInEmail.trim(), options: { emailRedirectTo: window.location.href } })} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm">Email me a sign-in link</button>
+        </div>
+      </Shell>
+    );
+  }
+  if (!admin) {
+    return <Shell><p className="text-sm text-stone-300">This account cannot review leads.</p></Shell>;
+  }
+  if (!lead) return <Shell><p className="text-sm text-stone-400">{message || 'Loading the lead…'}</p></Shell>;
+
+  return (
+    <Shell>
+      <p className="text-[11px] uppercase tracking-wider text-amber-300">Review & assign · {lead.status}</p>
+      <Photos lead={lead} />
+      <Brief lead={lead} />
+      {lead.clientEmail && <p className="text-xs text-stone-400">Client: {lead.clientEmail}{lead.clientPhone ? ` · ${lead.clientPhone}` : ''}</p>}
+      <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-3">
+        <h3 className="text-sm font-semibold">Assign trades</h3>
+        <input value={masonEmail} onChange={(event) => setMasonEmail(event.target.value)} type="email" placeholder="Mason email" className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
+        <input value={carpenterEmail} onChange={(event) => setCarpenterEmail(event.target.value)} type="email" placeholder="Carpenter email, optional" className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
+        <button type="button" onClick={() => void assign()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm">Send quote link</button>
+        {lead.status === 'quoted' && <button type="button" onClick={() => void approve()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-emerald-600 text-white font-semibold text-sm">Approve quote</button>}
+        {message && <p className="text-xs text-stone-300">{message}</p>}
+      </div>
+    </Shell>
+  );
+};
+
+export const QuotePage: React.FC<{ token: string }> = ({ token }) => {
+  const preview = token === 'preview';
+  const [lead, setLead] = useState<LeadCard | null>(preview ? previewLead('quote') : null);
+  const [stone, setStone] = useState('');
+  const [timber, setTimber] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [notes, setNotes] = useState('');
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (preview) return;
+    void quoteWorkflow<{ lead: LeadCard }>('quoteGet', { token }).then((payload) => setLead(payload.lead)).catch((err) => setMessage(err.message));
+  }, [preview, token]);
+
+  const submit = async () => {
+    if (preview) {
+      setMessage('Quote sent to the admin for approval.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await quoteWorkflow('quoteSubmit', { token, stoneDollars: Number(stone), timberDollars: Number(timber || 0), startDate, notes, name, phone });
+      setMessage('Quote sent to the admin for approval.');
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'Could not send the quote.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!lead) return <Shell><p className="text-sm text-stone-400">{message || 'Loading the brief…'}</p></Shell>;
+  return (
+    <Shell>
+      <p className="text-[11px] uppercase tracking-wider text-amber-300">Your quote</p>
+      <Photos lead={lead} />
+      <Brief lead={lead} />
+      <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-3">
+        <label className="block text-[11px] text-stone-400">Stone price (CAD)<input value={stone} onChange={(event) => setStone(event.target.value)} inputMode="decimal" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>
+        {lead.hasTimber && <label className="block text-[11px] text-stone-400">Timber price (CAD)<input value={timber} onChange={(event) => setTimber(event.target.value)} inputMode="decimal" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>}
+        <label className="block text-[11px] text-stone-400">Earliest start<input value={startDate} onChange={(event) => setStartDate(event.target.value)} type="date" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>
+        <label className="block text-[11px] text-stone-400">Your name<input value={name} onChange={(event) => setName(event.target.value)} className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>
+        <label className="block text-[11px] text-stone-400">Your phone<input value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>
+        <textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={3} placeholder="Notes for the admin and, after the deposit, the client" className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
+        <button type="button" onClick={() => void submit()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm">Submit quote</button>
+        {message && <p className="text-xs text-stone-300">{message}</p>}
+      </div>
+    </Shell>
+  );
+};
+
+export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
+  const preview = token === 'preview';
+  const [lead, setLead] = useState<LeadCard | null>(preview ? previewLead('project') : null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (preview) return;
+    void quoteWorkflow<{ lead: LeadCard }>('projectGet', { token }).then((payload) => setLead(payload.lead)).catch((err) => setMessage(err.message));
+  }, [preview, token]);
+
+  const pay = async () => {
+    if (preview || !lead?.paymentsOpen) {
+      setMessage("Deposit payments opening soon, we'll contact you");
+      return;
+    }
+    setBusy(true);
+    try {
+      const payload = await quoteWorkflow<{ available: boolean; url?: string; message?: string }>('checkout', { token });
+      if (!payload.available || !payload.url) {
+        setMessage(payload.message || "Deposit payments opening soon, we'll contact you");
+        return;
+      }
+      window.location.href = payload.url;
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "Deposit payments opening soon, we'll contact you");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!lead) return <Shell><p className="text-sm text-stone-400">{message || 'Loading your project…'}</p></Shell>;
+  return (
+    <Shell>
+      <p className="text-[11px] uppercase tracking-wider text-amber-300">Your project</p>
+      <Photos lead={lead} />
+      <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-2">
+        <h2 className="font-serif text-2xl font-bold text-amber-300">{lead.priceLabel || 'Price pending'}</h2>
+        {lead.stoneLabel && !lead.priceLabel && <p className="text-sm text-stone-300">Stone work: {lead.stoneLabel}</p>}
+        <p className="text-sm text-stone-200 leading-relaxed">{lead.summary}</p>
+        {lead.quoteNotes && <p className="text-sm text-stone-300 leading-relaxed">{lead.quoteNotes}</p>}
+        {lead.startDate && <p className="text-sm text-stone-300">Earliest start {lead.startDate}</p>}
+        {lead.depositLabel && <p className="text-xs text-stone-400 leading-relaxed">Design & reservation deposit {lead.depositLabel}, credited in full toward your project.</p>}
+      </div>
+      {lead.paid && (lead.tradesName || lead.tradesEmail) && (
+        <div className="bg-[#121316] rounded-3xl p-5 border border-emerald-500/30 space-y-1">
+          <h3 className="text-sm font-semibold text-emerald-200">Your tradesperson</h3>
+          {lead.tradesName && <p className="text-sm">{lead.tradesName}</p>}
+          {lead.tradesPhone && <p className="text-sm">{lead.tradesPhone}</p>}
+          {lead.tradesEmail && <p className="text-sm">{lead.tradesEmail}</p>}
+        </div>
+      )}
+      <a href={`/?revise=${token}`} className="w-full min-h-12 rounded-2xl bg-[#21252D] border border-white/10 text-stone-100 font-semibold text-sm flex items-center justify-center">Adjust my design within this price</a>
+      {!lead.paid && <button type="button" onClick={() => void pay()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm">Pay deposit to lock in your project</button>}
+      {message && <p className="text-sm text-stone-300 leading-relaxed">{message}</p>}
+    </Shell>
+  );
+};

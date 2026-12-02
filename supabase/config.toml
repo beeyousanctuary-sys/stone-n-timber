@@ -3,3 +3,9 @@ verify_jwt = true
 
 [functions.submit-lead]
 verify_jwt = true
+
+[functions.lead-workflow]
+verify_jwt = true
+
+[functions.stripe-webhook]
+verify_jwt = false

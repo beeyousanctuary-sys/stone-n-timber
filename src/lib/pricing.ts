@@ -28,9 +28,17 @@ export type TimberAccent =
   | 'privacy_screen'
   | 'timber_steps'
   | 'timber_bench'
-  | 'timber_mantel';
+  | 'timber_mantel'
+  | 'timber_shelves'
+  | 'timber_nooks';
 
 export type ProjectSetting = 'outdoor' | 'indoor';
+export type IndoorCoverage = 'surround' | 'half' | 'full' | 'custom';
+export type CeilingHeight = '8' | '9' | '10' | 'vaulted';
+export type IndoorStoneStyle = 'stacked' | 'fieldstone' | 'ashlar' | 'fullbed';
+export type HearthKind = 'none' | 'flush' | 'raised';
+export type MantelStyle = 'live_edge' | 'rustic' | 'squared';
+export type FireboxKind = 'wood' | 'gas' | 'electric' | 'unsure';
 
 export type JobType = StoneJob | TimberAccent;
 
@@ -113,7 +121,7 @@ export const STONE_JOBS: StoneJobInfo[] = [
   { id: 'firepit', label: 'Fire pit', sizeLabel: 'Stone apron', sizeHint: 'Paved area around the pit. The masonry pit is included. 80 sq ft is a small gathering pad.', defaultSqft: 80 },
   { id: 'garden_beds', label: 'Garden beds', sizeLabel: 'Bed wall face', sizeHint: 'Stone face of the beds, not the planting soil.', defaultSqft: 48 },
   { id: 'outdoor_kitchen', label: 'Outdoor kitchen', sizeLabel: 'Stone veneer', sizeHint: 'Stone on the island. The grill, frame, and counter are included.', defaultSqft: 45 },
-  { id: 'fireplace', label: 'Fireplace', sizeLabel: 'Stone face', sizeHint: 'Stone on the fireplace. The firebox is included. 60 sq ft is one fireplace, not a whole wall.', defaultSqft: 60 },
+  { id: 'fireplace', label: 'Outdoor fireplace', sizeLabel: 'Stone face', sizeHint: 'An outdoor fireplace in the yard. The firebox is included. 60 sq ft is one fireplace, not a whole wall.', defaultSqft: 60 },
   { id: 'indoor_fireplace', label: 'Fireplace reface', sizeLabel: 'Stone surround', sizeHint: 'The stone on the existing fireplace only. Small is the insert surround. Large is a floor-to-ceiling wall.', defaultSqft: 65, place: 'indoor' },
   { id: 'indoor_hearth', label: 'Hearth', sizeLabel: 'Hearth slab', sizeHint: 'A stone slab at the floor. It does not include the firebox.', defaultSqft: 18, place: 'indoor' },
 ];
@@ -133,8 +141,61 @@ export const TIMBER_ACCENTS: TimberAccentInfo[] = [
 ];
 
 export const INDOOR_TIMBER_ACCENTS: TimberAccentInfo[] = [
-  { id: 'timber_mantel', label: 'Timber mantel', blurb: 'A live-edge western red cedar or Douglas fir beam' },
+  { id: 'timber_mantel', label: 'Timber mantel', blurb: 'A live-edge slab, rustic beam, or clean squared beam' },
+  { id: 'timber_shelves', label: 'Floating shelves', blurb: 'A pair of timber shelves beside the fireplace' },
+  { id: 'timber_nooks', label: 'Built-in nooks', blurb: 'Wood niches in the stone' },
 ];
+
+export const INDOOR_COVERAGE: { id: IndoorCoverage; band: SizeBand; label: string; detail: string; sqft: number }[] = [
+  { id: 'surround', band: 's', label: 'Surround only', detail: 'Around the firebox opening, about 25–45 sq ft', sqft: 35 },
+  { id: 'half', band: 'm', label: 'Half wall', detail: 'Surround up to mantel height, about 50–80 sq ft', sqft: 65 },
+  { id: 'full', band: 'l', label: 'Floor to ceiling', detail: 'The full chimney breast, about 80–150 sq ft', sqft: 115 },
+  { id: 'custom', band: 'custom', label: 'Custom', detail: 'Enter the stone face in square feet', sqft: 65 },
+];
+
+export const CEILING_HEIGHTS: { id: CeilingHeight; label: string; sqft: number }[] = [
+  { id: '8', label: '8 ft', sqft: 90 },
+  { id: '9', label: '9 ft', sqft: 115 },
+  { id: '10', label: '10+ ft', sqft: 135 },
+  { id: 'vaulted', label: 'Vaulted', sqft: 150 },
+];
+
+export const INDOOR_STONE_STYLES: { id: IndoorStoneStyle; label: string; detail: string }[] = [
+  { id: 'stacked', label: 'Stacked ledgestone', detail: 'Thin veneer, modern' },
+  { id: 'fieldstone', label: 'Natural fieldstone', detail: 'Random, rustic' },
+  { id: 'ashlar', label: 'Cut / ashlar', detail: 'Clean rectangular' },
+  { id: 'fullbed', label: 'Full-bed stone', detail: 'Needs structural support' },
+];
+
+export const HEARTH_KINDS: { id: HearthKind; label: string }[] = [
+  { id: 'none', label: 'None' },
+  { id: 'flush', label: 'Flush hearth' },
+  { id: 'raised', label: 'Raised hearth' },
+];
+
+export const MANTEL_STYLES: { id: MantelStyle; label: string; timber: TimberType }[] = [
+  { id: 'live_edge', label: 'Live-edge slab', timber: 'Live-Edge Western Red Cedar' },
+  { id: 'rustic', label: 'Rustic beam', timber: 'Rough-Sawn Douglas Fir' },
+  { id: 'squared', label: 'Clean squared beam', timber: 'Modern Boxed White Oak' },
+];
+
+export const FIREBOX_KINDS: { id: FireboxKind; label: string }[] = [
+  { id: 'wood', label: 'Wood-burning' },
+  { id: 'gas', label: 'Gas insert' },
+  { id: 'electric', label: 'Electric' },
+  { id: 'unsure', label: 'Not sure' },
+];
+
+export function ceilingSqft(height: CeilingHeight): number {
+  return CEILING_HEIGHTS.find((item) => item.id === height)?.sqft ?? 115;
+}
+
+export function stonesForIndoorStyle(style: IndoorStoneStyle): StoneType[] {
+  if (style === 'stacked') return ['Basalt Thin Veneer', 'Slate Ledger Veneer'];
+  if (style === 'fieldstone') return ['BC Fieldstone Veneer', 'Rundle Thin Veneer'];
+  if (style === 'ashlar') return ['Haddington Island Ashlar'];
+  return ['BC Basalt Wall Rock', 'BC Fieldstone & River Rock'];
+}
 
 const STONE_JOB_SET = new Set<string>(STONE_JOBS.map((job) => job.id));
 const ACCENT_SET = new Set<string>([...TIMBER_ACCENTS, ...INDOOR_TIMBER_ACCENTS].map((accent) => accent.id));
@@ -221,9 +282,9 @@ export const SIZE_OPTIONS: Record<StoneJob, SizeOption[]> = {
     { band: 'custom', label: 'Custom', detail: 'Enter the stone face in square feet', sqft: 60 },
   ],
   indoor_fireplace: [
-    { band: 's', label: 'Small', detail: 'Insert or surround only, about 30–50 sq ft', sqft: 40 },
-    { band: 'm', label: 'Medium', detail: 'Surround to mantel height, about 50–80 sq ft', sqft: 65 },
-    { band: 'l', label: 'Large', detail: 'Floor-to-ceiling wall, about 80–150 sq ft', sqft: 115 },
+    { band: 's', label: 'Surround only', detail: 'Around the firebox opening, about 25–45 sq ft', sqft: 35 },
+    { band: 'm', label: 'Half wall', detail: 'Surround up to mantel height, about 50–80 sq ft', sqft: 65 },
+    { band: 'l', label: 'Floor to ceiling', detail: 'Full chimney breast, about 80–150 sq ft', sqft: 115 },
     { band: 'custom', label: 'Custom', detail: 'Enter the stone face in square feet', sqft: 65 },
   ],
   indoor_hearth: [
@@ -537,6 +598,18 @@ const INDOOR_MANTEL_LOW = 900;
 const INDOOR_MANTEL_HIGH = 3000;
 const INDOOR_DEMO_LOW = 800;
 const INDOOR_DEMO_HIGH = 2500;
+const HEARTH_FLUSH: [number, number] = [1200, 2200];
+const HEARTH_RAISED: [number, number] = [2400, 4200];
+const MANTEL_STYLE_PRICE: Record<MantelStyle, [number, number]> = {
+  live_edge: [1600, 3200],
+  rustic: [900, 2000],
+  squared: [1100, 2400],
+};
+const SHELF_LOW = 450;
+const SHELF_HIGH = 950;
+const NOOK_LOW = 800;
+const NOOK_HIGH = 1800;
+const FULLBED_SUPPORT: [number, number] = [800, 1800];
 const INDOOR_HEARTH_BAND: Record<SizeBand, [number, number]> = {
   s: [1200, 1800],
   m: [1800, 2600],
@@ -632,6 +705,13 @@ export interface Lead {
   accessToken?: string;
   designMode: DesignMode;
   setting?: ProjectSetting;
+  ceiling?: CeilingHeight;
+  indoorStyle?: IndoorStoneStyle;
+  hearthKind?: HearthKind;
+  firebox?: FireboxKind;
+  existingFire?: boolean;
+  mantelStyle?: MantelStyle;
+  coverage?: string;
   craftMode: CraftMode;
   craftBalance: CraftBalance;
   craft: Craft;
@@ -716,6 +796,9 @@ export interface EstimateInput {
   timberAccents: TimberAccent[];
   privacyScreenLf: number;
   timberStepCount: number;
+  indoorStyle?: IndoorStoneStyle;
+  hearthKind?: HearthKind;
+  mantelStyle?: MantelStyle;
 }
 
 interface RangeLine {
@@ -812,14 +895,39 @@ function scopeLines(scope: ProjectScope, input: EstimateInput): RangeLine[] {
       lines.push({ label: `Hearth — ${input.hearth}`, detail: 'Slab, cut, and set', low: hearthLow, high: hearthHigh, trade: 'stone' });
     }
   } else if (scope.job === 'indoor_fireplace') {
-    const [low, high] = areaBand(sqft, rate.low, rate.high, false);
+    const style = input.indoorStyle ?? 'stacked';
+    const installed = style === 'ashlar'
+      ? { low: 72, high: 115 }
+      : style === 'fullbed'
+        ? { low: 90, high: 145 }
+        : style === 'fieldstone'
+          ? { low: Math.max(rate.low, 55), high: Math.max(rate.high, 85) }
+          : { low: rate.low, high: rate.high };
+    const [low, high] = areaBand(sqft, installed.low, installed.high, false);
     lines.push({
       label: `${rate.id} fireplace reface`,
-      detail: `${sqft} sq ft of indoor stone veneer`,
+      detail: style === 'fullbed'
+        ? `${sqft} sq ft of full-bed stone. The wall needs structural support.`
+        : `${sqft} sq ft of ${style === 'ashlar' ? 'cut ashlar' : style === 'fieldstone' ? 'fieldstone' : 'stacked ledgestone'}`,
       low,
       high,
       trade: 'stone',
     });
+    if (style === 'fullbed') {
+      const [supportLow, supportHigh] = band(FULLBED_SUPPORT[0], FULLBED_SUPPORT[1]);
+      lines.push({ label: 'Structural backing', detail: 'Check and prepare the wall for full-bed stone', low: supportLow, high: supportHigh, trade: 'stone' });
+    }
+    if (input.hearthKind === 'flush' || input.hearthKind === 'raised') {
+      const [rawLow, rawHigh] = input.hearthKind === 'raised' ? HEARTH_RAISED : HEARTH_FLUSH;
+      const [hearthLow, hearthHigh] = band(rawLow, rawHigh);
+      lines.push({
+        label: input.hearthKind === 'raised' ? 'Raised hearth' : 'Flush hearth',
+        detail: 'Stone hearth slab, cut and set',
+        low: hearthLow,
+        high: hearthHigh,
+        trade: 'stone',
+      });
+    }
   } else if (scope.job === 'indoor_hearth') {
     const [rawLow, rawHigh] = INDOOR_HEARTH_BAND[scope.band] ?? INDOOR_HEARTH_BAND.m;
     const [low, high] = band(rawLow, rawHigh);
@@ -889,8 +997,18 @@ export function calculateEstimate(input: EstimateInput): Estimate {
         lines.push({ label: `Cedar bench — ${input.timberType}`, detail: 'Built-in bench at the stone', low, high, trade: 'timber' });
         addOnTotal += Math.round((low + high) / 2);
       } else if (accent === 'timber_mantel') {
-        const [low, high] = band(INDOOR_MANTEL_LOW, INDOOR_MANTEL_HIGH);
-        lines.push({ label: `Timber mantel — ${input.timberType}`, detail: 'Installed on the existing fireplace', low, high, trade: 'timber' });
+        const [rawLow, rawHigh] = MANTEL_STYLE_PRICE[input.mantelStyle ?? 'live_edge'];
+        const [low, high] = band(rawLow, rawHigh);
+        const styleLabel = input.mantelStyle === 'rustic' ? 'Rustic beam' : input.mantelStyle === 'squared' ? 'Clean squared beam' : 'Live-edge slab';
+        lines.push({ label: `Timber mantel — ${styleLabel}`, detail: input.timberType, low, high, trade: 'timber' });
+        addOnTotal += Math.round((low + high) / 2);
+      } else if (accent === 'timber_shelves') {
+        const [low, high] = band(SHELF_LOW, SHELF_HIGH);
+        lines.push({ label: 'Floating timber shelves', detail: 'A pair of shelves beside the stone', low, high, trade: 'timber' });
+        addOnTotal += Math.round((low + high) / 2);
+      } else if (accent === 'timber_nooks') {
+        const [low, high] = band(NOOK_LOW, NOOK_HIGH);
+        lines.push({ label: 'Built-in wood nooks', detail: 'Niches set into the stone', low, high, trade: 'timber' });
         addOnTotal += Math.round((low + high) / 2);
       }
     }
@@ -996,7 +1114,16 @@ export const LAWN_ILLUSTRATION_NOTE =
   'Lawn and planting shown for illustration; landscaping not included in estimate';
 
 export const INDOOR_SCOPE_NOTE =
-  'Gas, the firebox insert, permits, and chimney work are not included.';
+  'The gas line, insert, venting, chimney, electrical, and permits are not included unless we quote them.';
+
+export const INDOOR_CLEARANCE_NOTE =
+  'Final dimensions depend on the firebox and the clearances its maker requires. The mantel height above the opening may change to meet code.';
+
+export const INDOOR_PREP_NOTE =
+  'The old face may need to come off, or we may add cement board. That is in the demo and prep line.';
+
+export const ESTIMATE_DISCLAIMER_INDOOR =
+  'This is an estimate to plan the design. The final quote is confirmed after a site visit. It does not include GST. A 6% design and reservation deposit is added when the bid is confirmed, and it is credited in full toward the project.';
 
 export const INDOOR_PHOTO_GUIDANCE =
   'Stand back so the whole fireplace wall is in frame, straight on, lights on.';
@@ -1176,7 +1303,9 @@ function accentHighCost(accent: TimberAccent, screenLf: number, stepCount: numbe
     case 'privacy_screen': return Math.max(4, screenLf) * SCREEN_HIGH_PER_LF;
     case 'timber_steps': return Math.max(1, stepCount) * TIMBER_STEP_HIGH;
     case 'timber_bench': return BENCH_HIGH;
-    case 'timber_mantel': return INDOOR_MANTEL_HIGH;
+    case 'timber_mantel': return MANTEL_STYLE_PRICE.live_edge[1];
+    case 'timber_shelves': return SHELF_HIGH;
+    case 'timber_nooks': return NOOK_HIGH;
   }
 }
 

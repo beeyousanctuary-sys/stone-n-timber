@@ -17,9 +17,10 @@ The old flat bands ($3.5k–$7k, $7k–$14k, $16k–$28k) are not used. The rang
 | Fire pit | $3,200–$6,400 for the masonry pit, plus the apron at the paving rate. |
 | Outdoor kitchen | $8,500–$15,500 for grill, frame, and counter, plus veneer square feet at the wall rate. An L-shaped bar adds $2,000–$3,500. |
 | Fireplace | $6,500–$12,000 for the firebox and structure, plus face square feet at the wall rate. A wood mantel adds $900–$1,600. A hearth slab adds $1,100–$1,800. |
-| Indoor fireplace reface | Square feet of veneer at about $45–$85, depending on the stone, plus $800–$2,500 to demo and prepare the wall. |
-| Indoor hearth | $1,200–$3,500 for the slab, cut and set. Small, medium, and large sit inside that band. |
-| Indoor timber mantel | $900–$3,000 installed. Offered only with a harmonized mix. |
+| Indoor fireplace reface | Square feet at the stone rate, plus a labour adder for the style. Surround only is about 35 sq ft, a half wall about 65 sq ft, and floor-to-ceiling about 90–150 sq ft by ceiling height. Demo and prep is $800–$2,500. |
+| Indoor stone style | Stacked ledgestone uses the thin-veneer rate. Fieldstone is at least $55–$85. Cut ashlar is $72–$115 a foot. Full-bed stone is $90–$145 a foot, plus $800–$1,800 to check the wall can carry it. |
+| Indoor hearth | None, a flush slab at $1,200–$2,200, or a raised hearth bench at $2,400–$4,200. |
+| Indoor timber | A live-edge mantel is $1,600–$3,200, a rustic beam $900–$2,000, a squared beam $1,100–$2,400. Floating shelves are $450–$950. Built-in nooks are $800–$1,800. |
 | Pergola | $7,500–$14,000 for one cedar open structure of about 12×14 ft, including posts and footings. It does not grow with the patio. |
 | Gazebo | $12,000–$25,000 for one modest cedar pavilion with a solid roof. |
 | Cedar privacy screen | $95–$145 per linear foot. The form defaults to 16 ft. |

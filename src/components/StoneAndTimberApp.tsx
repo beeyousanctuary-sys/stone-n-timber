@@ -53,6 +53,11 @@ import {
   type LeadStatus,
   type Estimate,
   type ProjectSetting,
+  type CeilingHeight,
+  type IndoorStoneStyle,
+  type HearthKind,
+  type FireboxKind,
+  type MantelStyle,
   type VerificationResult,
   type MasonBid,
   type CrossCraftAddOn,
@@ -61,8 +66,12 @@ import {
   leadBudgetWindow,
   formatRange,
   ESTIMATE_DISCLAIMER,
+  ESTIMATE_DISCLAIMER_INDOOR,
   LAWN_ILLUSTRATION_NOTE,
   INDOOR_SCOPE_NOTE,
+  INDOOR_CLEARANCE_NOTE,
+  INDOOR_PREP_NOTE,
+  stonesForIndoorStyle,
   tradeSplitLines,
   calculateClientTotal,
   commissionForQuote,
@@ -103,6 +112,8 @@ import { loadLeads, addLead, updateLeadInStorage } from '@/lib/storage';
 import { transformRoomImage } from '@/services/geminiImage';
 import { BrandLogo, STMonogram } from '@/components/BrandLogo';
 import { HomeownerForm } from '@/components/HomeownerForm';
+import { AdminLeadPage, ProjectPage, QuotePage } from '@/components/QuoteFlowPages';
+import { quoteWorkflow } from '@/services/quoteApi';
 import { designShareUrl, DESIGN_SHARE_TEXT } from '@/lib/shareDesign';
 import { isContactReady } from '@/lib/validation';
 import { isStaffRole, isSupabaseConfigured, supabase } from '@/lib/supabase';
@@ -187,6 +198,12 @@ export const StoneAndTimberApp: React.FC = () => {
   const [timberAccents, setTimberAccents] = useState<TimberAccent[]>([]);
   const [privacyScreenLf, setPrivacyScreenLf] = useState(16);
   const [timberStepCount, setTimberStepCount] = useState(4);
+  const [ceiling, setCeiling] = useState<CeilingHeight>('9');
+  const [stoneStyle, setStoneStyle] = useState<IndoorStoneStyle>('stacked');
+  const [hearthKind, setHearthKind] = useState<HearthKind>('flush');
+  const [firebox, setFirebox] = useState<FireboxKind>('unsure');
+  const [existingFire, setExistingFire] = useState(true);
+  const [mantelStyle, setMantelStyle] = useState<MantelStyle>('live_edge');
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [photoWarning, setPhotoWarning] = useState<string | null>(null);
   const [holdSelections, setHoldSelections] = useState(false);
@@ -222,6 +239,10 @@ export const StoneAndTimberApp: React.FC = () => {
   const [submitBusy, setSubmitBusy] = useState(false);
   const [isStaff, setIsStaff] = useState(false);
   const [staffEmail, setStaffEmail] = useState<string | null>(null);
+  const [staffRole, setStaffRole] = useState<string | null>(null);
+  const [revisionToken] = useState(() => (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('revise') : null));
+  const [revisionCap, setRevisionCap] = useState<number | null>(() => (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('revise') === 'preview' ? 32000 : null));
+  const [revisionSent, setRevisionSent] = useState(false);
   const [authChecking, setAuthChecking] = useState(true);
   const [magicLinkEmail, setMagicLinkEmail] = useState('');
   const [magicLinkMessage, setMagicLinkMessage] = useState<string | null>(null);
@@ -255,7 +276,10 @@ export const StoneAndTimberApp: React.FC = () => {
     timberAccents: craftMode === 'harmony' ? timberAccents : [],
     privacyScreenLf,
     timberStepCount,
-  }), [primary, selectedJobs, leadStone, kitchenLayout, countertopType, mantel, hearth, timberType, crossCraftAddOn, projects, timberAccents, craftMode, privacyScreenLf, timberStepCount]);
+    indoorStyle: setting === 'indoor' ? stoneStyle : undefined,
+    hearthKind: setting === 'indoor' ? hearthKind : undefined,
+    mantelStyle: setting === 'indoor' ? mantelStyle : undefined,
+  }), [primary, selectedJobs, leadStone, kitchenLayout, countertopType, mantel, hearth, timberType, crossCraftAddOn, projects, timberAccents, craftMode, privacyScreenLf, timberStepCount, setting, stoneStyle, hearthKind, mantelStyle]);
 
   useEffect(() => { void loadLeads().then(setLeads); }, []);
 
@@ -275,6 +299,7 @@ export const StoneAndTimberApp: React.FC = () => {
       const { data } = await client.auth.getSession();
       const role = data.session?.user.app_metadata?.role;
       setIsStaff(isStaffRole(role));
+      setStaffRole(typeof role === 'string' ? role : null);
       setStaffEmail(data.session?.user.email ?? null);
       setAuthChecking(false);
     };
@@ -282,6 +307,21 @@ export const StoneAndTimberApp: React.FC = () => {
     const { data } = client.auth.onAuthStateChange(() => { void sync(); });
     return () => data.subscription.unsubscribe();
   }, []);
+
+  useEffect(() => {
+    if (!revisionToken || revisionToken === 'preview') return;
+    void quoteWorkflow<{ lead: { quoteCents?: number }; brief?: { projects?: ProjectScope[]; timberAccents?: TimberAccent[]; palette?: PaletteId; comfortBudget?: ComfortBudget; setting?: ProjectSetting; notes?: string } }>('projectGet', { token: revisionToken }).then((payload) => {
+      if (payload.lead.quoteCents) setRevisionCap(payload.lead.quoteCents / 100);
+      const brief = payload.brief;
+      if (!brief) return;
+      if (Array.isArray(brief.projects) && brief.projects.length > 0) setProjects(brief.projects);
+      if (Array.isArray(brief.timberAccents)) setTimberAccents(brief.timberAccents);
+      if (brief.palette) setPalette(brief.palette);
+      if (brief.comfortBudget) setComfortBudget(brief.comfortBudget);
+      if (brief.setting) setSetting(brief.setting);
+      if (typeof brief.notes === 'string') setNotes(brief.notes);
+    }).catch(() => undefined);
+  }, [revisionToken]);
 
   useEffect(() => {
     if (submittedLead) {
@@ -294,10 +334,15 @@ export const StoneAndTimberApp: React.FC = () => {
 
   useEffect(() => {
     if (holdSelections) return;
-    setProjects((prev) => prev.map((project) => (
-      project.stoneLocked ? project : { ...project, stone: stoneForPalette(project.job, palette, comfortBudget) }
-    )));
-  }, [palette, comfortBudget, holdSelections]);
+    setProjects((prev) => prev.map((project) => {
+      if (project.stoneLocked) return project;
+      if (project.job === 'indoor_fireplace') {
+        const allowed = stonesForIndoorStyle(stoneStyle);
+        return { ...project, stone: allowed.includes(project.stone) ? project.stone : allowed[0] };
+      }
+      return { ...project, stone: stoneForPalette(project.job, palette, comfortBudget) };
+    }));
+  }, [palette, comfortBudget, holdSelections, stoneStyle]);
 
   const handlePhotoSelect = (file: File) => {
     if (!file.type.startsWith('image/')) return;
@@ -391,16 +436,22 @@ export const StoneAndTimberApp: React.FC = () => {
     timberAccents: activeAccents,
     privacyScreenLf,
     timberStepCount,
-  }, palette, comfortBudget), [primary, leadStone, projects, kitchenLayout, countertopType, mantel, hearth, timberType, crossCraftAddOn, activeAccents, privacyScreenLf, timberStepCount, palette, comfortBudget]);
+    indoorStyle: setting === 'indoor' ? stoneStyle : undefined,
+    hearthKind: setting === 'indoor' ? hearthKind : undefined,
+    mantelStyle: setting === 'indoor' ? mantelStyle : undefined,
+  }, palette, comfortBudget), [primary, leadStone, projects, kitchenLayout, countertopType, mantel, hearth, timberType, crossCraftAddOn, activeAccents, privacyScreenLf, timberStepCount, palette, comfortBudget, setting, stoneStyle, hearthKind, mantelStyle]);
 
-  const cap = comfortBudgetCap(comfortBudget);
+  const comfortCap = comfortBudgetCap(comfortBudget);
+  const cap = revisionCap ?? comfortCap;
   const overBudget = estimate.high > cap;
-  const useFit = overBudget && !holdSelections && fit.changed;
+  const useFit = overBudget && !holdSelections && !revisionCap && fit.changed;
   const designProjects = useFit ? fit.projects : projects;
   const designAccents = useFit ? fit.timberAccents : activeAccents;
   const designEstimate = useFit ? fit.estimate : estimate;
   const planFits = designEstimate.high <= cap;
-  const fitNote = overBudget && !holdSelections
+  const fitNote = revisionCap
+    ? `Approved price $${revisionCap.toLocaleString('en-CA')}. ${designEstimate.high > revisionCap ? 'Reduce the design until the estimate fits that price.' : 'This design fits. Send it back to your tradesperson.'}`
+    : overBudget && !holdSelections
     ? `Your selections run ${formatRange(estimate.low, estimate.high)}; we fitted the design to your ${comfortBudgetLabel(comfortBudget)} budget${fit.changes.length ? ` by ${fit.changes.join(', ')}` : ''}.${fit.fits ? '' : ' That is still above the budget, so raise it or remove a piece before continuing.'}`
     : null;
 
@@ -447,6 +498,13 @@ export const StoneAndTimberApp: React.FC = () => {
         budgetTier: budgetTierForRange(designEstimate.high),
         crossCraftAddOn,
         notes,
+        coverage: designProjects.find((project) => project.job === 'indoor_fireplace')?.band === 's' ? 'surround' : designProjects.find((project) => project.job === 'indoor_fireplace')?.band === 'l' ? 'full' : designProjects.find((project) => project.job === 'indoor_fireplace')?.band === 'custom' ? 'custom' : setting === 'indoor' ? 'half' : undefined,
+        ceiling,
+        indoorStyle: setting === 'indoor' ? stoneStyle : undefined,
+        hearthKind: setting === 'indoor' ? hearthKind : undefined,
+        mantelStyle: setting === 'indoor' ? mantelStyle : undefined,
+        firebox: setting === 'indoor' ? firebox : undefined,
+        existingFire: setting === 'indoor' ? existingFire : undefined,
       });
       if (loaderTimerRef.current) clearInterval(loaderTimerRef.current);
       setTransformedImage(result.transformedImageBase64);
@@ -505,12 +563,29 @@ export const StoneAndTimberApp: React.FC = () => {
       estimate: designEstimate,
       verification: verification ?? undefined,
       notes,
+      coverage: designProjects.find((project) => project.job === 'indoor_fireplace')?.band,
+      ceiling,
+      indoorStyle: setting === 'indoor' ? stoneStyle : undefined,
+      hearthKind: setting === 'indoor' ? hearthKind : undefined,
+      firebox: setting === 'indoor' ? firebox : undefined,
+      existingFire: setting === 'indoor' ? existingFire : undefined,
+      mantelStyle: setting === 'indoor' ? mantelStyle : undefined,
       status: 'pending_mason',
       submittedAt: Date.now(),
     };
     setSubmitBusy(true);
     setSubmitError(null);
     try {
+      if (revisionToken) {
+        await quoteWorkflow('revise', {
+          token: revisionToken,
+          notes,
+          design: { projects: designProjects, timberAccents: designAccents, palette, comfortBudget, setting, notes },
+        });
+        setRevisionSent(true);
+        setSubmitBusy(false);
+        return;
+      }
       const result = await submitLeadToServer({
         lead: newLead,
         clientEmail: clientEmail.trim(),
@@ -626,6 +701,26 @@ export const StoneAndTimberApp: React.FC = () => {
   useEffect(() => {
     if (isStaff) void refreshPartnerLeads();
   }, [isStaff, refreshPartnerLeads]);
+
+  const adminMatch = path.match(/^\/admin\/leads\/([^/]+)$/);
+  const quoteMatch = path.match(/^\/quote\/([^/]+)$/);
+  const projectMatch = path.match(/^\/project\/([^/]+)$/);
+  if (adminMatch) {
+    return <AdminLeadPage leadId={decodeURIComponent(adminMatch[1])} email={staffEmail} role={staffRole} authChecking={authChecking} />;
+  }
+  if (quoteMatch) return <QuotePage token={decodeURIComponent(quoteMatch[1])} />;
+  if (projectMatch) return <ProjectPage token={decodeURIComponent(projectMatch[1])} />;
+
+  if (revisionSent) {
+    return (
+      <div className="min-h-screen bg-[#0B0C0E] text-stone-100 font-sans">
+        <header className="sticky top-0 z-50 bg-[#121316]/95 backdrop-blur-md border-b border-white/10 px-4 py-3"><BrandLogo compact /></header>
+        <main className="max-w-xl mx-auto px-4 pt-10">
+          <p className="text-sm text-stone-200 leading-relaxed">Your change was sent back to the tradesperson. They will update the quote if the price needs to move.</p>
+        </main>
+      </div>
+    );
+  }
 
   if (layoutPreview && path !== '/trades') {
     const sampleProjects = [
@@ -746,6 +841,18 @@ export const StoneAndTimberApp: React.FC = () => {
               setTimberType={setTimberType}
               timberTone={timberTone}
               setTimberTone={setTimberTone}
+              ceiling={ceiling}
+              setCeiling={setCeiling}
+              stoneStyle={stoneStyle}
+              setStoneStyle={setStoneStyle}
+              hearthKind={hearthKind}
+              setHearthKind={setHearthKind}
+              firebox={firebox}
+              setFirebox={setFirebox}
+              existingFire={existingFire}
+              setExistingFire={setExistingFire}
+              mantelStyle={mantelStyle}
+              setMantelStyle={setMantelStyle}
               location={location}
               setLocation={setLocation}
               locations={LOCATION_OPTIONS}
@@ -975,13 +1082,22 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
           ))}
         </div>
         {overBudget && <p className="text-[11px] text-amber-200 leading-relaxed">This size is above the {comfortBudgetLabel(comfortBudget)} budget you marked. A smaller size brings it down.</p>}
-        <p className="text-xs text-stone-400 leading-relaxed">{ESTIMATE_DISCLAIMER}</p>
+        {setting === 'indoor' ? (
+          <>
+            <p className="text-xs text-stone-400 leading-relaxed">{ESTIMATE_DISCLAIMER_INDOOR}</p>
+            <p className="text-xs text-stone-300 leading-relaxed">{INDOOR_CLEARANCE_NOTE}</p>
+            <p className="text-xs text-stone-300 leading-relaxed">{INDOOR_SCOPE_NOTE}</p>
+            <p className="text-xs text-stone-300 leading-relaxed">{INDOOR_PREP_NOTE}</p>
+          </>
+        ) : (
+          <p className="text-xs text-stone-400 leading-relaxed">{ESTIMATE_DISCLAIMER}</p>
+        )}
         {(estimate.timberHigh ?? 0) > 0 && (
           <p className="text-[11px] text-stone-400 leading-relaxed">
             {tradeSplitLines(estimate).map((line) => `${line.label}: ${line.value}`).join(' · ')}
           </p>
         )}
-        <p className="text-xs text-stone-300 leading-relaxed">{setting === 'indoor' ? INDOOR_SCOPE_NOTE : LAWN_ILLUSTRATION_NOTE}</p>
+        {setting !== 'indoor' && <p className="text-xs text-stone-300 leading-relaxed">{LAWN_ILLUSTRATION_NOTE}</p>}
       </div>
 
       <button type="button" onClick={onShare}
