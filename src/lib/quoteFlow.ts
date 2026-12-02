@@ -17,6 +17,19 @@ export function canTransition(from: string, to: string): boolean {
   return (NEXT[from] ?? []).includes(to);
 }
 
+/** Project types only, in a short heading. First label keeps its case; the rest are lower case, joined with an Oxford &. */
+export function quoteRequestHeading(labels: string[]): string {
+  const clean = labels.map((label) => label.trim()).filter(Boolean);
+  if (clean.length === 0) return 'Quote request';
+  const titled = clean.map((label, index) => (index === 0 ? label : label.toLowerCase()));
+  const list = titled.length === 1
+    ? titled[0]
+    : titled.length === 2
+      ? `${titled[0]} & ${titled[1]}`
+      : `${titled.slice(0, -1).join(', ')} & ${titled[titled.length - 1]}`;
+  return `Quote request: ${list}`;
+}
+
 /** Confirmed price, mason notes, start date, and deposit stay hidden until an admin approves. */
 export function clientCanSeeQuote(status: string): boolean {
   return status === 'approved' || status === 'booked' || status === 'approved_by_mason' || status === 'deposit_paid' || status === 'accepted_by_client';

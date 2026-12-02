@@ -1421,3 +1421,41 @@ export function fitToBudget(base: EstimateInput, palette: PaletteId, comfortBudg
     changed: changes.length > 0,
   };
 }
+
+/** What Fit to my budget would still change, compared with the design on screen. A size already at its minimum is not listed. */
+export function changesVersus(
+  current: { projects: ProjectScope[]; timberAccents: TimberAccent[] },
+  next: { projects: ProjectScope[]; timberAccents: TimberAccent[] },
+): string[] {
+  const lines: string[] = [];
+  const gazeboBecomesPergola = current.timberAccents.includes('gazebo')
+    && !next.timberAccents.includes('gazebo')
+    && next.timberAccents.includes('pergola')
+    && !current.timberAccents.includes('pergola');
+  for (const accent of current.timberAccents) {
+    if (next.timberAccents.includes(accent)) continue;
+    if (accent === 'gazebo' && gazeboBecomesPergola) {
+      lines.push('A pergola instead of a gazebo');
+      continue;
+    }
+    lines.push(`Leave off the ${jobTypeLabel(accent).toLowerCase()}`);
+  }
+  for (const project of current.projects) {
+    const updated = next.projects.find((item) => item.job === project.job);
+    if (!updated) {
+      lines.push(`Leave off the ${projectTypeLabel(project.job).toLowerCase()}`);
+      continue;
+    }
+    const presets = SIZE_OPTIONS[project.job].filter((option) => option.band !== 'custom');
+    const minimum = Math.min(...presets.map((option) => option.sqft));
+    if (updated.sqft < project.sqft && project.sqft > minimum) {
+      const from = presets.find((option) => option.sqft === project.sqft)?.label.toLowerCase() ?? 'larger';
+      const to = presets.find((option) => option.band === updated.band)?.label.toLowerCase() ?? 'smaller';
+      lines.push(`A ${to} ${projectTypeLabel(project.job).toLowerCase()} instead of a ${from} one`);
+    }
+    if (updated.stone !== project.stone) {
+      lines.push(`Using ${updated.stone} instead of ${project.stone} on the ${projectTypeLabel(project.job).toLowerCase()}`);
+    }
+  }
+  return lines;
+}

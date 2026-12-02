@@ -1,12 +1,12 @@
 import { computeCommission, STONE_TIMBER_FEE } from '../src/lib/commissionMath.ts';
-import { calculateEstimate, fitToBudget, shrinkToBudget, scopeFromBand, OFFERED_CRAFT_MODES, stonesForJob, stoneForPalette, pavingVolumeFactor, projectTypeLabel, ceilingSqft, projectsForSetting, accentsForSetting, type EstimateInput, type StoneJob, type StoneType, type TimberAccent } from '../src/lib/pricing.ts';
+import { calculateEstimate, fitToBudget, shrinkToBudget, changesVersus, scopeFromBand, OFFERED_CRAFT_MODES, stonesForJob, stoneForPalette, pavingVolumeFactor, projectTypeLabel, ceilingSqft, projectsForSetting, accentsForSetting, type EstimateInput, type StoneJob, type StoneType, type TimberAccent } from '../src/lib/pricing.ts';
 import { buildConceptPrompt } from '../supabase/functions/gemini-transform/prompt.ts';
 import { reviewPhoto } from '../src/lib/photoCheck.ts';
 import { designShareUrl } from '../src/lib/shareDesign.ts';
 import { briefForLead, JOB_LABEL, materialPrefsForLead } from '../supabase/functions/submit-lead/leadPrefs.ts';
 import { JOB_LABEL as workflowJobLabels, labelForJob } from '../supabase/functions/lead-workflow/jobLabels.ts';
 import { clientCanSeeQuote as edgeCanSeeQuote } from '../supabase/functions/lead-workflow/clientQuote.ts';
-import { canTransition, clientCanSeeQuote, depositForQuote, checkoutOffer, leadStatusLabel, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL } from '../src/lib/quoteFlow.ts';
+import { canTransition, clientCanSeeQuote, depositForQuote, checkoutOffer, leadStatusLabel, quoteRequestHeading, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL } from '../src/lib/quoteFlow.ts';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -195,6 +195,34 @@ const kept = shrinkToBudget(pergolaPlan, 'dark', 'to50');
 if (!kept.timberAccents.includes('pergola')) throw new Error('shrinking a plan must keep the pergola the client chose');
 if (kept.changes.some((change) => change.includes('leaving off'))) throw new Error('shrinking must not drop a timber piece');
 if (kept.timberAccents.length === 0) throw new Error('a harmonized plan must not become stone only while the pergola remains');
+const versusKept = changesVersus(
+  { projects: kept.projects, timberAccents: kept.timberAccents },
+  fitToBudget(pergolaPlan, 'dark', 'to50'),
+);
+if (versusKept.some((line) => /small|medium|large|instead of a/.test(line))) {
+  throw new Error(`fit versus the current design must not restate a size change: ${versusKept.join('; ')}`);
+}
+const smallPatio = { ...scopeFromBand('patio', 's', 'BC Basalt Flagstone'), stone: 'BC Basalt Flagstone' as const };
+const mediumPatio = { ...scopeFromBand('patio', 'm', 'BC Basalt Flagstone'), stone: 'BC Basalt Flagstone' as const };
+const atMinimum = changesVersus(
+  { projects: [smallPatio], timberAccents: ['pergola'] },
+  { projects: [smallPatio], timberAccents: [] },
+);
+if (atMinimum.join(' ') !== 'Leave off the pergola') {
+  throw new Error(`a minimum size must not be described as a further cut: ${atMinimum.join('; ')}`);
+}
+const smaller = changesVersus(
+  { projects: [mediumPatio], timberAccents: ['pergola'] },
+  { projects: [smallPatio], timberAccents: ['pergola'] },
+);
+if (!smaller.some((line) => line.includes('instead of a medium'))) {
+  throw new Error(`a real size cut versus the current design should be listed: ${smaller.join('; ')}`);
+}
+if (quoteRequestHeading(['Patio', 'Fire pit', 'Pergola']) !== 'Quote request: Patio, fire pit & pergola') {
+  throw new Error(`quote heading: ${quoteRequestHeading(['Patio', 'Fire pit', 'Pergola'])}`);
+}
+if (quoteRequestHeading(['Patio', 'Fire pit']) !== 'Quote request: Patio & fire pit') throw new Error('two projects should join with &');
+if (quoteRequestHeading(['Patio']) !== 'Quote request: Patio') throw new Error('one project should stand alone');
 const share = designShareUrl('https://stone.example');
 if (!share.includes('design=yours') || share.includes('@') || share.includes('lead')) {
   throw new Error(`share link should be public only: ${share}`);
