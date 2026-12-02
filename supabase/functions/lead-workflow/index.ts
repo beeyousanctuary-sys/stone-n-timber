@@ -1,6 +1,7 @@
 import { clientCanSeeQuote } from "./clientQuote.ts";
 import { labelForJob } from "./jobLabels.ts";
 import { deliverClientMail, priceReadyLetter } from "./clientMail.ts";
+import { conceptPath, storageSignUrl } from "./signedPhoto.ts";
 import { parseMasonContact, tradesForClient } from "./contact.ts";
 import { appOrigin, escapeHtml, money, sendMail } from "./mail.ts";
 import { stripeProvider } from "./payments.ts";
@@ -100,21 +101,29 @@ async function patchLead(id: string, patch: Record<string, unknown>) {
 
 async function signPhoto(path: string | null): Promise<string> {
   if (!path) return "";
+  const clean = path.replace(/^\/+/, "").replace(/^lead-photos\//, "");
   const { url, key } = service();
-  const res = await fetch(`${url}/storage/v1/object/sign/lead-photos/${path}`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${key}`,
-      apikey: key,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ expiresIn: 60 * 60 * 24 * 7 }),
-  });
-  if (!res.ok) return "";
-  const data = await res.json();
-  const signed = data.signedURL || data.signedUrl;
-  if (!signed) return "";
-  return signed.startsWith("http") ? signed : `${url}/storage/v1${signed}`;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await fetch(`${url}/storage/v1/object/sign/lead-photos/${clean}`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${key}`,
+          apikey: key,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ expiresIn: 60 * 60 * 24 * 7 }),
+      });
+      if (!res.ok) continue;
+      const data = await res.json();
+      const signed = String(data.signedURL || data.signedUrl || "");
+      const absolute = storageSignUrl(url, signed);
+      if (absolute) return absolute;
+    } catch {
+      // The first sign can miss a cold storage hop. Try once more.
+    }
+  }
+  return "";
 }
 
 function summaryOf(lead: Record<string, unknown>): string {
@@ -160,8 +169,11 @@ function isAdmin(user: { email: string; role: string } | null): boolean {
 }
 
 async function present(lead: Record<string, unknown>, audience: "admin" | "quote" | "project" | "connect", origin = "") {
-  const before = await signPhoto((lead.photo_paths as string[] | null)?.[0] ?? null);
-  const concept = await signPhoto((lead.concept_image_path as string | null) ?? null);
+  const photos = (lead.photo_paths as string[] | null) ?? [];
+  const [before, concept] = await Promise.all([
+    signPhoto(photos[0] ?? null),
+    signPhoto(conceptPath((lead.concept_image_path as string | null) ?? null, photos)),
+  ]);
   const split = splitLabels(lead);
   const paid = lead.deposit_status === "paid" || lead.status === "booked";
   const quoteCents = Number(lead.quote_total_cents ?? 0);

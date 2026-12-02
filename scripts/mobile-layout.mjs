@@ -26,6 +26,20 @@ await shot('mobile-390-form', 390, 844, `${base}/`, async (page) => {
   const brand = await page.getByText('STONE', { exact: false }).count();
   if (!brand) throw new Error('the brand should be in the header');
 });
+await shot('mobile-390-custom-sqft', 390, 844, `${base}/`, async (page) => {
+  await page.getByRole('button', { name: 'Custom', exact: true }).click();
+  const field = page.getByLabel('Area (sq ft)');
+  await field.click();
+  await field.press('Control+A');
+  await field.press('1');
+  await field.press('2');
+  await field.press('0');
+  const mid = await field.inputValue();
+  if (mid !== '120') throw new Error(`custom area changed while typing: ${mid}`);
+  await field.press('Tab');
+  const done = await field.inputValue();
+  if (done !== '120') throw new Error(`custom area snapped after typing 120: ${done}`);
+});
 await shot('mobile-390-indoor', 390, 844, `${base}/`, async (page) => {
   await page.getByRole('button', { name: 'Indoor' }).click();
   const guidance = await page.getByText('Stand back so the whole fireplace wall is in frame, straight on, lights on.').count();
@@ -93,6 +107,12 @@ await shot('mobile-390-project', 390, 844, `${base}/project/preview`, async (pag
   const credit = await page.getByText('$1,920 today comes off your local mason\'s final price').count();
   const disclosure = await page.getByText('credited in full toward that final price', { exact: false }).count();
   if (mason || !pay || !credit || !disclosure) throw new Error('the deposit button shows the amount, and the mason stays hidden until it is paid');
+  await page.waitForFunction(() => {
+    const imgs = [...document.querySelectorAll('img')];
+    const before = imgs.find((img) => img.alt === 'Before');
+    const design = imgs.find((img) => img.alt === 'Design');
+    return Boolean(before && design && before.complete && design.complete && before.naturalWidth > 0 && design.naturalWidth > 0);
+  });
 });
 await shot('mobile-390-paid', 390, 844, `${base}/project/paid`, async (page) => {
   const company = await page.getByText('Harbour Stone Co.').count();
