@@ -3,7 +3,7 @@ import { BrandLogo } from '@/components/BrandLogo';
 import { quoteWorkflow } from '@/services/quoteApi';
 import { supabase } from '@/lib/supabase';
 import { EmailSignIn } from '@/components/EmailSignIn';
-import { absoluteAppLink, clientCanSeeQuote, isAdminEmail, leadStatusLabel, MANUAL_EMAIL_NOTE, quoteClosedMessage, quoteRequestHeading, SUPPORT_EMAIL } from '@/lib/quoteFlow';
+import { absoluteAppLink, clientCanSeeQuote, DEPOSIT_ESTIMATE_NOTE, isAdminEmail, leadStatusLabel, MANUAL_EMAIL_NOTE, MASON_ESTIMATE_NOTE, PARTNER_TERMS, quoteClosedMessage, quoteRequestHeading, SUPPORT_EMAIL } from '@/lib/quoteFlow';
 import { jobTypeLabel, PREVIEW_PLACEMENT_NOTE, type JobType } from '@/lib/pricing';
 
 interface LeadCard {
@@ -38,6 +38,7 @@ interface LeadCard {
   quoteStoneCents?: number | null;
   quoteTimberCents?: number | null;
   jobs?: string[];
+  partnerTermsAgreed?: boolean;
 }
 
 const previewLead = (kind: 'admin' | 'quote' | 'project'): LeadCard => ({
@@ -61,6 +62,7 @@ const previewLead = (kind: 'admin' | 'quote' | 'project'): LeadCard => ({
   paymentsOpen: false,
   clientEmail: kind === 'admin' ? 'alex@example.com' : '',
   clientPhone: kind === 'admin' ? '250-555-0100' : '',
+  partnerTermsAgreed: kind === 'admin',
 });
 
 function CopyLinkButton({ label, url }: { label: string; url: string }) {
@@ -277,6 +279,7 @@ export const AdminLeadPage: React.FC<{ leadId: string; email: string | null; rol
   return (
     <Shell>
       <p className="text-[11px] uppercase tracking-wider text-amber-300">Review & assign · {leadStatusLabel(lead.status ?? '')}</p>
+      {lead.partnerTermsAgreed && <p className="text-sm text-emerald-200">Partner terms agreed</p>}
       <Photos lead={lead} />
       <Brief lead={lead} />
       {lead.clientEmail && <p className="text-xs text-stone-400">Client: {lead.clientEmail}{lead.clientPhone ? ` · ${lead.clientPhone}` : ''}</p>}
@@ -285,7 +288,7 @@ export const AdminLeadPage: React.FC<{ leadId: string; email: string | null; rol
         <input value={masonEmail} onChange={(event) => setMasonEmail(event.target.value)} type="email" placeholder="Mason email" className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
         <input value={carpenterEmail} onChange={(event) => setCarpenterEmail(event.target.value)} type="email" placeholder="Carpenter email, optional" className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
         <button type="button" onClick={() => void assign()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm">Send quote link</button>
-        {lead.status === 'quoted' && <button type="button" onClick={() => void approve()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-emerald-600 text-white font-semibold text-sm">Approve quote</button>}
+        {(lead.status === 'quoted' || lead.status === 'approved') && <button type="button" onClick={() => void approve()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-emerald-600 text-white font-semibold text-sm">Approve quote</button>}
         <LeadLinks quoteUrl={lead.quoteUrl} projectUrl={lead.projectUrl} />
         {message && <p className="text-xs text-stone-300">{message}</p>}
       </div>
@@ -306,6 +309,7 @@ export const QuotePage: React.FC<{ token: string }> = ({ token }) => {
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [sent, setSent] = useState(false);
+  const [terms, setTerms] = useState(false);
 
   useEffect(() => {
     if (preview) return;
@@ -316,15 +320,15 @@ export const QuotePage: React.FC<{ token: string }> = ({ token }) => {
     if (preview) {
       setSent(true);
       setEditing(false);
-      setLead((current) => current ? { ...current, status: 'quoted' } : current);
+      setLead((current) => current ? { ...current, status: 'approved' } : current);
       return;
     }
     setBusy(true);
     try {
-      await quoteWorkflow('quoteSubmit', { token, stoneDollars: Number(stone), timberDollars: Number(timber || 0), startDate, notes, name, phone });
+      await quoteWorkflow('quoteSubmit', { token, stoneDollars: Number(stone), timberDollars: Number(timber || 0), startDate, notes, name, phone, termsAccepted: true });
       setSent(true);
       setEditing(false);
-      setLead((current) => current ? { ...current, status: 'quoted' } : current);
+      setLead((current) => current ? { ...current, status: 'approved' } : current);
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'Could not send the quote.');
     } finally {
@@ -333,20 +337,21 @@ export const QuotePage: React.FC<{ token: string }> = ({ token }) => {
   };
 
   if (!lead) return <Shell><p className="text-sm text-stone-400">{message || 'Loading the brief…'}</p></Shell>;
-  const approved = clientCanSeeQuote(lead.status ?? '');
-  const showForm = !approved && (editing || (!sent && lead.status !== 'quoted'));
+  const booked = lead.status === 'booked' || lead.status === 'deposit_paid';
+  const sentToClient = sent || lead.status === 'approved' || lead.status === 'quoted' || lead.status === 'approved_by_mason';
+  const showForm = !booked && (editing || !sentToClient);
   const heading = quoteRequestHeading((lead.jobs ?? []).map((job) => jobTypeLabel(job as JobType)));
   return (
     <Shell>
       <h2 className="font-serif text-xl font-bold text-stone-100">{heading}</h2>
       <Photos lead={lead} />
       <Brief lead={lead} />
-      {!showForm && !approved && (
+      {!showForm && !booked && (
         <div className="rounded-3xl border border-emerald-400/50 bg-emerald-950/50 p-6 space-y-3 text-center">
-          <h2 className="font-serif text-2xl font-bold text-emerald-200">Quote sent</h2>
-          <p className="text-sm text-stone-100">We'll let you know when the client books.</p>
+          <h2 className="font-serif text-2xl font-bold text-emerald-200">Quote sent. Thank you.</h2>
           <button type="button" onClick={() => {
             setEditing(true);
+            setTerms(false);
             const dollars = (cents?: number | null) => (cents ? String(cents / 100) : '');
             if (!stone) setStone(dollars(lead.quoteStoneCents));
             if (!timber) setTimber(dollars(lead.quoteTimberCents));
@@ -357,15 +362,20 @@ export const QuotePage: React.FC<{ token: string }> = ({ token }) => {
           }} className="w-full min-h-11 rounded-xl border border-white/10 text-sm text-stone-200">Edit quote</button>
         </div>
       )}
-      {approved && <p className="text-sm text-stone-300">{quoteClosedMessage(lead.status ?? '')}</p>}
+      {booked && <p className="text-sm text-stone-300">{quoteClosedMessage(lead.status ?? '')}</p>}
       {showForm && <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-3">
+        <p className="text-xs text-stone-400 leading-relaxed">{MASON_ESTIMATE_NOTE}</p>
         <label className="block text-[11px] text-stone-400">Stone price (CAD)<input value={stone} onChange={(event) => setStone(event.target.value)} inputMode="decimal" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>
         {lead.hasTimber && <label className="block text-[11px] text-stone-400">Timber price (CAD)<input value={timber} onChange={(event) => setTimber(event.target.value)} inputMode="decimal" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>}
         <label className="block text-[11px] text-stone-400">Earliest start<input value={startDate} onChange={(event) => setStartDate(event.target.value)} type="date" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>
         <label className="block text-[11px] text-stone-400">Your name<input value={name} onChange={(event) => setName(event.target.value)} className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>
         <label className="block text-[11px] text-stone-400">Your phone<input value={phone} onChange={(event) => setPhone(event.target.value)} className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>
         <textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={3} placeholder="Notes for the admin and, after the deposit, the client" className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
-        <button type="button" onClick={() => void submit()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm">Submit quote</button>
+        <label className="flex items-start gap-3 text-sm text-stone-200 leading-relaxed">
+          <input type="checkbox" checked={terms} onChange={(event) => setTerms(event.target.checked)} className="mt-1" />
+          <span>{PARTNER_TERMS}</span>
+        </label>
+        <button type="button" onClick={() => void submit()} disabled={busy || !terms} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm disabled:opacity-40">Submit quote</button>
         {message && <p className="text-xs text-stone-300">{message}</p>}
       </div>}
     </Shell>
@@ -425,6 +435,7 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
         {quoteReady && lead.quoteNotes && <p className="text-sm text-stone-300 leading-relaxed">{lead.quoteNotes}</p>}
         {quoteReady && lead.startDate && <p className="text-sm text-stone-300">Earliest start {lead.startDate}</p>}
         {quoteReady && lead.depositLabel && <p className="text-xs text-stone-400 leading-relaxed">Design & reservation deposit {lead.depositLabel}, credited in full toward your project.</p>}
+        {quoteReady && <p className="text-xs text-stone-400 leading-relaxed">{DEPOSIT_ESTIMATE_NOTE}</p>}
         <p className="text-xs text-stone-400 leading-relaxed">Questions? Email <a className="text-amber-300" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a></p>
       </div>
       {lead.paid && (lead.tradesName || lead.tradesEmail) && (
@@ -436,6 +447,7 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
         </div>
       )}
       {quoteReady && <a href={`/?revise=${token}`} className="w-full min-h-12 rounded-2xl bg-[#21252D] border border-white/10 text-stone-100 font-semibold text-sm flex items-center justify-center">Adjust my design within this price</a>}
+      {quoteReady && !lead.paid && <p className="text-xs text-stone-400 leading-relaxed">{DEPOSIT_ESTIMATE_NOTE}</p>}
       {quoteReady && !lead.paid && <button type="button" onClick={() => void pay()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm">Pay deposit to lock in your project</button>}
       {message && <p className="text-sm text-stone-300 leading-relaxed">{message}</p>}
     </Shell>

@@ -18,16 +18,28 @@ const json = (body: unknown, status = 200) =>
 const MANUAL_EMAIL_NOTE = "Email not sent automatically - copy the link and send it yourself";
 
 const NEXT: Record<string, string[]> = {
-  new: ["assigned", "quoted"],
-  pending_mason: ["assigned", "quoted"],
-  assigned: ["quoted"],
+  new: ["assigned", "quoted", "approved"],
+  pending_mason: ["assigned", "quoted", "approved"],
+  assigned: ["quoted", "approved"],
   quoted: ["approved", "quoted"],
-  approved: ["booked", "assigned"],
+  approved: ["approved", "booked", "assigned"],
+  approved_by_mason: ["approved"],
   booked: [],
 };
 
 function canMove(from: string, to: string): boolean {
   return (NEXT[from] ?? []).includes(to);
+}
+
+function masonSafe(body: Record<string, unknown>): Record<string, unknown> {
+  const safe: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(body)) {
+    if (key === "projectUrl" || key === "projectToken" || key === "project_token") continue;
+    safe[key] = value && typeof value === "object" && !Array.isArray(value)
+      ? masonSafe(value as Record<string, unknown>)
+      : value;
+  }
+  return safe;
 }
 
 function quoteClosedMessage(status: string): string {
@@ -185,6 +197,7 @@ async function present(lead: Record<string, unknown>, audience: "admin" | "quote
       carpenterEmail: lead.carpenter_email ?? "",
       tradesName: lead.tradesperson_name ?? "",
       tradesPhone: lead.tradesperson_phone ?? "",
+      partnerTermsAgreed: Boolean(lead.quote_terms_accepted_at),
       quoteUrl: `${origin}/quote/${lead.quote_token}`,
       projectUrl: `${origin}/project/${lead.project_token}`,
     };
@@ -283,6 +296,13 @@ Deno.serve(async (req: Request) => {
         });
       }
 
+      if (lead.status === "approved" || lead.status === "booked" || lead.status === "deposit_paid" || lead.status === "approved_by_mason") {
+        return json({
+          lead: await present(lead, "admin", origin),
+          projectUrl: `${origin}/project/${lead.project_token}`,
+          emailSent: true,
+        });
+      }
       if (!canMove(String(lead.status), "approved")) return json({ error: "Approve a quote after it has been submitted." }, 400);
       const updated = await patchLead(String(lead.id), { status: "approved", approved_at: new Date().toISOString() });
       const link = `${origin}/project/${updated.project_token}`;
@@ -306,18 +326,20 @@ Deno.serve(async (req: Request) => {
     if (action === "quoteGet" || action === "quoteSubmit") {
       const lead = await leadBy("quote_token", String(body.token ?? ""));
       if (!lead) return json({ error: "This quote link is not valid." }, 404);
-      if (action === "quoteGet") return json({ lead: await present(lead, "quote") });
+      if (action === "quoteGet") return json(masonSafe({ lead: await present(lead, "quote", origin) }));
       const stone = Math.round(Number(body.stoneDollars) * 100);
       const timber = Math.round(Number(body.timberDollars ?? 0) * 100);
       if (!Number.isInteger(stone) || stone < 0 || !Number.isInteger(timber) || timber < 0) {
         return json({ error: "Enter the price in dollars." }, 400);
       }
+      if (body.termsAccepted !== true) return json({ error: "Agree to the partner terms before sending the quote." }, 400);
       const quoteStatus = String(lead.status ?? "");
-      if (!canMove(quoteStatus, "quoted")) return json({ error: quoteClosedMessage(quoteStatus) }, 400);
+      if (!canMove(quoteStatus, "approved")) return json({ error: quoteClosedMessage(quoteStatus) }, 400);
       const total = stone + timber;
       const fees = depositCents(total);
+      const now = new Date().toISOString();
       const updated = await patchLead(String(lead.id), {
-        status: "quoted",
+        status: "approved",
         quote_stone_cents: stone,
         quote_timber_cents: timber,
         quote_total_cents: total,
@@ -325,19 +347,21 @@ Deno.serve(async (req: Request) => {
         quote_notes: String(body.notes ?? "").slice(0, 2000),
         tradesperson_name: String(body.name ?? "").slice(0, 120),
         tradesperson_phone: String(body.phone ?? "").slice(0, 40),
-        quoted_at: new Date().toISOString(),
+        quoted_at: lead.quoted_at || now,
+        approved_at: lead.approved_at || now,
+        quote_terms_accepted_at: now,
         deposit_cents: fees.depositCents,
         partner_fee_cents: fees.partnerFeeCents,
       });
-      const link = `${origin}/admin/leads/${lead.id}`;
+      const adminLink = `${origin}/admin/leads/${lead.id}`;
       await sendMail({
         to: [adminEmail],
-        subject: `Quote received for ${lead.name}`,
-        html: `<h2>A quote is ready for your approval</h2>
-          <p>Stone ${escapeHtml(money(stone))}${timber > 0 ? `, timber ${escapeHtml(money(timber))}` : ""}. Total ${escapeHtml(money(total))}.</p>
-          <p><a href="${link}">Review and approve</a></p>`,
+        subject: `Quote sent for ${lead.name}`,
+        html: `<h2>A mason sent a quote</h2>
+          <p>Stone ${escapeHtml(money(stone))}${timber > 0 ? `, timber ${escapeHtml(money(timber))}` : ""}. Total ${escapeHtml(money(total))}. Open the admin page to copy the client project link.</p>
+          <p><a href="${adminLink}">Review in admin</a></p>`,
       });
-      return json({ ok: true });
+      return json(masonSafe({ ok: true, lead: await present(updated, "quote", origin) }));
     }
 
     if (action === "projectGet" || action === "revise" || action === "checkout") {
