@@ -39,7 +39,7 @@ Secrets:
 
 - `ADMIN_EMAILS` — comma-separated admin addresses. If it is empty, a signed-in user with `app_metadata.role = admin` is accepted.
 - `APP_ORIGIN` — set this to the published site URL after launch. If it is empty, or still a Bolt / webcontainer preview, email links use the browser's Origin header instead. The admin copy buttons use that same published origin when the server sends it, and `window.location.origin` otherwise. Optional matching client variable: `VITE_APP_ORIGIN`. Stripe webhook mail has no browser origin, so set `APP_ORIGIN` to the published URL before relying on those links. Client questions go to `stoneandtimbermarketplace@gmail.com`.
-- `MAIL_FROM` — optional. Defaults to `Stone & Timber <onboarding@resend.dev>`.
+- `MAIL_FROM` — leave empty until a domain is verified. Client emails then go to `ADMIN_EMAILS` as a ready-to-forward copy (`Forward to client: …`). Set it to `Stone & Timber <hello@yourdomain>` once Resend has verified the domain, and those emails go straight to the client. Admin notices still send from `onboarding@resend.dev` when this is empty.
 - `MAIL_REPLY_TO` — optional reply address, for a future Stone & Timber mailbox.
 - `RESEND_API_KEY` and `LEAD_NOTIFY_EMAIL` — already used for lead mail.
 - `STRIPE_SECRET_KEY` — Stripe secret key for Checkout. If it is missing, the client sees “Deposit payments opening soon, we'll contact you”.
@@ -48,6 +48,31 @@ Secrets:
 Stripe setup: create a Stripe account, add a CAD Checkout webhook for `checkout.session.completed` pointing at the `stripe-webhook` function, and set the two secrets. The partner 6% is recorded on the lead and billed outside the app.
 
 No other migration.
+
+## Client project mail and the 48-hour deposit reminder
+
+Apply `supabase/migrations/20261202234500_deposit_reminder.sql`. It adds `deposit_reminder_sent_at`. The hourly job is scheduled only after `pg_cron` and `pg_net` are enabled and these two database settings exist:
+
+```sql
+alter database postgres set app.deposit_reminder_url = 'https://<project-ref>.supabase.co/functions/v1/deposit-reminder';
+alter database postgres set app.deposit_reminder_secret = '<same value as the REMINDER_SECRET function secret>';
+```
+
+Re-run the migration after those settings (it is idempotent) or schedule the job by hand:
+
+```sql
+select cron.schedule(
+  'deposit-reminder-hourly',
+  '15 * * * *',
+  $$select net.http_post(
+    url := 'https://<project-ref>.supabase.co/functions/v1/deposit-reminder',
+    headers := jsonb_build_object('Content-Type','application/json','x-reminder-secret','<REMINDER_SECRET>'),
+    body := '{}'::jsonb
+  );$$
+);
+```
+
+Set the function secret `REMINDER_SECRET` to that same value. Deploy `deposit-reminder` with JWT verification off. Redeploy `submit-lead`, `lead-workflow`, and `stripe-webhook`. Republish the client. `gemini-transform` is unchanged.
 
 ## Redeploy after indoor fireplaces and the trade split
 

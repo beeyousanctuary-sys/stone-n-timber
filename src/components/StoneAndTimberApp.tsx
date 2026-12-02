@@ -121,7 +121,7 @@ import { HomeownerForm } from '@/components/HomeownerForm';
 import { AdminHome, AdminLeadPage, ConnectPage, ProjectPage, QuotePage } from '@/components/QuoteFlowPages';
 import { quoteWorkflow } from '@/services/quoteApi';
 import { designShareUrl, DESIGN_SHARE_TEXT } from '@/lib/shareDesign';
-import { isAdminEmail } from '@/lib/quoteFlow';
+import { impliedDepositCopy, isAdminEmail } from '@/lib/quoteFlow';
 import { clearAuthReturn, destinationAfterAuth, establishSession, hasAuthCallback, peekAuthReturn } from '@/lib/authCallback';
 import type { Session } from '@supabase/supabase-js';
 import { EmailSignIn } from '@/components/EmailSignIn';
@@ -1196,6 +1196,7 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
           <span className="text-[10px] bg-amber-500/15 text-amber-200 font-bold uppercase tracking-wider px-2.5 py-1 rounded-full">Estimate</span>
         </div>
         <h3 className="font-serif text-2xl font-bold text-amber-300">{formatRange(estimate.low, estimate.high)}</h3>
+        <p className="text-sm text-stone-200 leading-relaxed">{impliedDepositCopy(estimate.low, estimate.high)}</p>
         <div className="space-y-1">
           {estimate.lineItems.map((item) => (
             <div key={`${item.label}-${item.detail}`} className="flex justify-between gap-3 text-[11px]">

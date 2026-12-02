@@ -1,3 +1,4 @@
+import { deliverClientMail, preparingLetter } from "./clientMail.ts";
 import { briefForLead, labelForBudget, labelForCraft, labelForJob, materialPrefsForLead } from "./leadPrefs.ts";
 
 const corsHeaders = {
@@ -327,12 +328,29 @@ Deno.serve(async (req: Request) => {
       }
     }
 
+    let projectToken = "";
+    const tokenRes = await fetch(`${supabaseUrl}/rest/v1/leads?id=eq.${saved.id}&select=project_token`, {
+      headers: { Authorization: `Bearer ${serviceKey}`, apikey: serviceKey },
+    });
+    if (tokenRes.ok) {
+      const tokenRows = await tokenRes.json();
+      projectToken = String(tokenRows?.[0]?.project_token ?? "");
+    }
+    const projectUrl = projectToken ? `${reviewOrigin(req)}/project/${projectToken}` : "";
+    let clientMail: { sent: boolean; mode: string; error?: string } = { sent: false, mode: "unsent", error: "Project link was not ready" };
+    if (projectUrl) {
+      clientMail = await deliverClientMail(preparingLetter({ email, projectUrl }));
+    }
+
     return json({
       id: saved.id,
       accessToken: saved.accessToken,
       status: saved.status,
       emailSent,
       emailError: emailSent ? undefined : emailError,
+      clientMailSent: clientMail.sent,
+      clientMailMode: clientMail.mode,
+      clientMailError: clientMail.sent ? undefined : clientMail.error,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";

@@ -3,7 +3,7 @@ import { BrandLogo } from '@/components/BrandLogo';
 import { quoteWorkflow } from '@/services/quoteApi';
 import { supabase } from '@/lib/supabase';
 import { EmailSignIn } from '@/components/EmailSignIn';
-import { absoluteAppLink, clientCanSeeQuote, DEPOSIT_ESTIMATE_NOTE, isAdminEmail, leadStatusLabel, MANUAL_EMAIL_NOTE, MASON_ESTIMATE_NOTE, PARTNER_TERMS, quoteClosedMessage, quoteRequestHeading, SUPPORT_EMAIL, validContactEmail, validPhone } from '@/lib/quoteFlow';
+import { absoluteAppLink, clientCanSeeQuote, DEPOSIT_ESTIMATE_NOTE, depositComesOff, isAdminEmail, leadStatusLabel, MANUAL_EMAIL_NOTE, MASON_ESTIMATE_NOTE, PARTNER_TERMS, PREPARING_QUOTE, quoteClosedMessage, quoteRequestHeading, SUPPORT_EMAIL, validContactEmail, validPhone } from '@/lib/quoteFlow';
 import { jobTypeLabel, PREVIEW_PLACEMENT_NOTE, type JobType } from '@/lib/pricing';
 
 interface LeadCard {
@@ -413,10 +413,11 @@ export const QuotePage: React.FC<{ token: string }> = ({ token }) => {
 };
 
 export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
-  const preview = token === 'preview' || token === 'preparing' || token === 'paid';
+  const preview = token === 'preview' || token === 'preparing' || token === 'paid' || token === 'waiting';
   const [lead, setLead] = useState<LeadCard | null>(preview ? {
     ...previewLead('project'),
     ...(token === 'preparing' ? { status: 'quoted', priceLabel: '', depositLabel: '', quoteNotes: '', startDate: '' } : {}),
+    ...(token === 'waiting' ? { status: 'new', priceLabel: '', depositLabel: '', quoteNotes: '', startDate: '' } : {}),
     ...(token === 'paid' ? {
       status: 'booked',
       paid: true,
@@ -466,7 +467,7 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
         {quoteReady ? (
           <h2 className="font-serif text-2xl font-bold text-amber-300">{lead.priceLabel || 'Price pending'}</h2>
         ) : (
-          <h2 className="font-serif text-xl font-bold text-stone-100">{lead.status === 'quoted' ? 'Your mason has sent a quote, final review in progress' : 'Your mason is preparing your quote'}</h2>
+          <h2 className="font-serif text-xl font-bold text-stone-100">{lead.status === 'quoted' ? 'Your mason has sent a quote, final review in progress' : PREPARING_QUOTE}</h2>
         )}
         {lead.stoneLabel && <p className="text-sm text-stone-300">Stone work: {lead.stoneLabel}</p>}
         {lead.timberLabel && <p className="text-sm text-stone-300">Timber work: {lead.timberLabel}</p>}
@@ -479,7 +480,7 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
       </div>
       {lead.paid && (lead.tradesCompany || lead.tradesName || lead.tradesEmail) && (
         <div className="bg-[#121316] rounded-3xl p-5 border border-emerald-500/30 space-y-1">
-          <h3 className="text-sm font-semibold text-emerald-200">Your mason</h3>
+          <h3 className="text-sm font-semibold text-emerald-200">Your local mason</h3>
           {(lead.tradesCompany || lead.tradesName) && <p className="text-sm">{lead.tradesCompany || lead.tradesName}</p>}
           {lead.tradesEmail && <p className="text-sm"><a className="text-amber-300" href={`mailto:${lead.tradesEmail}`}>{lead.tradesEmail}</a></p>}
           {lead.tradesPhone && <p className="text-sm"><a className="text-amber-300" href={`tel:${lead.tradesPhone}`}>{lead.tradesPhone}</a></p>}
@@ -488,7 +489,8 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
       )}
       {quoteReady && <a href={`/?revise=${token}`} className="w-full min-h-12 rounded-2xl bg-[#21252D] border border-white/10 text-stone-100 font-semibold text-sm flex items-center justify-center">Adjust my design within this price</a>}
       {quoteReady && !lead.paid && <p className="text-xs text-stone-400 leading-relaxed">{DEPOSIT_ESTIMATE_NOTE}</p>}
-      {quoteReady && !lead.paid && <button type="button" onClick={() => void pay()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm">Pay deposit to lock in your project</button>}
+      {quoteReady && !lead.paid && lead.depositLabel && <p className="text-sm text-stone-200 leading-relaxed">{depositComesOff(lead.depositLabel)}</p>}
+      {quoteReady && !lead.paid && <button type="button" onClick={() => void pay()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm">{lead.depositLabel ? `Pay ${lead.depositLabel} deposit` : 'Pay deposit to lock in your project'}</button>}
       {message && <p className="text-sm text-stone-300 leading-relaxed">{message}</p>}
     </Shell>
   );

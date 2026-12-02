@@ -38,6 +38,20 @@ export function masonCanQuote(status: string): boolean {
 
 export const DEPOSIT_ESTIMATE_NOTE = "Your mason's price is an estimate. The final price is confirmed after the on-site walkthrough and signed contract. Your design & reservation deposit is credited in full toward that final price.";
 
+export const PREPARING_QUOTE = 'Your local mason is preparing your quote';
+
+export function impliedDepositCopy(lowDollars: number, highDollars: number): string {
+  const low = depositForQuote(Math.round(lowDollars * 100)).depositCents;
+  const high = depositForQuote(Math.round(highDollars * 100)).depositCents;
+  const fmt = (cents: number) => `$${Math.round(cents / 100).toLocaleString('en-CA')}`;
+  const range = low === high ? fmt(low) : `${fmt(low)} – ${fmt(high)}`;
+  return `Design & reservation deposit ${range}, credited in full toward your project.`;
+}
+
+export function depositComesOff(depositLabel: string): string {
+  return `${depositLabel} today comes off your local mason's final price.`;
+}
+
 export const MASON_ESTIMATE_NOTE = 'This is an estimate for the client; the final price is set after your site walkthrough.';
 
 export const PARTNER_TERMS = 'I agree that, in exchange for this referred client, Stone & Timber receives 6% of the final contract price (3% if I referred the client myself), payable when the client signs.';

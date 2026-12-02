@@ -1,0 +1,71 @@
+import { deliverClientMail, depositCentsFromQuote, reminderLetter } from "./clientMail.ts";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey, x-reminder-secret",
+};
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+
+function origin(): string {
+  return (Deno.env.get("APP_ORIGIN") || Deno.env.get("SITE_URL") || "").replace(/\/$/, "");
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response(null, { status: 200, headers: corsHeaders });
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  const secret = Deno.env.get("REMINDER_SECRET") ?? "";
+  if (!secret || req.headers.get("x-reminder-secret") !== secret) {
+    return json({ error: "Not allowed" }, 401);
+  }
+  const base = origin();
+  if (!base) return json({ error: "APP_ORIGIN is not set" }, 500);
+
+  const url = Deno.env.get("SUPABASE_URL") ?? "";
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  if (!url || !key) return json({ error: "Server is not configured" }, 500);
+  const headers = { Authorization: `Bearer ${key}`, apikey: key, "Content-Type": "application/json" };
+  const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
+  const query = `leads?select=id,email,project_token,quote_total_cents,deposit_cents,deposit_status,status&status=in.(approved,approved_by_mason)&deposit_reminder_sent_at=is.null&approved_at=lt.${encodeURIComponent(cutoff)}`;
+  const listed = await fetch(`${url}/rest/v1/${query}`, { headers });
+  if (!listed.ok) return json({ error: "Could not read leads" }, 500);
+  const rows = await listed.json();
+  const due = (Array.isArray(rows) ? rows : []).filter((row) => {
+    const paid = row.deposit_status === "paid" || row.status === "booked" || row.status === "deposit_paid";
+    return !paid && row.email && row.project_token;
+  });
+
+  let sent = 0;
+  for (const row of due) {
+    const claim = await fetch(`${url}/rest/v1/leads?id=eq.${row.id}&deposit_reminder_sent_at=is.null`, {
+      method: "PATCH",
+      headers: { ...headers, Prefer: "return=representation" },
+      body: JSON.stringify({ deposit_reminder_sent_at: new Date().toISOString() }),
+    });
+    const claimed = claim.ok ? await claim.json() : [];
+    if (!Array.isArray(claimed) || claimed.length === 0) continue;
+    const deposit = Number(row.deposit_cents) > 0
+      ? Number(row.deposit_cents)
+      : depositCentsFromQuote(Number(row.quote_total_cents ?? 0));
+    const mail = await deliverClientMail(reminderLetter({
+      email: String(row.email),
+      projectUrl: `${base}/project/${row.project_token}`,
+      depositCents: deposit,
+    }));
+    if (mail.sent) {
+      sent += 1;
+      continue;
+    }
+    await fetch(`${url}/rest/v1/leads?id=eq.${row.id}`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ deposit_reminder_sent_at: null }),
+    });
+  }
+  return json({ checked: due.length, sent });
+});
