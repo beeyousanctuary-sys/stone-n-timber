@@ -119,6 +119,7 @@ import { HomeownerForm } from '@/components/HomeownerForm';
 import { AdminHome, AdminLeadPage, ProjectPage, QuotePage } from '@/components/QuoteFlowPages';
 import { quoteWorkflow } from '@/services/quoteApi';
 import { designShareUrl, DESIGN_SHARE_TEXT } from '@/lib/shareDesign';
+import { authRedirect } from '@/lib/quoteFlow';
 import { isContactReady } from '@/lib/validation';
 import { isStaffRole, isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { submitLeadToServer } from '@/services/submitLead';
@@ -739,9 +740,9 @@ export const StoneAndTimberApp: React.FC = () => {
     setMagicLinkMessage(null);
     const { error } = await supabase.auth.signInWithOtp({
       email: magicLinkEmail.trim(),
-      options: { emailRedirectTo: `${window.location.origin}/trades` },
+      options: { emailRedirectTo: authRedirect('/trades') },
     });
-    setMagicLinkMessage(error ? error.message : 'Check your email for a sign-in link.');
+    setMagicLinkMessage(error ? error.message : 'Check your email');
   };
 
   const signOutStaff = async () => {
@@ -781,7 +782,7 @@ export const StoneAndTimberApp: React.FC = () => {
   if (revisionSent) {
     return (
       <div className="min-h-screen bg-[#0B0C0E] text-stone-100 font-sans">
-        <header className="sticky top-0 z-50 bg-[#0B0C0E] border-b border-white/10 px-4 py-3"><BrandLogo compact /></header>
+        <header className="sticky top-0 z-50 bg-[#0B0C0E] border-b border-white/10 px-4 py-4"><div className="flex justify-center"><BrandLogo centered /></div></header>
         <main className="max-w-xl mx-auto px-4 pt-10">
           <p className="text-sm text-stone-200 leading-relaxed">Your change was sent back to the tradesperson. They will update the quote if the price needs to move.</p>
         </main>
@@ -802,8 +803,8 @@ export const StoneAndTimberApp: React.FC = () => {
     });
     return (
       <div className="min-h-screen bg-[#0B0C0E] text-stone-100 font-sans pb-16">
-        <header className="sticky top-0 z-50 bg-[#0B0C0E] border-b border-white/10 px-4 py-3">
-          <BrandLogo compact />
+        <header className="sticky top-0 z-50 bg-[#0B0C0E] border-b border-white/10 px-4 py-4">
+          <div className="flex justify-center"><BrandLogo centered /></div>
         </header>
         <main className="max-w-xl mx-auto px-4 pt-6 space-y-5">
           <ConceptReveal
@@ -836,23 +837,25 @@ export const StoneAndTimberApp: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#0B0C0E] text-stone-100 font-sans pb-16">
-      <header className="sticky top-0 z-50 bg-[#0B0C0E] border-b border-white/10 px-4 py-3 flex items-center justify-between">
-        <BrandLogo compact />
-        {isStaff && (
-          <div className="flex items-center gap-2">
-            <div className="flex bg-[#20242B] p-0.5 rounded-full border border-white/10">
-              <button onClick={() => { setActivePortal('homeowner'); if (path === '/trades') { window.history.pushState({}, '', '/'); setPath('/'); } }}
-                className={`px-3 py-1 rounded-full text-xs font-medium transition ${activePortal === 'homeowner' && path !== '/trades' ? 'bg-amber-600 text-white' : 'text-stone-400 hover:text-white'}`}>
-                Homeowner
-              </button>
-              <button onClick={() => { setActivePortal('mason'); refreshLeads(); if (path !== '/trades') { window.history.pushState({}, '', '/trades'); setPath('/trades'); } }}
-                className={`px-3 py-1 rounded-full text-xs font-medium transition ${activePortal === 'mason' || path === '/trades' ? 'bg-stone-700 text-amber-300' : 'text-stone-400 hover:text-white'}`}>
-                Trades Portal
-              </button>
+      <header className="sticky top-0 z-50 bg-[#0B0C0E] border-b border-white/10 px-4 py-4">
+        <div className="relative flex items-center justify-center">
+          <BrandLogo centered />
+          {isStaff && (
+            <div className="absolute right-0 top-1/2 flex -translate-y-1/2 items-center gap-2">
+              <div className="flex bg-[#20242B] p-0.5 rounded-full border border-white/10">
+                <button onClick={() => { setActivePortal('homeowner'); if (path === '/trades') { window.history.pushState({}, '', '/'); setPath('/'); } }}
+                  className={`px-3 py-1 rounded-full text-xs font-medium transition ${activePortal === 'homeowner' && path !== '/trades' ? 'bg-amber-600 text-white' : 'text-stone-400 hover:text-white'}`}>
+                  Homeowner
+                </button>
+                <button onClick={() => { setActivePortal('mason'); refreshLeads(); if (path !== '/trades') { window.history.pushState({}, '', '/trades'); setPath('/trades'); } }}
+                  className={`px-3 py-1 rounded-full text-xs font-medium transition ${activePortal === 'mason' || path === '/trades' ? 'bg-stone-700 text-amber-300' : 'text-stone-400 hover:text-white'}`}>
+                  Trades Portal
+                </button>
+              </div>
+              <button onClick={() => void signOutStaff()} className="text-stone-500 hover:text-white" aria-label="Sign out"><LogOut size={14} /></button>
             </div>
-            <button onClick={() => void signOutStaff()} className="text-stone-500 hover:text-white" aria-label="Sign out"><LogOut size={14} /></button>
-          </div>
-        )}
+          )}
+        </div>
       </header>
 
       {path === '/trades' && !isStaff && (
@@ -867,8 +870,8 @@ export const StoneAndTimberApp: React.FC = () => {
               <input value={magicLinkEmail} onChange={(e) => setMagicLinkEmail(e.target.value)} type="email" autoComplete="email"
                 className="mt-1.5 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none" placeholder="you@company.com" />
             </label>
-            <button onClick={() => void sendMagicLink()} disabled={!isSupabaseConfigured}
-              className="w-full py-3 rounded-2xl bg-amber-600 text-white font-semibold text-sm hover:bg-amber-500 transition disabled:opacity-40">Email me a sign-in link</button>
+            <button onClick={() => void sendMagicLink()} disabled={!isSupabaseConfigured || magicLinkMessage === 'Check your email'}
+              className="w-full py-3 rounded-2xl bg-amber-600 text-white font-semibold text-sm hover:bg-amber-500 transition disabled:opacity-40">{magicLinkMessage === 'Check your email' ? 'Check your email' : 'Email me a sign-in link'}</button>
             {magicLinkMessage && <p className="text-xs text-stone-300">{magicLinkMessage}</p>}
             {authChecking && <p className="text-[11px] text-stone-500">Checking session…</p>}
           </div>

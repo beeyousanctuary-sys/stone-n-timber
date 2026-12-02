@@ -118,7 +118,7 @@ export const STONE_JOBS: StoneJobInfo[] = [
   { id: 'pathway', label: 'Pathway', sizeLabel: 'Path area', sizeHint: 'Walking surface only, about 3–5 ft wide. Not the whole yard.', defaultSqft: 80 },
   { id: 'retaining_wall', label: 'Retaining wall', sizeLabel: 'Wall face', sizeHint: 'Visible face. A 20 ft wall about 4 ft tall is 80 sq ft. Walls over 4 ft need an engineer, which is not in this estimate.', defaultSqft: 80 },
   { id: 'stone_steps', label: 'Stone steps', sizeLabel: 'Tread area', sizeHint: 'Treads and risers. A short run of about four steps is 40 sq ft.', defaultSqft: 40 },
-  { id: 'firepit', label: 'Fire pit', sizeLabel: 'Surround pad', sizeHint: 'The paved pad around the pit, recommended with the fire pit. The masonry pit is included. 80 sq ft is a small gathering pad.', defaultSqft: 80 },
+  { id: 'firepit', label: 'Fire pit', sizeLabel: 'Surround pad', sizeHint: 'Only priced when there is no patio. With a patio, the pit sits on that patio and this size is not added again.', defaultSqft: 80 },
   { id: 'garden_beds', label: 'Garden beds', sizeLabel: 'Bed wall face', sizeHint: 'Stone face of the beds, not the planting soil.', defaultSqft: 48 },
   { id: 'outdoor_kitchen', label: 'Outdoor kitchen', sizeLabel: 'Stone veneer', sizeHint: 'Stone on the island. The grill, frame, and counter are included.', defaultSqft: 45 },
   { id: 'fireplace', label: 'Outdoor fireplace', sizeLabel: 'Stone face', sizeHint: 'An outdoor fireplace in the yard. The firebox is included. 60 sq ft is one fireplace, not a whole wall.', defaultSqft: 60 },
@@ -259,7 +259,7 @@ export const SIZE_OPTIONS: Record<StoneJob, SizeOption[]> = {
     { band: 's', label: 'Small', detail: 'The pit and a tight ring', sqft: 40 },
     { band: 'm', label: 'Medium', detail: 'Chairs close around the pit', sqft: 80 },
     { band: 'l', label: 'Large', detail: 'Room to sit around the pit', sqft: 140 },
-    { band: 'custom', label: 'Custom', detail: 'Enter the surround pad in square feet', sqft: 80 },
+    { band: 'custom', label: 'Custom', detail: 'Enter the surround pad in square feet. Skipped when a patio is selected.', sqft: 80 },
   ],
   stone_steps: [
     { band: 's', label: 'Small', detail: '3 steps', sqft: 3 * SQFT_PER_STEP, stepCount: 3 },
@@ -872,9 +872,18 @@ function scopeLines(scope: ProjectScope, input: EstimateInput): RangeLine[] {
     });
   } else if (scope.job === 'firepit') {
     const [pitLow, pitHigh] = band(FIREPIT_LOW, FIREPIT_HIGH);
-    const [apronLow, apronHigh] = areaBand(sqft, rate.low, rate.high, false, pavingVolumeFactor(sqft));
-    lines.push({ label: 'Stone fire pit', detail: 'Masonry ring, cap, and base', low: pitLow, high: pitHigh, trade: 'stone' });
-    lines.push({ label: 'Fire pit surround pad (recommended)', detail: `${sqft} sq ft of ${rate.id} around the pit`, low: apronLow, high: apronHigh, trade: 'stone' });
+    const onPatio = input.projects.some((project) => project.job === 'patio') || input.selectedJobs.includes('patio');
+    lines.push({ label: 'Stone fire pit', detail: onPatio ? 'Masonry ring, cap, and base, set on the patio' : 'Masonry ring, cap, and base', low: pitLow, high: pitHigh, trade: 'stone' });
+    if (!onPatio) {
+      const [apronLow, apronHigh] = areaBand(sqft, rate.low, rate.high, false, pavingVolumeFactor(sqft));
+      lines.push({
+        label: 'Fire pit surround pad (recommended)',
+        detail: `No patio is selected, so this ${sqft} sq ft of ${rate.id} is the paved base around the pit`,
+        low: apronLow,
+        high: apronHigh,
+        trade: 'stone',
+      });
+    }
   } else if (scope.job === 'outdoor_kitchen') {
     const [kitLow, kitHigh] = band(KITCHEN_LOW, KITCHEN_HIGH);
     const [veneerLow, veneerHigh] = areaBand(sqft, rate.low, rate.high, false);
@@ -1004,7 +1013,7 @@ export function calculateEstimate(input: EstimateInput): Estimate {
         addOnTotal += Math.round((low + high) / 2);
       } else if (accent === 'timber_bench') {
         const [low, high] = band(BENCH_LOW, BENCH_HIGH);
-        lines.push({ label: `Cedar bench — ${input.timberType}`, detail: 'Built-in bench at the stone', low, high, trade: 'timber' });
+        lines.push({ label: `Cedar bench — ${input.timberType}`, detail: 'Timber bench on the patio or existing ground. Footings are included. No separate stone base.', low, high, trade: 'timber' });
         addOnTotal += Math.round((low + high) / 2);
       } else if (accent === 'timber_mantel') {
         const [rawLow, rawHigh] = MANTEL_STYLE_PRICE[input.mantelStyle ?? 'live_edge'];
