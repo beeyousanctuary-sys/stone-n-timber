@@ -33,12 +33,14 @@ interface LeadCard {
   projectUrl?: string;
   revisionNote?: string;
   quoteCents?: number;
+  quoteStoneCents?: number | null;
+  quoteTimberCents?: number | null;
 }
 
 const previewLead = (kind: 'admin' | 'quote' | 'project'): LeadCard => ({
   id: 'preview',
   status: kind === 'project' ? 'approved' : kind === 'quote' ? 'assigned' : 'new',
-  name: kind === 'quote' ? 'Homeowner' : 'Alex Morgan',
+  name: kind === 'quote' ? 'Alex' : 'Alex Morgan',
   location: 'Victoria',
   summary: 'Patio · 250 sq ft, BC Basalt Flagstone · Gazebo · Palette: Dark charcoal',
   beforeUrl: '/stones/basalt-flagstone.jpg',
@@ -105,7 +107,7 @@ function LeadLinks({ quoteUrl, projectUrl }: { quoteUrl?: string; projectUrl?: s
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-[#0B0C0E] text-stone-100 font-sans pb-16">
-      <header className="sticky top-0 z-50 bg-[#121316]/95 backdrop-blur-md border-b border-white/10 px-4 py-3">
+      <header className="sticky top-0 z-50 bg-[#0B0C0E] border-b border-white/10 px-4 py-3">
         <BrandLogo compact />
       </header>
       <main className="max-w-xl mx-auto px-4 pt-6 space-y-5">{children}</main>
@@ -282,6 +284,8 @@ export const QuotePage: React.FC<{ token: string }> = ({ token }) => {
   const [phone, setPhone] = useState('');
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [sent, setSent] = useState(false);
 
   useEffect(() => {
     if (preview) return;
@@ -290,13 +294,17 @@ export const QuotePage: React.FC<{ token: string }> = ({ token }) => {
 
   const submit = async () => {
     if (preview) {
-      setMessage('Quote sent to the admin for approval.');
+      setSent(true);
+      setEditing(false);
+      setLead((current) => current ? { ...current, status: 'quoted' } : current);
       return;
     }
     setBusy(true);
     try {
       await quoteWorkflow('quoteSubmit', { token, stoneDollars: Number(stone), timberDollars: Number(timber || 0), startDate, notes, name, phone });
-      setMessage('Quote sent to the admin for approval.');
+      setSent(true);
+      setEditing(false);
+      setLead((current) => current ? { ...current, status: 'quoted' } : current);
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'Could not send the quote.');
     } finally {
@@ -305,12 +313,31 @@ export const QuotePage: React.FC<{ token: string }> = ({ token }) => {
   };
 
   if (!lead) return <Shell><p className="text-sm text-stone-400">{message || 'Loading the brief…'}</p></Shell>;
+  const approved = clientCanSeeQuote(lead.status ?? '');
+  const showForm = !approved && (editing || (!sent && lead.status !== 'quoted'));
   return (
     <Shell>
-      <p className="text-[11px] uppercase tracking-wider text-amber-300">Your quote</p>
+      <h2 className="font-serif text-xl font-bold text-stone-100">Quote request: {lead.summary}</h2>
+      <p className="text-sm text-stone-300">{lead.name}</p>
       <Photos lead={lead} />
       <Brief lead={lead} />
-      <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-3">
+      {!showForm && !approved && (
+        <div className="bg-[#121316] rounded-3xl p-5 border border-emerald-500/30 space-y-3">
+          <h3 className="text-sm font-semibold text-emerald-200">Quote sent. We'll let you know when the client books.</h3>
+          <button type="button" onClick={() => {
+            setEditing(true);
+            const dollars = (cents?: number | null) => (cents ? String(cents / 100) : '');
+            if (!stone) setStone(dollars(lead.quoteStoneCents));
+            if (!timber) setTimber(dollars(lead.quoteTimberCents));
+            if (!startDate && lead.startDate) setStartDate(lead.startDate);
+            if (!notes && lead.quoteNotes) setNotes(lead.quoteNotes);
+            if (!name && lead.tradesName) setName(lead.tradesName);
+            if (!phone && lead.tradesPhone) setPhone(lead.tradesPhone);
+          }} className="w-full min-h-11 rounded-xl border border-white/10 text-sm text-stone-200">Edit quote</button>
+        </div>
+      )}
+      {approved && <p className="text-sm text-stone-300">This quote is approved. The client has the project link.</p>}
+      {showForm && <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-3">
         <label className="block text-[11px] text-stone-400">Stone price (CAD)<input value={stone} onChange={(event) => setStone(event.target.value)} inputMode="decimal" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>
         {lead.hasTimber && <label className="block text-[11px] text-stone-400">Timber price (CAD)<input value={timber} onChange={(event) => setTimber(event.target.value)} inputMode="decimal" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>}
         <label className="block text-[11px] text-stone-400">Earliest start<input value={startDate} onChange={(event) => setStartDate(event.target.value)} type="date" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>
@@ -319,7 +346,7 @@ export const QuotePage: React.FC<{ token: string }> = ({ token }) => {
         <textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={3} placeholder="Notes for the admin and, after the deposit, the client" className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
         <button type="button" onClick={() => void submit()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm">Submit quote</button>
         {message && <p className="text-xs text-stone-300">{message}</p>}
-      </div>
+      </div>}
     </Shell>
   );
 };
