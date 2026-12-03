@@ -114,6 +114,8 @@ import {
   craftModeToBalance,
   craftModeToCraft,
 } from '@/lib/pricing';
+import { BUILDER_CONFIRMS_PRICE, CONCEPT_RENDER_NOTE, HIGHER_COST_NOTE, notesNeedCustomReview } from '@/lib/customReview';
+import { defaultTimberSize, displayOutdoorTimber, isTimberItem, timberSizeSummary, type TimberItemId, type TimberSizeChoice } from '@/lib/timberSizes';
 import { loadLeads, addLead, updateLeadInStorage } from '@/lib/storage';
 import { transformRoomImage } from '@/services/geminiImage';
 import { BrandLogo, STMonogram } from '@/components/BrandLogo';
@@ -143,7 +145,7 @@ const LOCATION_OPTIONS = [
 
 const MASON = {
   name: 'Your mason',
-  company: 'Stone & Timber',
+  company: 'Stone & Timber Marketplace',
 };
 
 function buildLoaderMessages(jobLabel: string, indoor: boolean): string[] {
@@ -209,6 +211,7 @@ export const StoneAndTimberApp: React.FC = () => {
   const [timberAccents, setTimberAccents] = useState<TimberAccent[]>([]);
   const [privacyScreenLf, setPrivacyScreenLf] = useState(16);
   const [timberStepCount, setTimberStepCount] = useState(4);
+  const [timberSizes, setTimberSizes] = useState<Partial<Record<TimberItemId, TimberSizeChoice>>>({});
   const [ceiling, setCeiling] = useState<CeilingHeight>('9');
   const [stoneStyle, setStoneStyle] = useState<IndoorStoneStyle>('stacked');
   const [hearthKind, setHearthKind] = useState<HearthKind>('flush');
@@ -225,7 +228,7 @@ export const StoneAndTimberApp: React.FC = () => {
   const [countertopType, setCountertopType] = useState<CountertopType>('Flamed Black Granite');
   const [mantel, setMantel] = useState<MantelType>('Live-Edge Western Red Cedar');
   const [hearth, setHearth] = useState<HearthType>('Flamed Black Basalt Slab');
-  const [timberType, setTimberType] = useState<TimberType>('Live-Edge Western Red Cedar');
+  const [timberType, setTimberType] = useState<TimberType>('Western Red Cedar');
   const [timberTone, setTimberTone] = useState<TimberTone>('Natural Cedar');
 
   const [location, setLocation] = useState('Victoria / Oak Bay');
@@ -295,10 +298,11 @@ export const StoneAndTimberApp: React.FC = () => {
     timberAccents: craftMode === 'harmony' ? pricedAccents : [],
     privacyScreenLf,
     timberStepCount,
+    timberSizes,
     indoorStyle: setting === 'indoor' ? stoneStyle : undefined,
     hearthKind: setting === 'indoor' ? hearthKind : undefined,
     mantelStyle: setting === 'indoor' ? mantelStyle : undefined,
-  }), [primary, selectedJobs, leadStone, kitchenLayout, countertopType, mantel, hearth, timberType, crossCraftAddOn, activeProjects, pricedAccents, craftMode, privacyScreenLf, timberStepCount, setting, stoneStyle, hearthKind, mantelStyle]);
+  }), [primary, selectedJobs, leadStone, kitchenLayout, countertopType, mantel, hearth, timberType, crossCraftAddOn, activeProjects, pricedAccents, craftMode, privacyScreenLf, timberStepCount, timberSizes, setting, stoneStyle, hearthKind, mantelStyle]);
 
   useEffect(() => { void loadLeads().then(setLeads); }, []);
 
@@ -473,9 +477,22 @@ export const StoneAndTimberApp: React.FC = () => {
     setProjects((prev) => prev.map((project) => project.job === job ? { ...project, ...patch } : project));
   };
 
+  const setTimberSize = (id: TimberItemId, size: TimberSizeChoice) => {
+    setHoldSelections(false);
+    setTimberSizes((prev) => ({ ...prev, [id]: size }));
+    if (id === 'privacy_screen' && size.lengthFt) setPrivacyScreenLf(size.lengthFt);
+    if (id === 'timber_steps' && size.count) setTimberStepCount(size.count);
+  };
+
   const toggleAccent = (accent: TimberAccent) => {
     setHoldSelections(false);
     setTimberAccents((prev) => prev.includes(accent) ? prev.filter((item) => item !== accent) : [...prev, accent]);
+    if (isTimberItem(accent)) {
+      setTimberSizes((prev) => prev[accent] ? prev : { ...prev, [accent]: defaultTimberSize(accent) });
+      const size = defaultTimberSize(accent);
+      if (accent === 'privacy_screen' && size.lengthFt) setPrivacyScreenLf(size.lengthFt);
+      if (accent === 'timber_steps' && size.count) setTimberStepCount(size.count);
+    }
   };
 
   const activeAccents = craftMode === 'harmony' ? pricedAccents : [];
@@ -497,10 +514,11 @@ export const StoneAndTimberApp: React.FC = () => {
     timberAccents: activeAccents,
     privacyScreenLf,
     timberStepCount,
+    timberSizes,
     indoorStyle: setting === 'indoor' ? stoneStyle : undefined,
     hearthKind: setting === 'indoor' ? hearthKind : undefined,
     mantelStyle: setting === 'indoor' ? mantelStyle : undefined,
-  }, palette, comfortBudget), [primary, leadStone, activeProjects, kitchenLayout, countertopType, mantel, hearth, timberType, crossCraftAddOn, activeAccents, privacyScreenLf, timberStepCount, palette, comfortBudget, setting, stoneStyle, hearthKind, mantelStyle]);
+  }, palette, comfortBudget), [primary, leadStone, activeProjects, kitchenLayout, countertopType, mantel, hearth, timberType, crossCraftAddOn, activeAccents, privacyScreenLf, timberStepCount, timberSizes, palette, comfortBudget, setting, stoneStyle, hearthKind, mantelStyle]);
 
   const shrink = useMemo(() => shrinkToBudget({
     craft: 'stone',
@@ -520,10 +538,11 @@ export const StoneAndTimberApp: React.FC = () => {
     timberAccents: activeAccents,
     privacyScreenLf,
     timberStepCount,
+    timberSizes,
     indoorStyle: setting === 'indoor' ? stoneStyle : undefined,
     hearthKind: setting === 'indoor' ? hearthKind : undefined,
     mantelStyle: setting === 'indoor' ? mantelStyle : undefined,
-  }, palette, comfortBudget), [primary, leadStone, activeProjects, kitchenLayout, countertopType, mantel, hearth, timberType, crossCraftAddOn, activeAccents, privacyScreenLf, timberStepCount, palette, comfortBudget, setting, stoneStyle, hearthKind, mantelStyle]);
+  }, palette, comfortBudget), [primary, leadStone, activeProjects, kitchenLayout, countertopType, mantel, hearth, timberType, crossCraftAddOn, activeAccents, privacyScreenLf, timberStepCount, timberSizes, palette, comfortBudget, setting, stoneStyle, hearthKind, mantelStyle]);
 
   const comfortCap = comfortBudgetCap(comfortBudget);
   const cap = revisionCap ?? comfortCap;
@@ -574,6 +593,7 @@ export const StoneAndTimberApp: React.FC = () => {
         timberAccents: designAccents,
         privacyScreenLf,
         timberStepCount,
+        timberSizes,
         estimateLow: designEstimate.low,
         estimateHigh: designEstimate.high,
         stoneType: designProjects[0]?.stone ?? leadStone,
@@ -636,6 +656,9 @@ export const StoneAndTimberApp: React.FC = () => {
       timberAccents: designAccents,
       privacyScreenLf,
       timberStepCount,
+      timberSizes,
+      needsCustomReview: notesNeedCustomReview(notes),
+      clientRequestedChanges: false,
       stoneStyle: designProjects[0]?.stone ?? leadStone,
       pavingType: designProjects[0]?.stone ?? leadStone,
       kitchenLayout,
@@ -738,7 +761,8 @@ export const StoneAndTimberApp: React.FC = () => {
     setCountertopType('Flamed Black Granite');
     setMantel('Live-Edge Western Red Cedar');
     setHearth('Flamed Black Basalt Slab');
-    setTimberType('Live-Edge Western Red Cedar');
+    setTimberType('Western Red Cedar');
+    setTimberSizes({});
     setTimberTone('Natural Cedar');
     setLocation('Victoria / Oak Bay');
     setNotes('');
@@ -854,6 +878,8 @@ export const StoneAndTimberApp: React.FC = () => {
             craftMode="harmony"
             projects={sampleProjects}
             timberAccents={['pergola']}
+            timberSizes={{ pergola: defaultTimberSize('pergola') }}
+            timberType="Western Red Cedar"
             palette="dark"
             comfortBudget="to50"
             estimate={sampleEstimate}
@@ -941,6 +967,8 @@ export const StoneAndTimberApp: React.FC = () => {
               setPrivacyScreenLf={setPrivacyScreenLf}
               timberStepCount={timberStepCount}
               setTimberStepCount={setTimberStepCount}
+              timberSizes={timberSizes}
+              setTimberSize={setTimberSize}
               mantel={mantel}
               setMantel={setMantel}
               hearth={hearth}
@@ -1009,6 +1037,9 @@ export const StoneAndTimberApp: React.FC = () => {
               setting={setting}
               projects={designProjects}
               timberAccents={designAccents}
+              timberSizes={timberSizes}
+              timberType={timberType}
+              customReview={notesNeedCustomReview(notes)}
               palette={palette}
               comfortBudget={comfortBudget}
               estimate={designEstimate}
@@ -1064,11 +1095,25 @@ export const StoneAndTimberApp: React.FC = () => {
             </div>
           ) : (
             <div className="space-y-4">
-              {leads.map((lead) => (<MasonLeadCard key={lead.id} lead={lead} onClaim={handleMasonClaim} />))}
+              {leads.map((lead) => (
+                <MasonLeadCard
+                  key={lead.id}
+                  lead={lead}
+                  onClaim={handleMasonClaim}
+                  onRequestedChange={(value) => {
+                    const next = { ...lead, clientRequestedChanges: value };
+                    setLeads((current) => current.map((item) => item.id === lead.id ? next : item));
+                    if (lead.serverId) {
+                      void updatePartnerLead(lead.serverId, lead.status, { clientRequestedChanges: value }).catch(() => undefined);
+                    }
+                  }}
+                />
+              ))}
             </div>
           )}
         </main>
       )}
+      <footer className="mx-auto max-w-xl px-4 py-8 text-center text-[11px] text-stone-500">Stone & Timber Marketplace</footer>
     </div>
   );
 };
@@ -1090,7 +1135,7 @@ const GeneratingLoader: React.FC<{ messageIndex: number; messages: string[] }> =
         <div className="mt-8 h-1.5 w-56 overflow-hidden rounded-full bg-white/10">
           <div className="h-full rounded-full bg-gradient-to-r from-amber-600 to-amber-400 transition-all duration-1000" style={{ width: `${Math.min((messageIndex + 1) / messages.length * 100, 95)}%` }} />
         </div>
-        <p className="mt-4 text-[10px] uppercase tracking-[0.22em] text-stone-600">Stone &amp; Timber</p>
+        <p className="mt-4 text-[10px] uppercase tracking-[0.22em] text-stone-600">Stone &amp; Timber Marketplace</p>
       </div>
     </div>
   );
@@ -1098,7 +1143,7 @@ const GeneratingLoader: React.FC<{ messageIndex: number; messages: string[] }> =
 
 async function shareConcept(imageUrl: string, setNote: (note: string | null) => void) {
   const url = designShareUrl(window.location.origin);
-  const payload = { title: 'Stone & Timber', text: DESIGN_SHARE_TEXT, url };
+  const payload = { title: 'Stone & Timber Marketplace', text: DESIGN_SHARE_TEXT, url };
   try {
     if (navigator.share) {
       if (imageUrl.startsWith('data:') && navigator.canShare) {
@@ -1130,6 +1175,9 @@ interface ConceptRevealProps {
   setting?: ProjectSetting;
   projects: ProjectScope[];
   timberAccents: TimberAccent[];
+  timberSizes?: Partial<Record<TimberItemId, TimberSizeChoice>>;
+  timberType?: string;
+  customReview?: boolean;
   palette: PaletteId;
   comfortBudget: ComfortBudget;
   estimate: Estimate;
@@ -1148,7 +1196,7 @@ interface ConceptRevealProps {
 
 const ConceptReveal: React.FC<ConceptRevealProps> = ({
   photo, transformedImage, imageAspectRatio, sliderPos, setSliderPos,
-  craftMode, setting = 'outdoor', projects, timberAccents, palette, comfortBudget, estimate, shareNote, onShare, onSubmit,
+  craftMode, setting = 'outdoor', projects, timberAccents, timberSizes, timberType, customReview = false, palette, comfortBudget, estimate, shareNote, onShare, onSubmit,
   canSubmit, submitBusy, submitError, atDesignLimit = false, clientName, setClientName, clientEmail, setClientEmail,
 }) => {
   const comfortHigh = COMFORT_BUDGETS.find((item) => item.id === comfortBudget)?.high ?? 30000;
@@ -1171,6 +1219,7 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
           <BeforeAfterSlider originalPhoto={photo ?? ''} transformedImage={transformedImage ?? ''} sliderPos={sliderPos} setSliderPos={setSliderPos} aspectRatio={imageAspectRatio} />
         </div>
         <p className="text-[11px] text-stone-500 leading-relaxed">{PREVIEW_PLACEMENT_NOTE}</p>
+        <p className="text-[11px] text-stone-500 leading-relaxed">{CONCEPT_RENDER_NOTE}</p>
       </div>
 
       <div className="bg-[#121316] rounded-2xl p-4 border border-white/10 space-y-3">
@@ -1187,7 +1236,18 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
             </div>
           );
         })}
-        {timberAccents.length > 0 && <p className="text-[11px] text-stone-400">Timber: {timberAccents.map((accent) => jobTypeLabel(accent)).join(', ')} · {craftModeLabel(craftMode)}</p>}
+        {timberAccents.length > 0 && (
+          <div className="space-y-1">
+            {timberAccents.map((accent) => (
+              <p key={accent} className="text-[11px] text-stone-300">
+                {jobTypeLabel(accent)}
+                {isTimberItem(accent) ? ` · ${timberSizeSummary(accent, timberSizes?.[accent])}` : ''}
+                {isTimberItem(accent) && timberType ? ` · ${displayOutdoorTimber(timberType)}` : ''}
+              </p>
+            ))}
+            <p className="text-[11px] text-stone-500">{craftModeLabel(craftMode)}</p>
+          </div>
+        )}
       </div>
 
       <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-3">
@@ -1197,14 +1257,8 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
         </div>
         <h3 className="font-serif text-2xl font-bold text-amber-300">{formatRange(estimate.low, estimate.high)}</h3>
         <p className="text-sm text-stone-200 leading-relaxed">{impliedDepositCopy(estimate.low, estimate.high)}</p>
-        <div className="space-y-1">
-          {estimate.lineItems.map((item) => (
-            <div key={`${item.label}-${item.detail}`} className="flex justify-between gap-3 text-[11px]">
-              <span className="text-stone-400">{item.label}</span>
-              <span className="text-stone-200 whitespace-nowrap">{formatRange(item.low ?? item.amount, item.high ?? item.amount)}</span>
-            </div>
-          ))}
-        </div>
+        <p className="text-xs text-stone-400 leading-relaxed">{BUILDER_CONFIRMS_PRICE}</p>
+        {customReview && <HigherCostNote />}
         {overBudget && <p className="text-[11px] text-amber-200 leading-relaxed">This estimate is above your {comfortBudgetLabel(comfortBudget)} budget. Everything you chose is still in your design.</p>}
         {setting === 'indoor' ? (
           <>
@@ -1215,11 +1269,6 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
           </>
         ) : (
           <p className="text-xs text-stone-400 leading-relaxed">{ESTIMATE_DISCLAIMER}</p>
-        )}
-        {(estimate.timberHigh ?? 0) > 0 && (
-          <p className="text-[11px] text-stone-400 leading-relaxed">
-            {tradeSplitLines(estimate).map((line) => `${line.label}: ${line.value}`).join(' · ')}
-          </p>
         )}
         {setting !== 'indoor' && <p className="text-xs text-stone-300 leading-relaxed">{LAWN_ILLUSTRATION_NOTE}</p>}
       </div>
@@ -1285,7 +1334,7 @@ const SubmittedStatusCard: React.FC<{ lead: Lead; onAccept: () => void; onNewPro
       <div className="flex-1">
         {lead.status === 'pending_mason' && (<>
           <span className="text-[10px] bg-amber-500/20 text-amber-300 font-bold uppercase tracking-wider px-2 py-0.5 rounded-full">Brief received</span>
-          <h4 className="text-sm font-semibold text-amber-200 mt-2">Your design is with a local Stone & Timber mason</h4>
+          <h4 className="text-sm font-semibold text-amber-200 mt-2">Your design is with a local Stone & Timber Marketplace mason</h4>
           <p className="text-xs text-stone-300 mt-1 leading-relaxed">We'll email you within 1 business day. Your original photo of the space is kept as the reference for this brief.</p>
         </>)}
         {lead.status === 'approved_by_mason' && (<>
@@ -1301,7 +1350,12 @@ const SubmittedStatusCard: React.FC<{ lead: Lead; onAccept: () => void; onNewPro
       </div>
     </div>
 
-    {lead.photo && lead.transformedImageBase64 && (<BeforeAfterSlider originalPhoto={lead.photo} transformedImage={lead.transformedImageBase64} />)}
+    {lead.photo && lead.transformedImageBase64 && (
+      <div className="space-y-2">
+        <BeforeAfterSlider originalPhoto={lead.photo} transformedImage={lead.transformedImageBase64} />
+        <p className="text-[11px] text-stone-500 leading-relaxed">{CONCEPT_RENDER_NOTE}</p>
+      </div>
+    )}
 
     <div className={`bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-2.5 ${lead.status === 'pending_mason' ? '' : 'hidden'}`}>
       <h4 className="text-sm font-semibold text-stone-200 mb-1">Project specs</h4>
@@ -1312,10 +1366,13 @@ const SubmittedStatusCard: React.FC<{ lead: Lead; onAccept: () => void; onNewPro
         <SpecRow key={project.job} label={projectTypeLabel(project.job)} value={`${project.sqft} sq ft · ${project.stone}`} />
       ))}
       {(!lead.projects || lead.projects.length === 0) && <SpecRow label="Stone project" value={projectTypeLabel(lead.projectType)} />}
-      {lead.timberAccents?.length > 0 && <SpecRow label="Timber accents" value={[lead.timberAccents.map((accent) => jobTypeLabel(accent)).join(', '), lead.timberType, lead.timberTone].filter(Boolean).join(' · ')} />}
+      {lead.timberAccents?.length > 0 && lead.timberAccents.map((accent) => (
+        <SpecRow key={accent} label={jobTypeLabel(accent)} value={[isTimberItem(accent) ? timberSizeSummary(accent, lead.timberSizes?.[accent]) : '', isTimberItem(accent) ? displayOutdoorTimber(lead.timberType) : lead.timberType, lead.timberTone].filter(Boolean).join(' · ')} />
+      ))}
       <SpecRow label="Stone" value={lead.stoneStyle} />
-      {(lead.estimate?.timberHigh ?? 0) > 0 && tradeSplitLines(lead.estimate ?? {}).map((line) => <SpecRow key={line.label} label={line.label} value={line.value} />)}
       <SpecRow label="Estimate" value={lead.estimate?.low ? formatRange(lead.estimate.low, lead.estimate.high) : budgetTierLabel(lead.budget)} />
+      <p className="text-[11px] text-stone-500 leading-relaxed">{BUILDER_CONFIRMS_PRICE}</p>
+      {lead.needsCustomReview && <HigherCostNote />}
       <SpecRow label="Location" value={lead.location} />
       {lead.notes && <SpecRow label="Notes" value={lead.notes} />}
       <SpecRow label="Lead ID" value={lead.id} />
@@ -1395,7 +1452,7 @@ const BeforeAfterSlider: React.FC<{ originalPhoto: string; transformedImage: str
   );
 };
 
-const MasonLeadCard: React.FC<{ lead: Lead; onClaim: (id: string, bid: MasonBid) => void }> = ({ lead, onClaim }) => {
+const MasonLeadCard: React.FC<{ lead: Lead; onClaim: (id: string, bid: MasonBid) => void; onRequestedChange?: (value: boolean) => void }> = ({ lead, onClaim, onRequestedChange }) => {
   const [expanded, setExpanded] = useState(lead.status === 'pending_mason');
   const laborPool = (lead.estimate?.labor ?? 0) + (lead.estimate?.prep ?? 0);
   const [crewDayRate, setCrewDayRate] = useState(lead.masonBid?.crewDayRate ?? 1000);
@@ -1474,7 +1531,19 @@ const MasonLeadCard: React.FC<{ lead: Lead; onClaim: (id: string, bid: MasonBid)
           {lead.palette && <SpecRow label="Colour" value={paletteLabel(lead.palette)} />}
           {lead.comfortBudget && <SpecRow label="Budget in mind" value={comfortBudgetLabel(lead.comfortBudget)} />}
           {(!lead.projects || lead.projects.length === 0) && <SpecRow label="Stone" value={lead.stoneStyle} />}
-          {accents.length > 0 && <SpecRow label="Timber accents" value={[accents.map((accent) => jobTypeLabel(accent)).join(', '), lead.timberType, lead.timberTone].filter(Boolean).join(' · ')} />}
+          {accents.length > 0 && accents.map((accent) => (
+            <SpecRow key={accent} label={jobTypeLabel(accent)} value={[isTimberItem(accent) ? timberSizeSummary(accent, lead.timberSizes?.[accent]) : '', isTimberItem(accent) ? displayOutdoorTimber(lead.timberType) : lead.timberType, lead.timberTone].filter(Boolean).join(' · ')} />
+          ))}
+          {lead.needsCustomReview && <p className="text-[11px] font-semibold text-amber-200">Custom details mentioned</p>}
+          <label className="flex items-start gap-2 text-[11px] text-stone-200">
+            <input
+              type="checkbox"
+              checked={Boolean(lead.clientRequestedChanges)}
+              onChange={(event) => onRequestedChange?.(event.target.checked)}
+              className="mt-0.5"
+            />
+            Client requested changes
+          </label>
           {tradeSplitLines(lead.estimate ?? {}).map((line) => <SpecRow key={line.label} label={line.label} value={line.value} />)}
           {lead.setting === 'indoor' && <SpecRow label="Project" value="Indoor fireplace" />}
           {lead.estimate?.low > 0 && <SpecRow label="Estimate" value={formatRange(lead.estimate.low, lead.estimate.high)} />}
@@ -1572,6 +1641,10 @@ const Section: React.FC<{ title: string; icon: React.ReactNode; children: React.
     <h3 className="text-sm font-semibold text-stone-200 flex items-center gap-1.5">{icon}{title}</h3>
     {children}
   </div>
+);
+
+const HigherCostNote: React.FC = () => (
+  <p className="rounded-xl border border-[#C5A059] bg-[#C5A059]/10 px-3 py-2 text-[11px] leading-relaxed text-amber-100">{HIGHER_COST_NOTE}</p>
 );
 
 const SpecRow: React.FC<{ label: string; value: string }> = ({ label, value }) => (

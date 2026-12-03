@@ -21,6 +21,7 @@ import type {
   ProjectSetting,
   VerificationResult,
 } from '@/lib/pricing';
+import type { TimberItemId, TimberSizeChoice } from '@/lib/timberSizes';
 import { projectTypeLabel, stoneRate } from '@/lib/pricing';
 import { buildConceptPrompt, type ConceptPromptInput } from '../../supabase/functions/gemini-transform/prompt';
 
@@ -44,6 +45,7 @@ export interface TransformParams {
   timberAccents: TimberAccent[];
   privacyScreenLf: number;
   timberStepCount: number;
+  timberSizes?: Partial<Record<TimberItemId, TimberSizeChoice>>;
   estimateLow: number;
   estimateHigh: number;
   stoneType: StoneType;
@@ -96,6 +98,7 @@ export function toConceptPromptInput(params: TransformParams): ConceptPromptInpu
     timberTone: params.timberTone,
     privacyScreenLf: params.privacyScreenLf,
     timberStepCount: params.timberStepCount,
+    timberSizes: params.timberSizes,
     estimateLow: params.estimateLow,
     estimateHigh: params.estimateHigh,
     notes: params.notes,

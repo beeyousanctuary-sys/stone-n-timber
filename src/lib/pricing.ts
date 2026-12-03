@@ -1,5 +1,22 @@
 import { computeCommission, dollarsToCents, centsToDollars, STONE_TIMBER_FEE } from './commissionMath.ts';
 import { STONE_COLOURS } from '../../supabase/functions/gemini-transform/stoneColour.ts';
+import {
+  FIXED_ALLOWANCES,
+  GARDEN_BED_FACTOR,
+  INDOOR_HEARTH_RATES,
+  INDOOR_STYLE_RATES,
+  MANTEL_STYLE_RATES,
+  SCREEN_RATE_PER_LF,
+  STONE_RATE_NUMBERS,
+  TIMBER_FLAT,
+  TIMBER_STEP_RATE,
+} from './pricingConfig.ts';
+import {
+  displayOutdoorTimber,
+  timberSizePrompt,
+  type TimberItemId,
+  type TimberSizeChoice,
+} from './timberSizes.ts';
 
 function catalogueColour(id: string): string {
   const found = STONE_COLOURS[id];
@@ -88,7 +105,7 @@ export type MantelType =
   | 'Modern Boxed White Oak'
   | 'Full Stone / No Mantel';
 export type HearthType = 'Flamed Black Basalt Slab' | 'Raised Slate Ledger' | 'None / Flush Floor';
-export type TimberType = 'Rough-Sawn Douglas Fir' | 'Live-Edge Western Red Cedar' | 'Modern Boxed White Oak';
+export type TimberType = 'Western Red Cedar' | 'Rough-Sawn Douglas Fir' | 'Live-Edge Western Red Cedar' | 'Modern Boxed White Oak';
 export type ColorProfile =
   | 'Coastal Charcoal / Basalt'
   | 'Warm Island Amber & Earth'
@@ -491,26 +508,15 @@ export interface StoneRate {
 // Rates are CAD per sq ft, Greater Victoria and Metro Vancouver, 2026.
 // Sources and the reasoning for each band are in docs/pricing.md.
 // Swatches in public/stones/ are original reference textures, one per stone.
-export const STONE_RATES: StoneRate[] = [
-  { id: 'BC Basalt Flagstone', use: 'flagstone', thumbnail: '/stones/basalt-flagstone.jpg', note: 'Squamish-corridor basalt, sold as flagstone and stepping stone.', colour: catalogueColour('BC Basalt Flagstone'), low: 58, high: 82 },
-  { id: 'Rundle Flagstone', use: 'flagstone', thumbnail: '/stones/rundle-flagstone.jpg', note: 'Buff Canmore sandstone. BC yards bring it in for patios. Not an Island quarry.', colour: catalogueColour('Rundle Flagstone'), low: 48, high: 74 },
-  { id: 'San Juan Slate Flagstone', use: 'flagstone', thumbnail: '/stones/slate-flagstone.jpg', note: 'Canadian slate flagstone stocked with the other patio stone.', colour: catalogueColour('San Juan Slate Flagstone'), low: 52, high: 80 },
-  { id: 'Mica Sandstone Flagstone', use: 'flagstone', thumbnail: '/stones/mica-sandstone.jpg', note: 'Gold and brown mica flagstone (the Cowboy Coffee, Gold Rush, and Sockeye family).', colour: catalogueColour('Mica Sandstone Flagstone'), low: 46, high: 72 },
-  { id: 'Haddington Island Flagstone', use: 'flagstone', thumbnail: '/stones/haddington-flagstone.jpg', note: 'Warm grey andesite. A specialty order through Adera in Burnaby, not a yard pallet.', colour: catalogueColour('Haddington Island Flagstone'), low: 78, high: 115 },
-  { id: 'BC Basalt Wall Rock', use: 'wall', thumbnail: '/stones/basalt-wall.jpg', note: 'Split basalt wallstone quarried in southwest B.C., for walls and beds.', colour: catalogueColour('BC Basalt Wall Rock'), low: 68, high: 112 },
-  { id: 'Coastal Granite', use: 'wall', thumbnail: '/stones/granite-boulders.jpg', note: 'Local granite boulders from the Squamish corridor and Hardy Island granite.', colour: catalogueColour('Coastal Granite'), low: 75, high: 125 },
-  { id: 'BC Fieldstone & River Rock', use: 'wall', thumbnail: '/stones/river-rock.jpg', note: 'Rounded south-coast river rock and fieldstone for dry-stack walls and beds.', colour: catalogueColour('BC Fieldstone & River Rock'), low: 55, high: 95 },
-  { id: 'Haddington Island Ashlar', use: 'wall', thumbnail: '/stones/haddington-ashlar.jpg', note: 'Cut andesite blocks. Specialty architectural order, not a landscape-yard pallet.', colour: catalogueColour('Haddington Island Ashlar'), low: 98, high: 160 },
-  { id: 'Basalt Thin Veneer', use: 'veneer', thumbnail: '/stones/basalt-veneer.jpg', note: 'Thin dark basalt ledgestone for a fireplace or kitchen face.', colour: catalogueColour('Basalt Thin Veneer'), low: 48, high: 78 },
-  { id: 'Slate Ledger Veneer', use: 'veneer', thumbnail: '/stones/slate-veneer.jpg', note: 'Thin slate ledges for a surround.', colour: catalogueColour('Slate Ledger Veneer'), low: 46, high: 76 },
-  { id: 'Granite Thin Veneer', use: 'veneer', thumbnail: '/stones/granite-veneer.jpg', note: 'Thin speckled granite face.', colour: catalogueColour('Granite Thin Veneer'), low: 52, high: 84 },
-  { id: 'Cultured Stone Veneer', use: 'veneer', thumbnail: '/stones/cultured-veneer.jpg', note: 'Manufactured veneer from building suppliers. Cladding only, not a structural wall.', colour: catalogueColour('Cultured Stone Veneer'), low: 36, high: 58 },
-  { id: 'Basalt Slab Treads', use: 'tread', thumbnail: '/stones/basalt-treads.jpg', note: 'Thick sawn basalt treads. Yards cut steps and risers from the same basalt.', colour: catalogueColour('Basalt Slab Treads'), low: 90, high: 135 },
-  { id: 'Granite Slab Treads', use: 'tread', thumbnail: '/stones/granite-treads.jpg', note: 'Thick speckled granite treads.', colour: catalogueColour('Granite Slab Treads'), low: 95, high: 145 },
-  { id: 'BC Fieldstone Veneer', use: 'indoor_veneer', thumbnail: '/stones/river-rock.jpg', note: 'Thin fieldstone veneer for an indoor fireplace wall.', colour: catalogueColour('BC Fieldstone Veneer'), low: 55, high: 85 },
-  { id: 'Rundle Thin Veneer', use: 'indoor_veneer', thumbnail: '/stones/rundle-flagstone.jpg', note: 'Thin buff Rundle ledges for an indoor surround.', colour: catalogueColour('Rundle Thin Veneer'), low: 48, high: 78 },
-  { id: 'Granite Hearth Slab', use: 'hearth', thumbnail: '/stones/granite-treads.jpg', note: 'A sawn granite slab for an indoor hearth.', colour: catalogueColour('Granite Hearth Slab'), low: 0, high: 0 },
-];
+export const STONE_RATES: StoneRate[] = STONE_RATE_NUMBERS.map((stone) => ({
+  id: stone.id as StoneType,
+  use: stone.use,
+  thumbnail: stone.thumbnail,
+  note: stone.note,
+  colour: catalogueColour(stone.id),
+  low: stone.low,
+  high: stone.high,
+}));
 
 const JOB_STONE_USE: Record<StoneJob, StoneUse> = {
   patio: 'flagstone',
@@ -578,8 +584,8 @@ export const COUNTERTOP_OPTIONS: { label: CountertopType }[] = [
 ];
 
 export const TIMBER_OPTIONS: { label: TimberType; thumbnail?: string }[] = [
+  { label: 'Western Red Cedar', thumbnail: '/mantel-cedar.webp' },
   { label: 'Rough-Sawn Douglas Fir', thumbnail: '/mantel-douglas-fir.webp' },
-  { label: 'Live-Edge Western Red Cedar', thumbnail: '/mantel-cedar.webp' },
   { label: 'Modern Boxed White Oak', thumbnail: '/mantel-white-oak.webp' },
 ];
 
@@ -605,54 +611,52 @@ export const COLOR_PROFILES: { label: ColorProfile; swatch: string; swatch2: str
 
 export const KITCHEN_STONE_OPTIONS = STONE_OPTIONS;
 
-// Fixed allowances. See docs/pricing.md.
-const FIREPIT_LOW = 3200;
-const FIREPIT_HIGH = 6400;
-const KITCHEN_LOW = 8500;
-const KITCHEN_HIGH = 15500;
-const KITCHEN_L_LOW = 2000;
-const KITCHEN_L_HIGH = 3500;
-const FIREPLACE_LOW = 6500;
-const FIREPLACE_HIGH = 12000;
-const MANTEL_LOW = 900;
-const MANTEL_HIGH = 1600;
-const HEARTH_LOW = 1100;
-const HEARTH_HIGH = 1800;
-const INDOOR_MANTEL_LOW = 900;
-const INDOOR_MANTEL_HIGH = 3000;
-const INDOOR_DEMO_LOW = 800;
-const INDOOR_DEMO_HIGH = 2500;
-const HEARTH_FLUSH: [number, number] = [1200, 2200];
-const HEARTH_RAISED: [number, number] = [2400, 4200];
+// Fixed allowances. Numbers live in pricingConfig.ts. See docs/pricing.md.
+const FIREPIT_LOW = FIXED_ALLOWANCES.firepit[0];
+const FIREPIT_HIGH = FIXED_ALLOWANCES.firepit[1];
+const KITCHEN_LOW = FIXED_ALLOWANCES.kitchen[0];
+const KITCHEN_HIGH = FIXED_ALLOWANCES.kitchen[1];
+const KITCHEN_L_LOW = FIXED_ALLOWANCES.kitchenReturn[0];
+const KITCHEN_L_HIGH = FIXED_ALLOWANCES.kitchenReturn[1];
+const FIREPLACE_LOW = FIXED_ALLOWANCES.fireplace[0];
+const FIREPLACE_HIGH = FIXED_ALLOWANCES.fireplace[1];
+const MANTEL_LOW = FIXED_ALLOWANCES.outdoorMantel[0];
+const MANTEL_HIGH = FIXED_ALLOWANCES.outdoorMantel[1];
+const HEARTH_LOW = FIXED_ALLOWANCES.outdoorHearth[0];
+const HEARTH_HIGH = FIXED_ALLOWANCES.outdoorHearth[1];
+const INDOOR_DEMO_LOW = FIXED_ALLOWANCES.indoorDemo[0];
+const INDOOR_DEMO_HIGH = FIXED_ALLOWANCES.indoorDemo[1];
+const HEARTH_FLUSH: [number, number] = [...FIXED_ALLOWANCES.hearthFlush];
+const HEARTH_RAISED: [number, number] = [...FIXED_ALLOWANCES.hearthRaised];
 const MANTEL_STYLE_PRICE: Record<MantelStyle, [number, number]> = {
-  live_edge: [1600, 3200],
-  rustic: [900, 2000],
-  squared: [1100, 2400],
+  live_edge: [...MANTEL_STYLE_RATES.live_edge],
+  rustic: [...MANTEL_STYLE_RATES.rustic],
+  squared: [...MANTEL_STYLE_RATES.squared],
 };
-const SHELF_LOW = 450;
-const SHELF_HIGH = 950;
-const NOOK_LOW = 800;
-const NOOK_HIGH = 1800;
-const FULLBED_SUPPORT: [number, number] = [800, 1800];
+const SHELF_LOW = FIXED_ALLOWANCES.shelves[0];
+const SHELF_HIGH = FIXED_ALLOWANCES.shelves[1];
+const NOOK_LOW = FIXED_ALLOWANCES.nooks[0];
+const NOOK_HIGH = FIXED_ALLOWANCES.nooks[1];
+const FULLBED_SUPPORT: [number, number] = [...FIXED_ALLOWANCES.fullbedSupport];
 const INDOOR_HEARTH_BAND: Record<SizeBand, [number, number]> = {
-  s: [1200, 1800],
-  m: [1800, 2600],
-  l: [2600, 3500],
-  custom: [1800, 2600],
+  s: [...INDOOR_HEARTH_RATES.s],
+  m: [...INDOOR_HEARTH_RATES.m],
+  l: [...INDOOR_HEARTH_RATES.l],
+  custom: [...INDOOR_HEARTH_RATES.custom],
 };
-const PERGOLA_LOW = 7500;
-const PERGOLA_HIGH = 14000;
-const GAZEBO_LOW = 12000;
-const GAZEBO_HIGH = 25000;
-const SCREEN_LOW_PER_LF = 95;
-const SCREEN_HIGH_PER_LF = 145;
-const TIMBER_STEP_LOW = 400;
-const TIMBER_STEP_HIGH = 750;
-const BENCH_LOW = 1400;
-const BENCH_HIGH = 2800;
-const MOBILIZATION_LOW = 1800;
-const MOBILIZATION_HIGH = 2800;
-const GARDEN_FACTOR = 0.75;
+const PERGOLA_LOW = TIMBER_FLAT.pergola.low;
+const PERGOLA_HIGH = TIMBER_FLAT.pergola.high;
+const GAZEBO_LOW = TIMBER_FLAT.gazebo.low;
+const GAZEBO_HIGH = TIMBER_FLAT.gazebo.high;
+const SCREEN_LOW_PER_LF = SCREEN_RATE_PER_LF.low;
+const SCREEN_HIGH_PER_LF = SCREEN_RATE_PER_LF.high;
+const TIMBER_STEP_LOW = TIMBER_STEP_RATE.low;
+const TIMBER_STEP_HIGH = TIMBER_STEP_RATE.high;
+const BENCH_LOW = TIMBER_FLAT.bench.low;
+const BENCH_HIGH = TIMBER_FLAT.bench.high;
+const MOBILIZATION_LOW = FIXED_ALLOWANCES.mobilization[0];
+const MOBILIZATION_HIGH = FIXED_ALLOWANCES.mobilization[1];
+const GARDEN_FACTOR = GARDEN_BED_FACTOR;
 
 const NO_MANTEL: MantelType = 'Full Stone / No Mantel';
 const NO_HEARTH: HearthType = 'None / Flush Floor';
@@ -750,6 +754,9 @@ export interface Lead {
   timberAccents: TimberAccent[];
   privacyScreenLf: number;
   timberStepCount: number;
+  timberSizes?: Partial<Record<TimberItemId, TimberSizeChoice>>;
+  needsCustomReview?: boolean;
+  clientRequestedChanges?: boolean;
   stoneStyle: StoneType;
   pavingType: PavingType;
   kitchenLayout: KitchenLayout;
@@ -824,6 +831,8 @@ export interface EstimateInput {
   timberAccents: TimberAccent[];
   privacyScreenLf: number;
   timberStepCount: number;
+  /** Present when the homeowner picked a size. Old briefs omit it. */
+  timberSizes?: Partial<Record<TimberItemId, TimberSizeChoice>>;
   indoorStyle?: IndoorStoneStyle;
   hearthKind?: HearthKind;
   mantelStyle?: MantelStyle;
@@ -934,11 +943,11 @@ function scopeLines(scope: ProjectScope, input: EstimateInput): RangeLine[] {
   } else if (scope.job === 'indoor_fireplace') {
     const style = input.indoorStyle ?? 'stacked';
     const installed = style === 'ashlar'
-      ? { low: 72, high: 115 }
+      ? { low: INDOOR_STYLE_RATES.ashlar.low, high: INDOOR_STYLE_RATES.ashlar.high }
       : style === 'fullbed'
-        ? { low: 90, high: 145 }
+        ? { low: INDOOR_STYLE_RATES.fullbed.low, high: INDOOR_STYLE_RATES.fullbed.high }
         : style === 'fieldstone'
-          ? { low: Math.max(rate.low, 55), high: Math.max(rate.high, 85) }
+          ? { low: Math.max(rate.low, INDOOR_STYLE_RATES.fieldstoneFloor.low), high: Math.max(rate.high, INDOOR_STYLE_RATES.fieldstoneFloor.high) }
           : { low: rate.low, high: rate.high };
     const [low, high] = areaBand(sqft, installed.low, installed.high, false);
     lines.push({
@@ -979,6 +988,91 @@ function scopeLines(scope: ProjectScope, input: EstimateInput): RangeLine[] {
   return lines;
 }
 
+function scaleFlat(low: number, high: number, ratio: number): [number, number] {
+  return band(low * ratio, high * ratio);
+}
+
+function outdoorWoodLabel(value: string): string {
+  return displayOutdoorTimber(value);
+}
+
+/** Flat piece prices scale from the Medium size. Unit rates scale by length or count. No size keeps the previous flat or unit default. */
+function outdoorTimberLine(accent: TimberAccent, input: EstimateInput): RangeLine | null {
+  const wood = outdoorWoodLabel(input.timberType);
+  const woodSuffix = wood ? ` — ${wood}` : '';
+  if (accent === 'pergola') {
+    const size = input.timberSizes?.pergola;
+    const medium = TIMBER_FLAT.pergola.mediumWidthFt * TIMBER_FLAT.pergola.mediumLengthFt;
+    const area = size?.widthFt && size.lengthFt ? size.widthFt * size.lengthFt : medium;
+    const [low, high] = scaleFlat(PERGOLA_LOW, PERGOLA_HIGH, area / medium);
+    const phrase = timberSizePrompt('pergola', size);
+    return {
+      label: `Cedar pergola${woodSuffix}`,
+      detail: phrase ? `${phrase}, open slatted roof, posts and footings` : 'About a 12×14 ft open slatted roof, posts and footings',
+      low,
+      high,
+      trade: 'timber',
+    };
+  }
+  if (accent === 'gazebo') {
+    const size = input.timberSizes?.gazebo;
+    const medium = TIMBER_FLAT.gazebo.mediumWidthFt * TIMBER_FLAT.gazebo.mediumLengthFt;
+    const area = size?.widthFt && size.lengthFt ? size.widthFt * size.lengthFt : medium;
+    const [low, high] = scaleFlat(GAZEBO_LOW, GAZEBO_HIGH, area / medium);
+    const phrase = timberSizePrompt('gazebo', size);
+    return {
+      label: `Cedar gazebo${woodSuffix}`,
+      detail: phrase ? `${phrase}, solid roof and footings` : 'Modest pavilion with a solid roof and footings',
+      low,
+      high,
+      trade: 'timber',
+    };
+  }
+  if (accent === 'privacy_screen') {
+    const size = input.timberSizes?.privacy_screen;
+    const length = Math.max(4, Math.round(size?.lengthFt || input.privacyScreenLf || 16));
+    const [low, high] = band(length * SCREEN_LOW_PER_LF, length * SCREEN_HIGH_PER_LF);
+    const phrase = timberSizePrompt('privacy_screen', size);
+    return {
+      label: 'Cedar privacy screen',
+      detail: phrase ? phrase : `${length} linear ft, about 6 ft tall`,
+      low,
+      high,
+      trade: 'timber',
+    };
+  }
+  if (accent === 'timber_steps') {
+    const size = input.timberSizes?.timber_steps;
+    const steps = Math.max(1, Math.round(size?.count || input.timberStepCount || 4));
+    const [low, high] = band(steps * TIMBER_STEP_LOW, steps * TIMBER_STEP_HIGH);
+    const phrase = timberSizePrompt('timber_steps', size);
+    return {
+      label: `Cedar steps${woodSuffix}`,
+      detail: phrase || `${steps} steps`,
+      low,
+      high,
+      trade: 'timber',
+    };
+  }
+  if (accent === 'timber_bench') {
+    const size = input.timberSizes?.timber_bench;
+    const medium = TIMBER_FLAT.bench.mediumLengthFt;
+    const length = size?.lengthFt || medium;
+    const [low, high] = size?.lengthFt ? scaleFlat(BENCH_LOW, BENCH_HIGH, length / medium) : band(BENCH_LOW, BENCH_HIGH);
+    const phrase = timberSizePrompt('timber_bench', size);
+    return {
+      label: `Cedar bench${woodSuffix}, footings included`,
+      detail: phrase
+        ? `${phrase}. Timber bench on the patio or existing ground, footings included. No separate stone base.`
+        : 'Timber bench on the patio or existing ground, footings included. No separate stone base.',
+      low,
+      high,
+      trade: 'timber',
+    };
+  }
+  return null;
+}
+
 export function calculateEstimate(input: EstimateInput): Estimate {
   const primary: StoneJob = isStoneJob(input.projectType)
     ? input.projectType
@@ -1011,28 +1105,10 @@ export function calculateEstimate(input: EstimateInput): Estimate {
   let addOnTotal = 0;
   if (input.craft !== 'timber') {
     for (const accent of accents) {
-      if (accent === 'pergola') {
-        const [low, high] = band(PERGOLA_LOW, PERGOLA_HIGH);
-        lines.push({ label: `Cedar pergola — ${input.timberType}`, detail: 'About a 12×14 ft open slatted roof, posts and footings', low, high, trade: 'timber' });
-        addOnTotal += Math.round((low + high) / 2);
-      } else if (accent === 'gazebo') {
-        const [low, high] = band(GAZEBO_LOW, GAZEBO_HIGH);
-        lines.push({ label: `Cedar gazebo — ${input.timberType}`, detail: 'Modest pavilion with a solid roof and footings', low, high, trade: 'timber' });
-        addOnTotal += Math.round((low + high) / 2);
-      } else if (accent === 'privacy_screen') {
-        const length = Math.max(4, Math.round(input.privacyScreenLf || 16));
-        const [low, high] = band(length * SCREEN_LOW_PER_LF, length * SCREEN_HIGH_PER_LF);
-        lines.push({ label: 'Cedar privacy screen', detail: `${length} linear ft, about 6 ft tall`, low, high, trade: 'timber' });
-        addOnTotal += Math.round((low + high) / 2);
-      } else if (accent === 'timber_steps') {
-        const steps = Math.max(1, Math.round(input.timberStepCount || 4));
-        const [low, high] = band(steps * TIMBER_STEP_LOW, steps * TIMBER_STEP_HIGH);
-        lines.push({ label: `Cedar steps — ${input.timberType}`, detail: `${steps} steps`, low, high, trade: 'timber' });
-        addOnTotal += Math.round((low + high) / 2);
-      } else if (accent === 'timber_bench') {
-        const [low, high] = band(BENCH_LOW, BENCH_HIGH);
-        lines.push({ label: `Cedar bench — ${input.timberType}, footings included`, detail: 'Timber bench on the patio or existing ground, footings included. No separate stone base.', low, high, trade: 'timber' });
-        addOnTotal += Math.round((low + high) / 2);
+      const priced = outdoorTimberLine(accent, input);
+      if (priced) {
+        lines.push(priced);
+        addOnTotal += Math.round((priced.low + priced.high) / 2);
       } else if (accent === 'timber_mantel') {
         const [rawLow, rawHigh] = MANTEL_STYLE_PRICE[input.mantelStyle ?? 'live_edge'];
         const [low, high] = band(rawLow, rawHigh);
@@ -1196,7 +1272,7 @@ export function autoSelectMaterials(mode: CraftMode, _tier: BudgetTier, detected
     countertopType: 'Flamed Black Granite',
     mantel: 'Live-Edge Western Red Cedar',
     hearth: 'Flamed Black Basalt Slab',
-    timberType: 'Live-Edge Western Red Cedar',
+    timberType: 'Western Red Cedar',
     colorProfile: 'Coastal Charcoal / Basalt',
     crossCraftAddOn: mode === 'harmony' && (projectType === 'patio' || projectType === 'outdoor_kitchen') ? 'timber_pergola' : 'none',
   };
@@ -1336,16 +1412,14 @@ function stepProjectDown(project: ProjectScope): ProjectScope | null {
   return { ...stepped, stone: project.stone, stoneLocked: project.stoneLocked };
 }
 
-function accentHighCost(accent: TimberAccent, screenLf: number, stepCount: number): number {
+function accentHighCost(accent: TimberAccent, input: EstimateInput): number {
+  const priced = outdoorTimberLine(accent, input);
+  if (priced) return priced.high;
   switch (accent) {
-    case 'gazebo': return GAZEBO_HIGH;
-    case 'pergola': return PERGOLA_HIGH;
-    case 'privacy_screen': return Math.max(4, screenLf) * SCREEN_HIGH_PER_LF;
-    case 'timber_steps': return Math.max(1, stepCount) * TIMBER_STEP_HIGH;
-    case 'timber_bench': return BENCH_HIGH;
     case 'timber_mantel': return MANTEL_STYLE_PRICE.live_edge[1];
     case 'timber_shelves': return SHELF_HIGH;
     case 'timber_nooks': return NOOK_HIGH;
+    default: return 0;
   }
 }
 
@@ -1436,7 +1510,7 @@ export function fitToBudget(base: EstimateInput, palette: PaletteId, comfortBudg
       }
       continue;
     }
-    const costliest = [...accents].sort((a, b) => accentHighCost(b, base.privacyScreenLf, base.timberStepCount) - accentHighCost(a, base.privacyScreenLf, base.timberStepCount))[0];
+    const costliest = [...accents].sort((a, b) => accentHighCost(b, base) - accentHighCost(a, base))[0];
     accents = accents.filter((accent) => accent !== costliest);
     changes.push(`leaving off the ${jobTypeLabel(costliest).toLowerCase()}`);
   }

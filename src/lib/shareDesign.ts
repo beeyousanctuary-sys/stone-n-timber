@@ -5,4 +5,4 @@ export function designShareUrl(origin: string): string {
   return url.toString();
 }
 
-export const DESIGN_SHARE_TEXT = 'I designed my backyard with Stone & Timber. Design yours.';
+export const DESIGN_SHARE_TEXT = 'I designed my backyard with Stone & Timber Marketplace. Design yours.';

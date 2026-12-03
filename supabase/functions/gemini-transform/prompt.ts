@@ -27,6 +27,7 @@ export interface ConceptPromptInput {
   timberTone: string;
   privacyScreenLf: number;
   timberStepCount: number;
+  timberSizes?: Partial<Record<string, { widthFt?: number; lengthFt?: number; heightFt?: number; count?: number }>>;
   estimateLow: number;
   estimateHigh: number;
   notes: string;
@@ -64,29 +65,56 @@ function footprintSentence(sqft: number, label: string): string {
   return `${sqft} square feet is about ${side} by ${side} feet. That is a portion of the yard, not the whole enclosure.`;
 }
 
+function outdoorWood(input: ConceptPromptInput): string {
+  const species = (input.timberType || "Western red cedar").replace(/live-edge\s+/gi, "").replace(/\s+/g, " ").trim() || "Western red cedar";
+  return `${species}, finished ${input.timberTone || "natural cedar"}`;
+}
+
+function sizeOf(input: ConceptPromptInput, accent: string): { widthFt?: number; lengthFt?: number; heightFt?: number; count?: number } | undefined {
+  return input.timberSizes?.[accent];
+}
+
+function areaPhrase(size: { widthFt?: number; lengthFt?: number } | undefined): string {
+  if (!size?.widthFt || !size.lengthFt) return "";
+  return `approximately ${size.widthFt} by ${size.lengthFt} feet`;
+}
+
 function accentLines(input: ConceptPromptInput): string {
-  const wood = `${input.timberType || "Western red cedar"}, finished ${input.timberTone || "natural cedar"}`;
+  const wood = outdoorWood(input);
   const lines: string[] = [];
   for (const accent of input.timberAccents) {
+    const size = sizeOf(input, accent);
     if (accent === "pergola") {
+      const phrase = areaPhrase(size);
+      const named = phrase ? `cedar pergola, ${phrase}` : "pergola";
       lines.push(
-        `A ${wood} pergola: posts, beams, and an open slatted roof. Sky must show between the rafters. It is not a gazebo and it has no solid roof. The posts stand on the new stone, not on bare soil. It has to be obvious in the frame. Do not roof the whole yard.`,
+        `A ${named} in ${wood}: posts, beams, and an open slatted roof. Sky must show between the rafters. It is not a gazebo and it has no solid roof. The posts stand on the new stone, not on bare soil. It has to be obvious in the frame. Do not roof the whole yard.`,
       );
     } else if (accent === "gazebo") {
+      const phrase = areaPhrase(size);
+      const named = phrase ? `cedar gazebo, ${phrase}` : "gazebo";
       lines.push(
-        `A modest ${wood} gazebo: a pavilion with a solid roof you cannot see the sky through. It is not a pergola and it does not have an open slatted roof. It sits on the new stone, not on bare soil. It has to be clearly visible, at a normal backyard size.`,
+        `A modest ${named} in ${wood}: a pavilion with a solid roof you cannot see the sky through. It is not a pergola and it does not have an open slatted roof. It sits on the new stone, not on bare soil. It has to be clearly visible, at a normal backyard size.`,
       );
     } else if (accent === "privacy_screen") {
+      const phrase = size?.lengthFt
+        ? (size.heightFt
+          ? `approximately ${size.lengthFt} feet long and ${size.heightFt} feet tall`
+          : `approximately ${size.lengthFt} feet long`)
+        : `about ${input.privacyScreenLf} feet long and about 6 feet tall`;
       lines.push(
-        `A ${wood} privacy screen about ${input.privacyScreenLf} feet long and about 6 feet tall, along one edge of the stone. It has to be clearly visible. Leave the existing fence in place unless the notes say to replace it.`,
+        `A cedar privacy screen, ${phrase}, in ${wood}, along one edge of the stone. It has to be clearly visible. Leave the existing fence in place unless the notes say to replace it.`,
       );
     } else if (accent === "timber_steps") {
+      const count = size?.count || input.timberStepCount;
+      const named = size?.count ? `cedar steps, approximately ${count} steps` : `${count} steps`;
       lines.push(
-        `A short run of ${input.timberStepCount} ${wood} steps, clearly visible, connecting to the stone. Do not build a grand staircase.`,
+        `A short run of ${named} in ${wood}, clearly visible, connecting to the stone. Do not build a grand staircase.`,
       );
     } else if (accent === "timber_bench") {
+      const named = size?.lengthFt ? `cedar bench, approximately ${size.lengthFt} feet long` : "bench";
       lines.push(
-        `A ${wood} bench, clearly visible, facing the fire pit when there is one, otherwise facing the view. If a patio is listed, set the bench on that patio. If not, set it on the existing ground. Do not block a door or a gate. Do not add a stone plinth, knee wall, paved pad, or any other stone structure under or around the bench. Any footing is hidden and is not new stonework.`,
+        `A ${named} in ${wood}, clearly visible, facing the fire pit when there is one, otherwise facing the view. If a patio is listed, set the bench on that patio. If not, set it on the existing ground. Do not block a door or a gate. Do not add a stone plinth, knee wall, paved pad, or any other stone structure under or around the bench. Any footing is hidden and is not new stonework.`,
       );
     } else {
       lines.push(`A clearly visible ${ACCENT_LABEL[accent] ?? accent} in ${wood}, built with the stone.`);

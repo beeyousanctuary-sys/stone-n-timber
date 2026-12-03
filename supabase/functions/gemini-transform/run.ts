@@ -102,6 +102,7 @@ export function promptInputFromBody(body: Record<string, unknown>): ConceptPromp
     timberTone: String(body.timberTone ?? "Natural Cedar"),
     privacyScreenLf: Number(body.privacyScreenLf) || 16,
     timberStepCount: Number(body.timberStepCount) || 4,
+    timberSizes: body.timberSizes && typeof body.timberSizes === "object" ? body.timberSizes as ConceptPromptInput["timberSizes"] : undefined,
     estimateLow: Number(body.estimateLow) || 0,
     estimateHigh: Number(body.estimateHigh) || 0,
     notes: String(body.notes ?? ""),

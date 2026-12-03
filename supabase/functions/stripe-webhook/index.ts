@@ -12,13 +12,25 @@ async function sendMail(to: string[], subject: string, html: string) {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      from: Deno.env.get("MAIL_FROM") || "Stone & Timber <onboarding@resend.dev>",
+      from: Deno.env.get("MAIL_FROM") || "Stone & Timber Marketplace <onboarding@resend.dev>",
       to,
-      reply_to: Deno.env.get("MAIL_REPLY_TO") || undefined,
+      reply_to: Deno.env.get("MAIL_REPLY_TO") || "stoneandtimbermarketplace@gmail.com",
       subject,
       html,
     }),
   });
+}
+
+const PUBLISHED_SITE_ORIGIN = "https://stoneandtimbermarketplace.bolt.host";
+const RETIRED_HOST = /beeyousanctuary-sys-m4h6\.bolt\.host/i;
+
+function publishedOrigin(): string {
+  const pick = (value: string) => {
+    const clean = value.trim().replace(/\/$/, "");
+    if (!clean || RETIRED_HOST.test(clean) || /webcontainer|local-credentialless|bolt\.new|stackblitz|localhost|127\.0\.0\.1/i.test(clean)) return "";
+    return clean;
+  };
+  return pick(Deno.env.get("APP_ORIGIN") || "") || pick(Deno.env.get("SITE_URL") || "") || PUBLISHED_SITE_ORIGIN;
 }
 
 async function verifyStripeSignature(payload: string, header: string, secret: string): Promise<boolean> {
@@ -84,7 +96,7 @@ Deno.serve(async (req: Request) => {
   if (!patch.ok) return new Response("Could not record the deposit", { status: 500 });
   const updatedRows = await patch.json();
   const updated = Array.isArray(updatedRows) ? updatedRows[0] : lead;
-  const origin = (Deno.env.get("APP_ORIGIN") || Deno.env.get("SITE_URL") || "").replace(/\/$/, "");
+  const origin = publishedOrigin();
   const projectLink = origin ? `${origin}/project/${updated.project_token}` : "";
   const company = String(updated.tradesperson_company || updated.tradesperson_name || "Your mason");
   const masonEmail = String(updated.tradesperson_email || updated.mason_email || "");

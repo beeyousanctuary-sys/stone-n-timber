@@ -43,12 +43,24 @@ function isPreviewOrigin(value: string): boolean {
   return /webcontainer|local-credentialless|bolt\.new|stackblitz|localhost|127\.0\.0\.1/i.test(value);
 }
 
+const PUBLISHED_SITE_ORIGIN = "https://stoneandtimbermarketplace.bolt.host";
+const RETIRED_HOST = /beeyousanctuary-sys-m4h6\.bolt\.host/i;
+
+function usableConfigured(value: string): string {
+  const clean = cleanOrigin(value);
+  if (!clean || RETIRED_HOST.test(clean) || isPreviewOrigin(clean)) return "";
+  return clean;
+}
+
 function reviewOrigin(req: Request): string {
-  const configured = cleanOrigin(Deno.env.get("APP_ORIGIN") || "");
+  const configured = usableConfigured(Deno.env.get("APP_ORIGIN") || "");
   const requestOrigin = cleanOrigin(req.headers.get("origin") || req.headers.get("referer") || "");
-  if (configured && !isPreviewOrigin(configured)) return configured;
-  if (requestOrigin) return requestOrigin;
-  return cleanOrigin(Deno.env.get("SITE_URL") || "");
+  const requestUsable = requestOrigin && !RETIRED_HOST.test(requestOrigin) ? requestOrigin : "";
+  const site = usableConfigured(Deno.env.get("SITE_URL") || "");
+  if (configured) return configured;
+  if (requestUsable) return requestUsable;
+  if (site) return site;
+  return PUBLISHED_SITE_ORIGIN;
 }
 
 function escapeHtml(value: string): string {
@@ -227,6 +239,19 @@ Deno.serve(async (req: Request) => {
       },
       body: JSON.stringify({ status: "new" }),
     }).catch(() => undefined);
+    await fetch(`${supabaseUrl}/rest/v1/leads?id=eq.${saved.id}`, {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${serviceKey}`,
+        apikey: serviceKey,
+        "Content-Type": "application/json",
+        Prefer: "return=minimal",
+      },
+      body: JSON.stringify({
+        needs_custom_review: body.needsCustomReview === true,
+        client_requested_changes: false,
+      }),
+    }).catch(() => undefined);
 
     const signPath = async (path: string) => {
       const res = await fetch(`${supabaseUrl}/storage/v1/object/sign/lead-photos/${path}`, {
@@ -270,7 +295,7 @@ Deno.serve(async (req: Request) => {
     const locationLine = place ? `${place}${location ? ` · ${location}` : ""}` : (location || "—");
 
     const html = `
-      <h2>New Stone &amp; Timber lead</h2>
+      <h2>New Stone &amp; Timber Marketplace lead</h2>
       <p>A homeowner submitted a design brief. The original space photo is the reference — keep it with the file.</p>
       <ul>
         <li><strong>Name:</strong> ${escapeHtml(name)}</li>
@@ -310,7 +335,7 @@ Deno.serve(async (req: Request) => {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            from: Deno.env.get("MAIL_FROM") || "Stone & Timber <onboarding@resend.dev>",
+            from: Deno.env.get("MAIL_FROM") || "Stone & Timber Marketplace <onboarding@resend.dev>",
             to: [notifyEmail],
             reply_to: Deno.env.get("MAIL_REPLY_TO") || email,
             subject: `New lead: ${name} — ${jobs.map((job) => labelForJob(job)).join(", ") || "project"} (${location || "Island"})`,

@@ -201,6 +201,8 @@ async function present(lead: Record<string, unknown>, audience: "admin" | "quote
     hasTimber: Boolean(split.timber) || Number(lead.quote_timber_cents ?? 0) > 0,
     paid,
     revisionNote: lead.revision_note ?? "",
+    clientRequestedChanges: lead.client_requested_changes === true || (lead.brief as Record<string, unknown> | null)?.clientRequestedChanges === true,
+    needsCustomReview: lead.needs_custom_review === true || (lead.brief as Record<string, unknown> | null)?.needsCustomReview === true,
   };
   if (audience === "admin") {
     return {
@@ -304,10 +306,10 @@ Deno.serve(async (req: Request) => {
           carpenter_email: carpenter || null,
         });
         const link = `${origin}/quote/${updated.quote_token}`;
-        const html = `<h2>A Stone &amp; Timber lead is ready for your price</h2>
+        const html = `<h2>A Stone &amp; Timber Marketplace lead is ready for your price</h2>
           <p>Review the brief and send your quote in the app. Please do not reply to this email.</p>
           <p><a href="${link}">Open the quote</a></p>`;
-        const mail = await sendMail({ to: [mason, carpenter].filter(Boolean), subject: "Quote request from Stone & Timber", html });
+        const mail = await sendMail({ to: [mason, carpenter].filter(Boolean), subject: "Quote request from Stone & Timber Marketplace", html });
         return json({
           lead: await present(updated, "admin", origin),
           quoteUrl: link,
@@ -440,6 +442,28 @@ Deno.serve(async (req: Request) => {
         stripe_session_id: session.sessionId,
       });
       return json({ available: true, url: session.url });
+    }
+
+    if (action === "setClientRequestedChanges") {
+      const value = body.clientRequestedChanges === true;
+      if (body.leadId) {
+        const user = await caller(req);
+        if (!isAdmin(user)) return json({ error: "Sign in as an admin to review leads." }, 401);
+        const lead = await leadBy("id", String(body.leadId));
+        if (!lead) return json({ error: "Lead not found" }, 404);
+        const updated = await patchLead(String(lead.id), {
+          client_requested_changes: value,
+          brief: { ...(lead.brief as object ?? {}), clientRequestedChanges: value },
+        });
+        return json({ lead: await present(updated, "admin", origin) });
+      }
+      const lead = await leadBy("quote_token", String(body.token ?? ""));
+      if (!lead) return json({ error: "This quote link is not valid." }, 404);
+      const updated = await patchLead(String(lead.id), {
+        client_requested_changes: value,
+        brief: { ...(lead.brief as object ?? {}), clientRequestedChanges: value },
+      });
+      return json(masonSafe({ ok: true, lead: await present(updated, "quote", origin) }));
     }
 
     if (action === "connectGet") {

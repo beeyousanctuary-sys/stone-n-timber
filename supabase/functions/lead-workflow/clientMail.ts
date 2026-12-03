@@ -18,7 +18,7 @@ export interface MailPlan {
   error?: string;
 }
 
-const RESEND_FROM = "Stone & Timber <onboarding@resend.dev>";
+const RESEND_FROM = "Stone & Timber Marketplace <onboarding@resend.dev>";
 
 export function escapeHtml(value: string): string {
   return value

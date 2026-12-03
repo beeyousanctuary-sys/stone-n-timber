@@ -15,6 +15,11 @@ import {
   INDOOR_STONE_STYLES, HEARTH_KINDS, MANTEL_STYLES, FIREBOX_KINDS, CEILING_HEIGHTS,
   MANTEL_OPTIONS, HEARTH_OPTIONS, KITCHEN_LAYOUT_OPTIONS, COUNTERTOP_OPTIONS, TIMBER_OPTIONS,
 } from '@/lib/pricing';
+import {
+  defaultTimberSize, isTimberItem, parseTimberMeasure, timberSizeFromBand, TIMBER_FINISH_NOTE, TIMBER_LIMITS, TIMBER_SIZE_OPTIONS,
+  type TimberItemId, type TimberSizeBand, type TimberSizeChoice,
+} from '@/lib/timberSizes';
+import { HIGHER_COST_NOTE, NOTES_HELPER, NOTES_LABEL, notesNeedCustomReview } from '@/lib/customReview';
 
 export interface HomeownerFormProps {
   setting: ProjectSetting;
@@ -34,6 +39,8 @@ export interface HomeownerFormProps {
   setPrivacyScreenLf: (value: number) => void;
   timberStepCount: number;
   setTimberStepCount: (value: number) => void;
+  timberSizes: Partial<Record<TimberItemId, TimberSizeChoice>>;
+  setTimberSize: (id: TimberItemId, size: TimberSizeChoice) => void;
   mantel: MantelType;
   setMantel: (mantel: MantelType) => void;
   hearth: HearthType;
@@ -90,8 +97,7 @@ const STEPS = ['Photo', 'Project', 'Colour', 'Send'];
 export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
   const {
     setting, setSetting, craftMode, setCraftMode, projects, toggleProject, updateProject, palette, setPalette,
-    comfortBudget, setComfortBudget, timberAccents, toggleAccent, privacyScreenLf, setPrivacyScreenLf,
-    timberStepCount, setTimberStepCount, mantel, setMantel, hearth, setHearth, kitchenLayout, setKitchenLayout,
+    comfortBudget, setComfortBudget, timberAccents, toggleAccent, timberSizes, setTimberSize, mantel, setMantel, hearth, setHearth, kitchenLayout, setKitchenLayout,
     countertopType, setCountertopType, timberType, setTimberType, timberTone, setTimberTone,
     location, setLocation, locations, clientName, setClientName, clientEmail, setClientEmail, phone, setPhone,
     photo, setPhoto, photoError, photoWarning, fitNote, onKeepSelections, onFitToBudget, fileInputRef, handlePhotoSelect, handleDrop, notes, setNotes, ceiling, setCeiling, stoneStyle, setStoneStyle, hearthKind, setHearthKind,
@@ -109,7 +115,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
     <>
       {sharedVisit && (
         <div className="rounded-2xl border border-amber-500/30 bg-amber-950/30 px-4 py-3 text-sm text-amber-100">
-          Someone shared a Stone &amp; Timber design. Upload your own yard and design yours.
+          Someone shared a Stone &amp; Timber Marketplace design. Upload your own yard and design yours.
         </div>
       )}
 
@@ -251,12 +257,15 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
               );
             })}
           </div>
-          {timberAccents.includes('privacy_screen') && (
-            <NumberField label="Screen length (ft)" value={privacyScreenLf} min={4} max={80} onChange={setPrivacyScreenLf} />
-          )}
-          {timberAccents.includes('timber_steps') && (
-            <NumberField label="Number of timber steps" value={timberStepCount} min={1} max={20} onChange={setTimberStepCount} />
-          )}
+          {timberAccents.filter(isTimberItem).map((id) => (
+            <TimberSizeCard
+              key={id}
+              id={id}
+              size={timberSizes[id] ?? defaultTimberSize(id)}
+              onChange={(size) => setTimberSize(id, size)}
+            />
+          ))}
+          <p className="text-[11px] text-stone-400 leading-relaxed">{TIMBER_FINISH_NOTE}</p>
           {indoor && timberAccents.includes('timber_mantel') && (
             <div className="grid grid-cols-1 gap-2">
               {MANTEL_STYLES.map((item) => (
@@ -335,10 +344,12 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
         </div>
       </Section>
 
-      <Section title="Notes" icon={<Hammer size={14} className="text-amber-500" />}>
+      <Section title={NOTES_LABEL} icon={<Hammer size={14} className="text-amber-500" />}>
+        <p className="text-[11px] text-stone-400 leading-relaxed -mt-1">{NOTES_HELPER}</p>
         <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3}
           className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none resize-y"
-          placeholder={indoor ? 'Optional. Example: keep the hearth flush with the floor, and leave the furniture where it is.' : 'Optional. Example: keep the patio along the concrete, and leave the chairs where they are.'} />
+          placeholder="Optional" />
+        {notesNeedCustomReview(notes) && <HigherCostNote />}
       </Section>
 
       <Section title="Where to reach you" icon={<MapPin size={14} className="text-amber-500" />}>
@@ -411,14 +422,7 @@ const ProjectSizeCard: React.FC<{
   return (
     <div className="rounded-2xl border border-white/10 bg-[#1C1F25] p-3 space-y-2">
       <p className="text-xs font-semibold text-stone-200">{STONE_JOBS.find((job) => job.id === project.job)?.label}</p>
-      <div className="grid grid-cols-4 gap-1.5">
-        {options.map((option) => (
-          <button key={option.band} type="button" onClick={() => chooseBand(option.band)}
-            className={`min-h-11 rounded-xl border px-1 py-2 text-[10px] font-medium ${project.band === option.band ? 'border-amber-500 text-amber-300 bg-amber-600/15' : 'border-white/10 text-stone-400'}`}>
-            {option.label}
-          </button>
-        ))}
-      </div>
+      <SizeBandPicker options={options} selected={project.band} onSelect={chooseBand} />
       <p className="text-[10px] text-stone-500 leading-relaxed">{options.find((option) => option.band === project.band)?.detail}</p>
       {indoorFace && project.band === 'l' && setCeiling && (
         <div className="grid grid-cols-4 gap-1.5">
@@ -500,6 +504,112 @@ const CustomSize: React.FC<{ project: ProjectScope; updateProject: (job: StoneJo
     return <NumberField label="Stone face (sq ft)" value={project.sqft} min={30} max={200} onChange={(sqft) => updateProject(project.job, { sqft, band: 'custom' })} />;
   }
   return <NumberField label="Area (sq ft)" value={project.sqft} min={20} max={2000} onChange={(sqft) => updateProject(project.job, { sqft, band: 'custom' })} />;
+};
+
+const SizeBandPicker: React.FC<{ options: { band: SizeBand; label: string }[]; selected: SizeBand; onSelect: (band: SizeBand) => void }> = ({ options, selected, onSelect }) => (
+  <div className="grid grid-cols-4 gap-1.5">
+    {options.map((option) => (
+      <button key={option.band} type="button" onClick={() => onSelect(option.band)}
+        className={`min-h-11 rounded-xl border px-1 py-2 text-[10px] font-medium ${selected === option.band ? 'border-amber-500 text-amber-300 bg-amber-600/15' : 'border-white/10 text-stone-400'}`}>
+        {option.label}
+      </button>
+    ))}
+  </div>
+);
+
+const HigherCostNote: React.FC = () => (
+  <p className="rounded-xl border border-[#C5A059] bg-[#C5A059]/10 px-3 py-2 text-[11px] leading-relaxed text-amber-100">{HIGHER_COST_NOTE}</p>
+);
+
+const TimberSizeCard: React.FC<{ id: TimberItemId; size: TimberSizeChoice; onChange: (size: TimberSizeChoice) => void }> = ({ id, size, onChange }) => {
+  const options = TIMBER_SIZE_OPTIONS[id];
+  const limits = TIMBER_LIMITS[id];
+  const label = id.split('_').join(' ');
+  return (
+    <div className="rounded-2xl border border-white/10 bg-[#1C1F25] p-3 space-y-2">
+      <p className="text-xs font-semibold text-stone-200 capitalize">{label.split('_').join(' ')}</p>
+      <SizeBandPicker
+        options={options.map((option) => ({ band: option.band as SizeBand, label: option.label }))}
+        selected={size.band as SizeBand}
+        onSelect={(band) => onChange(timberSizeFromBand(id, band as TimberSizeBand))}
+      />
+      <p className="text-[10px] text-stone-500 leading-relaxed">{options.find((option) => option.band === size.band)?.detail}</p>
+      {size.band === 'custom' && (
+        <TimberCustomFields id={id} size={size} limits={limits} onChange={onChange} />
+      )}
+    </div>
+  );
+};
+
+const TimberCustomFields: React.FC<{
+  id: TimberItemId;
+  size: TimberSizeChoice;
+  limits: (typeof TIMBER_LIMITS)[TimberItemId];
+  onChange: (size: TimberSizeChoice) => void;
+}> = ({ id, size, limits, onChange }) => {
+  const apply = (patch: Partial<TimberSizeChoice>) => onChange({ ...size, ...patch, band: 'custom' });
+  if (id === 'pergola' || id === 'gazebo') {
+    return (
+      <div className="grid grid-cols-2 gap-2">
+        <TimberMeasure label="Width (ft)" value={size.widthFt ?? 12} min={limits.width?.[0] ?? 6} max={limits.width?.[1] ?? 40} onValid={(widthFt) => apply({ widthFt })} />
+        <TimberMeasure label="Length (ft)" value={size.lengthFt ?? 12} min={limits.length?.[0] ?? 6} max={limits.length?.[1] ?? 40} onValid={(lengthFt) => apply({ lengthFt })} />
+      </div>
+    );
+  }
+  if (id === 'privacy_screen') {
+    return (
+      <div className="grid grid-cols-2 gap-2">
+        <TimberMeasure label="Length (ft)" value={size.lengthFt ?? 16} min={limits.length?.[0] ?? 4} max={limits.length?.[1] ?? 80} onValid={(lengthFt) => apply({ lengthFt })} />
+        <TimberMeasure label="Height (ft)" value={size.heightFt ?? 6} min={limits.height?.[0] ?? 4} max={limits.height?.[1] ?? 8} onValid={(heightFt) => apply({ heightFt })} />
+      </div>
+    );
+  }
+  if (id === 'timber_steps') {
+    return <TimberMeasure label="Number of steps" value={size.count ?? 5} min={limits.count?.[0] ?? 1} max={limits.count?.[1] ?? 30} onValid={(count) => apply({ count })} />;
+  }
+  return <TimberMeasure label="Length (ft)" value={size.lengthFt ?? 6} min={limits.length?.[0] ?? 3} max={limits.length?.[1] ?? 20} onValid={(lengthFt) => apply({ lengthFt })} />;
+};
+
+const TimberMeasure: React.FC<{ label: string; value: number; min: number; max: number; onValid: (value: number) => void }> = ({ label, value, min, max, onValid }) => {
+  const [text, setText] = useState(String(value));
+  const [error, setError] = useState<string | null>(null);
+  const [focused, setFocused] = useState(false);
+  useEffect(() => {
+    if (!focused) setText(String(value));
+  }, [value, focused]);
+  const commit = () => {
+    setFocused(false);
+    const parsed = parseTimberMeasure(text, min, max, label.replace(/\(.*\)/, '').trim().toLowerCase());
+    if (parsed.error || parsed.value == null) {
+      setError(parsed.error ?? `Enter a ${label.toLowerCase()}.`);
+      return;
+    }
+    setError(null);
+    setText(String(parsed.value));
+    if (parsed.value !== value) onValid(parsed.value);
+  };
+  return (
+    <label className="block">
+      <span className="text-[11px] text-stone-400 uppercase tracking-wider">{label}</span>
+      <input
+        type="text"
+        inputMode="decimal"
+        value={text}
+        aria-invalid={error ? true : undefined}
+        onFocus={() => setFocused(true)}
+        onChange={(event) => {
+          setText(event.target.value);
+          setError(null);
+        }}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') event.currentTarget.blur();
+        }}
+        className={`mt-1.5 w-full bg-[#21252D] border rounded-xl px-3 py-2.5 text-sm ${error ? 'border-red-500' : 'border-white/10'}`}
+      />
+      {error && <span className="mt-1 block text-[11px] text-red-300">{error}</span>}
+    </label>
+  );
 };
 
 const NumberField: React.FC<{ label: string; value: number; min: number; max: number; onChange: (value: number) => void }> = ({ label, value, min, max, onChange }) => {

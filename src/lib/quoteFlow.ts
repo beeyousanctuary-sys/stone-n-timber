@@ -1,4 +1,5 @@
 import { computeCommission, dollarsToCents } from './commissionMath.ts';
+import { canonicalSiteOrigin, PUBLISHED_SITE_ORIGIN, rewriteSiteUrl } from './publishedSite.ts';
 
 /** Inbox to booked. Admin approval sits between a quote and a deposit. */
 export const QUOTE_STATUSES = ['new', 'assigned', 'quoted', 'approved', 'booked'] as const;
@@ -54,7 +55,7 @@ export function depositComesOff(depositLabel: string): string {
 
 export const MASON_ESTIMATE_NOTE = 'This is an estimate for the client; the final price is set after your site walkthrough.';
 
-export const PARTNER_TERMS = 'I agree that, in exchange for this referred client, Stone & Timber receives 6% of the final contract price (3% if I referred the client myself), payable when the client signs.';
+export const PARTNER_TERMS = 'I agree that, in exchange for this referred client, Stone & Timber Marketplace receives 6% of the final contract price (3% if I referred the client myself), payable when the client signs.';
 
 export function quoteClosedMessage(status: string): string {
   if (status === 'approved' || status === 'approved_by_mason' || status === 'accepted_by_client') {
@@ -153,8 +154,8 @@ function isLocalOrigin(value: string): boolean {
 
 /** Magic-link return URL. The page the person is on is already allowed by Supabase. A different configured origin is used only from localhost. */
 export function authRedirect(path: string, origins?: { configured?: string; pageOrigin?: string }): string {
-  const configured = String(origins?.configured ?? import.meta.env.VITE_APP_ORIGIN ?? '').replace(/\/$/, '');
-  const page = String(origins?.pageOrigin ?? (typeof window !== 'undefined' ? window.location.origin : '')).replace(/\/$/, '');
+  const configured = canonicalSiteOrigin(origins?.configured ?? import.meta.env.VITE_APP_ORIGIN ?? '');
+  const page = canonicalSiteOrigin(origins?.pageOrigin ?? (typeof window !== 'undefined' ? window.location.origin : ''));
   const origin = page && !isLocalOrigin(page)
     ? page
     : configured && !isLocalOrigin(configured)
@@ -171,9 +172,10 @@ export function parseAllowlist(raw: string): string[] {
 
 /** Absolute link for the admin to copy. Prefer a server URL, then VITE_APP_ORIGIN, then this page's origin. */
 export function absoluteAppLink(path: string, serverUrl?: string): string {
-  if (serverUrl && /^https?:\/\//.test(serverUrl)) return serverUrl;
-  const configured = String(import.meta.env.VITE_APP_ORIGIN ?? '').replace(/\/$/, '');
-  const origin = configured || (typeof window !== 'undefined' ? window.location.origin : '');
+  if (serverUrl && /^https?:\/\//.test(serverUrl)) return rewriteSiteUrl(serverUrl);
+  const configured = canonicalSiteOrigin(import.meta.env.VITE_APP_ORIGIN ?? '');
+  const page = typeof window !== 'undefined' ? canonicalSiteOrigin(window.location.origin) : '';
+  const origin = configured || page || PUBLISHED_SITE_ORIGIN;
   return `${origin}${path.startsWith('/') ? path : `/${path}`}`;
 }
 
