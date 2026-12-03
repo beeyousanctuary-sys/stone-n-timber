@@ -38,7 +38,7 @@ export function masonCanQuote(status: string): boolean {
 }
 
 export const PROJECT_DEPOSIT_NAME = 'Project deposit — credited in full toward your build';
-export const PROJECT_DEPOSIT_LINE = 'Reserves your design and your local builder.';
+export const PROJECT_DEPOSIT_LINE = 'Reserves your design and your local builder. Credited in full toward your final build.';
 export const TRADES_TEAM_HEADING = 'Your local curated trades team';
 export const TRADES_TEAM_NOTE = 'Your tradespeople will call you soon. If not, you can reach them here.';
 export const DIRECT_PAY_NOTE = "The client pays you your quoted price directly. The client's reservation deposit is handled by Stone & Timber.";
@@ -52,12 +52,16 @@ export const DEPOSIT_ESTIMATE_NOTE = "Your local mason's price is an estimate. T
 
 export const PREPARING_QUOTE = 'Your local mason is preparing your quote';
 
-export function impliedDepositCopy(lowDollars: number, highDollars: number): string {
+export function impliedDepositAmount(lowDollars: number, highDollars: number): string {
   const low = depositForQuote(Math.round(lowDollars * 100)).depositCents;
   const high = depositForQuote(Math.round(highDollars * 100)).depositCents;
   const fmt = (cents: number) => `$${Math.round(cents / 100).toLocaleString('en-CA')}`;
   const range = low === high ? fmt(low) : `${fmt(low)} – ${fmt(high)}`;
-  return `Project deposit ${range} — credited in full toward your build. Reserves your design and your local builder.`;
+  return `Project deposit ${range}`;
+}
+
+export function impliedDepositCopy(lowDollars: number, highDollars: number): string {
+  return `${impliedDepositAmount(lowDollars, highDollars)}\n${PROJECT_DEPOSIT_LINE}`;
 }
 
 export function balanceHeading(count: number): string {

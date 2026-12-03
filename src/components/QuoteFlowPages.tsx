@@ -3,7 +3,7 @@ import { BrandLogo } from '@/components/BrandLogo';
 import { quoteWorkflow } from '@/services/quoteApi';
 import { supabase } from '@/lib/supabase';
 import { EmailSignIn } from '@/components/EmailSignIn';
-import { absoluteAppLink, balanceHeading, clientCanSeeQuote, DEPOSIT_ESTIMATE_NOTE, DIRECT_PAY_NOTE, isAdminEmail, leadStatusLabel, MANUAL_EMAIL_NOTE, MASON_ESTIMATE_NOTE, PARTNER_TERMS, PREPARING_QUOTE, PROJECT_DEPOSIT_LINE, PROJECT_DEPOSIT_NAME, quoteClosedMessage, quoteRequestHeading, SUPPORT_EMAIL, TRADES_TEAM_HEADING, TRADES_TEAM_NOTE, validContactEmail, validPhone } from '@/lib/quoteFlow';
+import { absoluteAppLink, balanceHeading, clientCanSeeQuote, DEPOSIT_ESTIMATE_NOTE, DIRECT_PAY_NOTE, isAdminEmail, leadStatusLabel, MANUAL_EMAIL_NOTE, MASON_ESTIMATE_NOTE, PARTNER_TERMS, PREPARING_QUOTE, PROJECT_DEPOSIT_LINE, quoteClosedMessage, quoteRequestHeading, SUPPORT_EMAIL, TRADES_TEAM_HEADING, TRADES_TEAM_NOTE, validContactEmail, validPhone } from '@/lib/quoteFlow';
 import { jobTypeLabel, PREVIEW_PLACEMENT_NOTE, type JobType } from '@/lib/pricing';
 
 interface LeadCard {
@@ -580,8 +580,7 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
         {lead.needsCustomReview && <p className="rounded-xl border border-[#C5A059] bg-[#C5A059]/10 px-3 py-2 text-[11px] leading-relaxed text-amber-100">Your budget range and render assume a basic ground-level layout. Raised areas, grade changes and custom add-ons are not included in the budget range or the image, and may cost more. Your connected tradesperson can discuss and price them with you.</p>}
         {quoteReady && lead.depositLabel && (
           <>
-            <p className="text-sm text-stone-100">{PROJECT_DEPOSIT_NAME}</p>
-            <p className="font-serif text-xl font-bold text-amber-200">{lead.depositLabel}</p>
+            <p className="font-serif text-xl font-bold text-amber-200">Project deposit {lead.depositLabel}</p>
             <p className="text-xs text-stone-400 leading-relaxed">{PROJECT_DEPOSIT_LINE}</p>
           </>
         )}

@@ -2,7 +2,7 @@
 // The browser sends the same fields and may attach a copy for a function
 // that has not been redeployed yet.
 
-import { paletteIsWarm, resolveStoneColour } from "./stoneColour.ts";
+import { paletteIsWarm, paletteLook, resolveStoneColour } from "./stoneColour.ts";
 
 export type PromptCraftMode = "stone" | "harmony" | "timber";
 export type PromptDesignMode = "auto" | "custom";
@@ -12,6 +12,7 @@ export interface PromptPiece {
   sqft: number;
   stoneLabel: string;
   colour: string;
+  stepCount?: number;
 }
 
 export interface ConceptPromptInput {
@@ -145,7 +146,7 @@ function placement(label: string, pieces: { label: string }[]): string {
     return "Build one low stone wall along the slope or the fence. Keep it under about 4 feet tall. Do not terrace the whole yard.";
   }
   if (key.includes("step")) {
-    return "Build one short flight where the ground changes. Do not wrap a patio around it unless the notes ask for one.";
+    return "Show 2 to 3 clearly visible stone steps (treads and risers, about 4 feet wide) going down from the house door, deck, or the nearest level change to the patio or yard. If the yard is flat, still place a short flight at the back door or along the patio edge so the steps are obvious in the frame. The steps must never be left out or hidden. Do not wrap a patio around them unless the notes ask for one.";
   }
   if (key.includes("fireplace")) {
     return "Build one outdoor fireplace against the house or the fence. Do not clad an entire wall unless the square footage needs it.";
@@ -178,6 +179,9 @@ function layoutRules(input: ConceptPromptInput, pieces: { label: string }[]): st
       ? "The patio sits adjacent to the house or the main exit, in the foreground, not against the back fence and not floating in the middle of the lawn."
       : "Do not add a patio unless one is listed.",
   ];
+  if (hasPiece(pieces, /step/i)) {
+    lines.push("STEPS ARE REQUIRED: 2 to 3 stone steps must be visible between the house door or deck and the patio or yard, even on flat ground. If the image has no steps, it is wrong.");
+  }
   if (hasPiece(pieces, /veneer/i)) {
     lines.push("Stone veneer covers only the named section of the house. Never clad the whole wall or façade. Leave the windows, doors, roof, and the siding outside that section unchanged. Do not pave the yard for the veneer.");
   }
@@ -212,6 +216,20 @@ function piecesOf(input: ConceptPromptInput): PromptPiece[] {
     stoneLabel: input.stoneLabel || "BC Basalt Flagstone",
     colour: resolveStoneColour(input.stoneLabel || "BC Basalt Flagstone").prompt,
   }];
+}
+
+/** Steps that "match the flagstone" take the colour of the paving they sit beside. */
+function resolvedPieces(input: ConceptPromptInput): (PromptPiece & { family: string })[] {
+  const base = piecesOf(input);
+  const paving = base.find((piece) => /patio|path/i.test(piece.label) && !/step/i.test(piece.label));
+  return base.map((piece) => {
+    if (piece.stoneLabel === "Match the flagstone" && paving) {
+      const resolved = resolveStoneColour(paving.stoneLabel, paving.colour);
+      return { ...piece, stoneLabel: `${paving.stoneLabel} (same flagstone as the ${paving.label})`, colour: resolved.prompt, family: resolved.family };
+    }
+    const resolved = resolveStoneColour(piece.stoneLabel, piece.colour);
+    return { ...piece, colour: resolved.prompt, family: resolved.family };
+  });
 }
 
 function buildIndoorConceptPrompt(input: ConceptPromptInput): string {
@@ -283,11 +301,9 @@ function buildIndoorConceptPrompt(input: ConceptPromptInput): string {
 
 export function buildConceptPrompt(input: ConceptPromptInput): string {
   if (input.setting === "indoor") return buildIndoorConceptPrompt(input);
-  const pieces = piecesOf(input).map((piece) => {
-    const resolved = resolveStoneColour(piece.stoneLabel, piece.colour);
-    return { ...piece, colour: resolved.prompt, family: resolved.family };
-  });
-  const warm = paletteIsWarm(input.palette) || (pieces.some((piece) => piece.family === "warm") && !pieces.some((piece) => piece.family === "dark"));
+  const pieces = resolvedPieces(input);
+  const look = paletteLook(input.palette);
+  const warm = look?.override ? false : paletteIsWarm(input.palette) || (pieces.some((piece) => piece.family === "warm") && !pieces.some((piece) => piece.family === "dark"));
   const stoneOnly = input.timberAccents.length === 0;
   const accentBlock = stoneOnly
     ? "TIMBER: Do not add a pergola, gazebo, deck, cedar screen, timber stairs, or timber bench. This project is stone only."
@@ -301,8 +317,12 @@ export function buildConceptPrompt(input: ConceptPromptInput): string {
       ? `- ${piece.label}: one masonry fire pit in ${piece.stoneLabel}, set on the patio. Do not pave a separate pad around it. ${placement(piece.label, pieces)}`
       : veneer
         ? `- ${piece.label}: about ${sqft} square feet of thin stone veneer in ${piece.stoneLabel}. This is cladding on the house, not a patio. ${placement(piece.label, pieces)}`
-        : `- ${piece.label}: about ${sqft} square feet in ${piece.stoneLabel}. ${footprintSentence(sqft, piece.label)} ${placement(piece.label, pieces)}`;
-    const lock = piece.family === "dark" && !warm
+        : /step/i.test(piece.label)
+          ? `- ${piece.label}: a short flight of steps (about ${sqft} square feet of treads and risers is estimated) in ${piece.stoneLabel}. Show at least 2 to 3 steps clearly. ${placement(piece.label, pieces)}`
+          : `- ${piece.label}: about ${sqft} square feet in ${piece.stoneLabel}. ${footprintSentence(sqft, piece.label)} ${placement(piece.label, pieces)}`;
+    const lock = look?.override
+      ? look.colour
+      : piece.family === "dark" && !warm
       ? `If that colour is dark charcoal or nearly black, keep it dark charcoal, almost black. Do not lighten it to a medium grey or a pale grey.`
       : warm
         ? `No dark grey, charcoal, or black stone on this piece.`
@@ -312,11 +332,16 @@ export function buildConceptPrompt(input: ConceptPromptInput): string {
       `  COLOUR LOCK: The ${piece.label} is ${piece.stoneLabel}. Every stone in this piece is ${piece.colour}. ${lock}`,
     ].join("\n");
   });
-  const colourLine = warm
-    ? "COLOUR: Warm buff palette. The patio, pathway, and fire pit are warm golden buff, tan and brown, with mica sparkle where the stone is mica sandstone. No dark grey, charcoal, or black stone."
+  const familyColourLine = warm
+    ? "Warm buff palette. The patio, pathway, and fire pit are warm golden buff, tan and brown, with mica sparkle where the stone is mica sandstone. No dark grey, charcoal, or black stone."
     : pieces.some((piece) => piece.family === "dark")
-      ? "COLOUR: Hold the named stone colour. A dark charcoal patio stays nearly black, not a lighter grey."
-      : "COLOUR: Hold the named stone colour on every piece. Do not substitute a different colour family.";
+      ? "Hold the named stone colour. A dark charcoal patio stays nearly black, not a lighter grey."
+      : "Hold the named stone colour on every piece. Do not substitute a different colour family.";
+  const colourLine = look?.override
+    ? `COLOUR: ${look.colour} This applies to every stone piece, including steps, walls and veneer, whichever stone name is listed.`
+    : look
+      ? `COLOUR: ${look.colour} ${familyColourLine}`
+      : `COLOUR: ${familyColourLine}`;
   const overlapNote = hasPiece(pieces, /patio/i) && hasPiece(pieces, /path/i)
     ? "The pathway is its own walk. Do not add extra stone along the patio edge, and do not merge the path into a larger patio."
     : "";
@@ -354,6 +379,31 @@ export function buildConceptPrompt(input: ConceptPromptInput): string {
   ].filter((line) => line !== undefined).join("\n");
 }
 
+const FEATURE_WORDS: [RegExp, string][] = [
+  [/step/i, "stone steps (2 to 3 visible treads and risers)"],
+  [/kitchen/i, "the outdoor kitchen island"],
+  [/fireplace/i, "the outdoor fireplace"],
+  [/fire(?!place)/i, "the fire pit"],
+  [/garden|bed/i, "the stone garden beds"],
+  [/wall/i, "the low stone retaining wall"],
+  [/path/i, "the stone pathway"],
+  [/patio/i, "the stone patio"],
+];
+
+/** Every selected stone feature, so the checker can send back a render that left one out. */
+export function requiredFeatures(input: ConceptPromptInput): string[] {
+  const found: string[] = [];
+  for (const piece of piecesOf(input)) {
+    const hit = FEATURE_WORDS.find(([pattern]) => pattern.test(piece.label));
+    if (hit && !found.includes(hit[1])) found.push(hit[1]);
+  }
+  for (const accent of input.timberAccents) {
+    const label = ACCENT_LABEL[accent] ?? accent;
+    if (!found.includes(label)) found.push(label);
+  }
+  return found;
+}
+
 export function buildScopeCritiquePrompt(input: ConceptPromptInput): string {
   if (input.setting === "indoor") {
     const pieces = piecesOf(input);
@@ -368,17 +418,17 @@ Fail if the fireplace moved or grew into a new wall, if the room, furniture, flo
 Return JSON only:
 {"passed":true,"critique":"one sentence","missingAccents":[]}`;
   }
-  const pieces = piecesOf(input).map((piece) => {
-    const resolved = resolveStoneColour(piece.stoneLabel, piece.colour);
-    return { ...piece, colour: resolved.prompt, family: resolved.family };
-  });
+  const pieces = resolvedPieces(input);
+  const look = paletteLook(input.palette);
   const required = input.timberAccents.length > 0
     ? input.timberAccents.map((accent) => ACCENT_LABEL[accent] ?? accent).join(", ")
     : "none";
   const colours = pieces.map((piece) => `${piece.label} / ${piece.stoneLabel}: ${piece.colour}`).join("; ");
   const areas = pieces.map((piece) => `${piece.label} about ${Math.round(piece.sqft)} sq ft`).join(", ");
-  const warm = paletteIsWarm(input.palette) || (pieces.some((piece) => piece.family === "warm") && !pieces.some((piece) => piece.family === "dark"));
-  const colourRule = warm
+  const warm = look?.override ? false : paletteIsWarm(input.palette) || (pieces.some((piece) => piece.family === "warm") && !pieces.some((piece) => piece.family === "dark"));
+  const colourRule = look?.override
+    ? `${look.check} Set colourMatches to false when it does not.`
+    : warm
     ? "The dominant hardscape colour must match the warm family: golden buff, tan, honey, or brown. Dark grey, charcoal, or black stone is a failure. Set colourMatches to false when the stone reads charcoal or black."
     : pieces.some((piece) => piece.family === "dark")
       ? "A dark charcoal stone that looks medium or light grey is a failure. Set colourMatches to false when a dark stone was lightened."
@@ -392,6 +442,7 @@ The path must be a narrow strip about 4 feet wide with lawn or planting on both 
   const veneerCheck = hasPiece(pieces, /veneer/i)
     ? "Stone veneer must cover only the named section: a low base band, one entry or accent section, or the chimney or columns. Fail if the whole house wall or façade is clad. Windows, doors, the roof, and the siding outside that section must still match the original photo."
     : "";
+  const featureCheck = requiredFeatures(input);
   const structureCheck = [
     input.timberAccents.includes("pergola")
       ? "A pergola must be present on the new stone with an open slatted roof and sky between the rafters. Fail if it is missing or has a solid roof."
@@ -404,6 +455,9 @@ The path must be a narrow strip about 4 feet wide with lawn or planting on both 
       : "",
   ].filter(Boolean).join("\n");
 
+  const featureRule = featureCheck.length > 0
+    ? `REQUIRED FEATURES — each must be clearly visible in the edit: ${featureCheck.join("; ")}. List every one that is not visible in missingAccents (for example "stone steps") and set passed to false. Steps are the most often forgotten: look for 2 to 3 distinct treads and risers between the house door or deck and the patio or yard.`
+    : "";
   return `You are checking a backyard design concept. The first image is the original photo. The second image is the edit.
 The concept was supposed to add: ${areas}.
 Stone colour must match: ${colours}. ${colourRule}
@@ -415,6 +469,7 @@ Pass only if the new stone matches those areas, the dominant hardscape colour ma
 Fail if the yard was paved wall to wall, if the whole house façade was clad in stone, if the house, fence, trees, sky, or chairs were changed, if extra plants, paths, or structures were added, if a stone apron or pad was added around a fire pit that already sits on a patio, if a stone base was added for a timber bench, if a required timber piece is missing, if a pergola or gazebo stands on bare soil, or if the stone colour is clearly wrong.
 ${pathCheck}
 ${veneerCheck}
+${featureRule}
 ${structureCheck}
 
 Return JSON only:

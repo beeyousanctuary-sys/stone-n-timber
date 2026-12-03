@@ -10,7 +10,7 @@ import {
   type TimberType, type TimberTone, type KitchenLayout, type CountertopType, type ProjectSetting,
   type CeilingHeight, type IndoorStoneStyle, type HearthKind, type FireboxKind, type MantelStyle,
   STONE_JOBS, TIMBER_ACCENTS, INDOOR_TIMBER_ACCENTS, SIZE_OPTIONS, PALETTES, OFFERED_CRAFT_MODES,
-  stonesForJob, stonesForIndoorStyle, stoneRate, scopeFromBand, ceilingSqft, sqftForSteps, sqftForWall, sqftForBeds, sqftForKitchen,
+  KITCHEN_INSERTS_NOTE, stonesForJob, stonesForIndoorStyle, stoneRate, scopeFromBand, ceilingSqft, sqftForSteps, sqftForWall, sqftForBeds, sqftForKitchen,
   comfortBudgetsFor, INDOOR_SCOPE_NOTE, INDOOR_PHOTO_GUIDANCE,
   INDOOR_STONE_STYLES, HEARTH_KINDS, MANTEL_STYLES, FIREBOX_KINDS, CEILING_HEIGHTS,
   MANTEL_OPTIONS, HEARTH_OPTIONS, KITCHEN_LAYOUT_OPTIONS, COUNTERTOP_OPTIONS, TIMBER_OPTIONS,
@@ -19,8 +19,8 @@ import {
   defaultTimberSize, isTimberItem, parseTimberMeasure, timberSizeFromBand, TIMBER_FINISH_NOTE, TIMBER_LIMITS, TIMBER_SIZE_OPTIONS,
   type TimberItemId, type TimberSizeBand, type TimberSizeChoice,
 } from '@/lib/timberSizes';
-import { HIGHER_COST_NOTE, NOTES_HELPER, NOTES_LABEL, notesNeedCustomReview } from '@/lib/customReview';
-import { VENEER_AREAS, VENEER_PHOTO_NOTE } from '@/lib/houseVeneer';
+import { HIGHER_COST_NOTE, SPECIAL_MATERIAL_NOTE, NOTES_HELPER, NOTES_LABEL, notesNeedCustomReview } from '@/lib/customReview';
+import { VENEER_AREAS, VENEER_PHOTO_NOTE, VENEER_SEPARATE_QUOTE_NOTE } from '@/lib/houseVeneer';
 
 export interface HomeownerFormProps {
   setting: ProjectSetting;
@@ -106,6 +106,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
     onGenerate, canGenerate, genError, sharedVisit,
   } = props;
   const [showStones, setShowStones] = useState(false);
+  const veneerMixed = projects.some((project) => project.job === 'house_veneer') && projects.length > 1;
   const indoor = setting === 'indoor';
   const jobChoices = STONE_JOBS.filter((job) => (job.place ?? 'outdoor') === setting);
   const accentChoices = indoor ? INDOOR_TIMBER_ACCENTS : TIMBER_ACCENTS;
@@ -292,6 +293,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
               </select>
             </div>
           )}
+          {timberAccents.length > 0 && <p className="text-[11px] text-stone-400 leading-relaxed">{SPECIAL_MATERIAL_NOTE}</p>}
           {timberAccents.length === 0 && <p className="text-[11px] text-amber-300">{indoor ? 'Choose a timber mantel, or switch to Stone only.' : 'Choose a timber accent, or switch to Stone only.'}</p>}
         </Section>
       )}
@@ -332,6 +334,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
         <button type="button" onClick={() => setShowStones((open) => !open)} className="text-[11px] text-amber-300 underline underline-offset-2">
           {showStones ? 'Hide the stone list' : 'Prefer a specific stone?'}
         </button>
+        <p className="text-[11px] text-stone-400 leading-relaxed">{SPECIAL_MATERIAL_NOTE}</p>
       </Section>
 
       <Section title="Comfortable budget" icon={<Ruler size={14} className="text-amber-500" />}>
@@ -349,9 +352,10 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
       <Section title={NOTES_LABEL} icon={<Hammer size={14} className="text-amber-500" />}>
         <p className="text-[11px] text-stone-400 leading-relaxed -mt-1">{NOTES_HELPER}</p>
         {projects.some((project) => project.job === 'house_veneer') && <p className="text-[11px] text-amber-200 leading-relaxed">{VENEER_PHOTO_NOTE}</p>}
+        {veneerMixed && <p className="text-[11px] text-amber-200 leading-relaxed">{VENEER_SEPARATE_QUOTE_NOTE}</p>}
         <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3}
           className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none resize-y"
-          placeholder="Optional" />
+          placeholder={veneerMixed ? 'Suggestion: please quote the stone veneer separately from the other work.' : 'Optional'} />
         {(notesNeedCustomReview(notes) || projects.some((project) => project.job === 'house_veneer' && project.band === 'custom')) && <HigherCostNote />}
       </Section>
 
@@ -436,6 +440,8 @@ const ProjectSizeCard: React.FC<{
         </div>
       )}
       <SizeBandPicker options={options} selected={project.band} onSelect={chooseBand} />
+      {project.job === 'outdoor_kitchen' && <p className="text-[11px] text-amber-200 leading-relaxed">{KITCHEN_INSERTS_NOTE}</p>}
+      {project.job === 'stone_steps' && <p className="text-[11px] text-stone-400 leading-relaxed">Steps match your flagstone unless you choose concrete.</p>}
       <p className="text-[10px] text-stone-500 leading-relaxed">{options.find((option) => option.band === project.band)?.detail}</p>
       {indoorFace && project.band === 'l' && setCeiling && (
         <div className="grid grid-cols-4 gap-1.5">
@@ -479,7 +485,7 @@ const ProjectSizeCard: React.FC<{
       {project.band === 'custom' && (
         <CustomSize project={project} updateProject={updateProject} />
       )}
-      {(showStones || project.job === 'house_veneer') && (
+      {(showStones || project.job === 'house_veneer' || project.job === 'stone_steps') && (
         <div className="grid grid-cols-2 gap-2 pt-1">
           {stonesForJob(project.job).map((stone) => (
             <button key={stone.id} type="button" onClick={() => updateProject(project.job, { stone: stone.id, stoneLocked: true })}

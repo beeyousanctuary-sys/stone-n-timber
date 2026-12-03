@@ -87,8 +87,8 @@ export type StoneType =
   | 'Slate Ledger Veneer'
   | 'Granite Thin Veneer'
   | 'Cultured Stone Veneer'
-  | 'Basalt Slab Treads'
-  | 'Granite Slab Treads'
+  | 'Match the flagstone'
+  | 'Concrete'
   | 'BC Fieldstone Veneer'
   | 'Rundle Thin Veneer'
   | 'Granite Hearth Slab';
@@ -145,7 +145,7 @@ export const STONE_JOBS: StoneJobInfo[] = [
   { id: 'stone_steps', label: 'Stone steps', sizeLabel: 'Tread area', sizeHint: 'Treads and risers. A short run of about four steps is 40 sq ft.', defaultSqft: 40 },
   { id: 'firepit', label: 'Fire pit', sizeLabel: 'Surround pad', sizeHint: 'Only priced when there is no patio. With a patio, the pit sits on that patio and this size is not added again.', defaultSqft: 80 },
   { id: 'garden_beds', label: 'Garden beds', sizeLabel: 'Bed wall face', sizeHint: 'Stone face of the beds, not the planting soil.', defaultSqft: 48 },
-  { id: 'outdoor_kitchen', label: 'Outdoor kitchen', sizeLabel: 'Stone veneer', sizeHint: 'Stone on the island. The grill, frame, and counter are included.', defaultSqft: 45 },
+  { id: 'outdoor_kitchen', label: 'Outdoor kitchen', sizeLabel: 'Stone veneer', sizeHint: 'Stone on the island. Stone/timber build only — grill, fridge and appliance inserts not included.', defaultSqft: 45 },
   { id: 'fireplace', label: 'Outdoor fireplace', sizeLabel: 'Stone face', sizeHint: 'An outdoor fireplace in the yard. The firebox is included. 60 sq ft is one fireplace, not a whole wall.', defaultSqft: 60 },
   { id: 'indoor_fireplace', label: 'Fireplace reface', sizeLabel: 'Stone surround', sizeHint: 'The stone on the existing fireplace only. Small is the insert surround. Large is a floor-to-ceiling wall.', defaultSqft: 65, place: 'indoor' },
   { id: 'indoor_hearth', label: 'Hearth', sizeLabel: 'Hearth slab', sizeHint: 'A stone slab at the floor. It does not include the firebox.', defaultSqft: 18, place: 'indoor' },
@@ -265,6 +265,7 @@ export interface SizeOption {
 const BED_FACE_PER_LF = 1.5;
 /** Tread plus riser for one 4-foot-wide step. */
 const SQFT_PER_STEP = 8;
+export const KITCHEN_INSERTS_NOTE = 'Stone/timber build only — grill, fridge and appliance inserts not included.';
 /** Veneer on an outdoor kitchen, per foot of island. */
 const KITCHEN_VENEER_PER_FT = 5.5;
 
@@ -425,7 +426,6 @@ const PREMIUM_STONES = new Set<StoneType>([
   'Haddington Island Ashlar',
   'Coastal Granite',
   'Granite Thin Veneer',
-  'Granite Slab Treads',
 ]);
 
 /** Cheapest first. Premium stones are used when the comfortable budget reaches $30k. */
@@ -434,7 +434,7 @@ const PALETTE_STONES: Record<PaletteId, Record<StoneUse, StoneType[]>> = {
     flagstone: ['BC Basalt Flagstone'],
     wall: ['BC Basalt Wall Rock', 'Coastal Granite'],
     veneer: ['Basalt Thin Veneer', 'Granite Thin Veneer'],
-    tread: ['Basalt Slab Treads', 'Granite Slab Treads'],
+    tread: ['Match the flagstone'],
     indoor_veneer: ['Basalt Thin Veneer', 'Slate Ledger Veneer'],
     hearth: ['Granite Hearth Slab'],
   },
@@ -442,7 +442,7 @@ const PALETTE_STONES: Record<PaletteId, Record<StoneUse, StoneType[]>> = {
     flagstone: ['Mica Sandstone Flagstone', 'Rundle Flagstone', 'Haddington Island Flagstone'],
     wall: ['BC Fieldstone & River Rock', 'Haddington Island Ashlar'],
     veneer: ['Cultured Stone Veneer'],
-    tread: ['Basalt Slab Treads'],
+    tread: ['Match the flagstone'],
     indoor_veneer: ['Rundle Thin Veneer', 'BC Fieldstone Veneer'],
     hearth: ['Granite Hearth Slab'],
   },
@@ -450,7 +450,7 @@ const PALETTE_STONES: Record<PaletteId, Record<StoneUse, StoneType[]>> = {
     flagstone: ['San Juan Slate Flagstone'],
     wall: ['BC Basalt Wall Rock', 'Coastal Granite'],
     veneer: ['Slate Ledger Veneer', 'Granite Thin Veneer'],
-    tread: ['Basalt Slab Treads', 'Granite Slab Treads'],
+    tread: ['Match the flagstone'],
     indoor_veneer: ['Slate Ledger Veneer', 'Basalt Thin Veneer'],
     hearth: ['Granite Hearth Slab'],
   },
@@ -458,7 +458,7 @@ const PALETTE_STONES: Record<PaletteId, Record<StoneUse, StoneType[]>> = {
     flagstone: ['Mica Sandstone Flagstone', 'Rundle Flagstone', 'BC Basalt Flagstone'],
     wall: ['BC Fieldstone & River Rock', 'BC Basalt Wall Rock'],
     veneer: ['Cultured Stone Veneer', 'Slate Ledger Veneer'],
-    tread: ['Basalt Slab Treads', 'Granite Slab Treads'],
+    tread: ['Match the flagstone'],
     indoor_veneer: ['BC Fieldstone Veneer', 'Rundle Thin Veneer', 'Slate Ledger Veneer'],
     hearth: ['Granite Hearth Slab'],
   },
@@ -466,7 +466,7 @@ const PALETTE_STONES: Record<PaletteId, Record<StoneUse, StoneType[]>> = {
     flagstone: ['San Juan Slate Flagstone', 'Haddington Island Flagstone'],
     wall: ['BC Basalt Wall Rock', 'Haddington Island Ashlar'],
     veneer: ['Slate Ledger Veneer', 'Granite Thin Veneer'],
-    tread: ['Basalt Slab Treads', 'Granite Slab Treads'],
+    tread: ['Match the flagstone'],
     indoor_veneer: ['Slate Ledger Veneer', 'Basalt Thin Veneer'],
     hearth: ['Granite Hearth Slab'],
   },
@@ -558,8 +558,15 @@ export function stonesForJob(job: StoneJob): StoneRate[] {
   return STONE_RATES.filter((stone) => stone.use === use);
 }
 
+/** Saved leads from before the step options were simplified. */
+const LEGACY_STONE_NAMES: Record<string, StoneType> = {
+  'Basalt Slab Treads': 'Match the flagstone',
+  'Granite Slab Treads': 'Match the flagstone',
+};
+
 export function stoneRate(id: StoneType): StoneRate {
-  return STONE_RATES.find((stone) => stone.id === id) ?? STONE_RATES[0];
+  const key = (LEGACY_STONE_NAMES[id as string] ?? id) as StoneType;
+  return STONE_RATES.find((stone) => stone.id === key) ?? STONE_RATES[0];
 }
 
 export const STONE_OPTIONS: { label: StoneType; thumbnail: string }[] = STONE_RATES.map((stone) => ({
@@ -928,8 +935,8 @@ function scopeLines(scope: ProjectScope, input: EstimateInput): RangeLine[] {
     const [veneerLow, veneerHigh] = areaBand(sqft, rate.low, rate.high, false);
     const wide = (scope.lengthFt ?? 0) >= 12 || input.kitchenLayout === L_KITCHEN;
     lines.push({
-      label: 'Grill, frame, and counter',
-      detail: wide ? 'L-shaped kitchen with bar seating' : (scope.lengthFt ? `${scope.lengthFt} ft island` : input.kitchenLayout),
+      label: 'Island frame, base, and counter',
+      detail: `${wide ? 'L-shaped kitchen with bar seating' : (scope.lengthFt ? `${scope.lengthFt} ft island` : input.kitchenLayout)}. ${KITCHEN_INSERTS_NOTE}`,
       low: kitLow,
       high: kitHigh,
       trade: 'stone',

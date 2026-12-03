@@ -30,8 +30,8 @@ export const STONE_RATE_NUMBERS: StoneRateNumbers[] = [
   { id: 'Slate Ledger Veneer', use: 'veneer', thumbnail: '/stones/slate-veneer.jpg', note: 'Thin slate ledges for a surround.', low: 46, high: 76 },
   { id: 'Granite Thin Veneer', use: 'veneer', thumbnail: '/stones/granite-veneer.jpg', note: 'Thin speckled granite face.', low: 52, high: 84 },
   { id: 'Cultured Stone Veneer', use: 'veneer', thumbnail: '/stones/cultured-veneer.jpg', note: 'Manufactured veneer from building suppliers. Cladding only, not a structural wall.', low: 36, high: 58 },
-  { id: 'Basalt Slab Treads', use: 'tread', thumbnail: '/stones/basalt-treads.jpg', note: 'Thick sawn basalt treads. Yards cut steps and risers from the same basalt.', low: 90, high: 135 },
-  { id: 'Granite Slab Treads', use: 'tread', thumbnail: '/stones/granite-treads.jpg', note: 'Thick speckled granite treads.', low: 95, high: 145 },
+  { id: 'Match the flagstone', use: 'tread', thumbnail: '/stones/basalt-treads.jpg', note: 'Steps cut from the same flagstone as your patio or path, so everything matches.', low: 90, high: 135 },
+  { id: 'Concrete', use: 'tread', thumbnail: '/stones/concrete-steps.jpg', note: 'Poured or precast concrete steps. A little less than stone.', low: 75, high: 115 },
   { id: 'BC Fieldstone Veneer', use: 'indoor_veneer', thumbnail: '/stones/river-rock.jpg', note: 'Thin fieldstone veneer for an indoor fireplace wall.', low: 55, high: 85 },
   { id: 'Rundle Thin Veneer', use: 'indoor_veneer', thumbnail: '/stones/rundle-flagstone.jpg', note: 'Thin buff Rundle ledges for an indoor surround.', low: 48, high: 78 },
   { id: 'Granite Hearth Slab', use: 'hearth', thumbnail: '/stones/granite-treads.jpg', note: 'A sawn granite slab for an indoor hearth.', low: 0, high: 0 },
@@ -50,7 +50,7 @@ export const TIMBER_STEP_RATE = { low: 400, high: 750 } as const;
 
 export const FIXED_ALLOWANCES = {
   firepit: [3200, 6400],
-  kitchen: [8500, 15500],
+  kitchen: [6500, 12000],
   kitchenReturn: [2000, 3500],
   fireplace: [6500, 12000],
   outdoorMantel: [900, 1600],

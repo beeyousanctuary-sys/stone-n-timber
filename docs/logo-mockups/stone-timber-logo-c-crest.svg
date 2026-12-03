@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 300" width="960" height="300" role="img" aria-label="Stone &amp; Timber — Masonry &amp; Architectural Wood">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E6C98A"/><stop offset=".5" stop-color="#C5A059"/><stop offset="1" stop-color="#8F6B33"/></linearGradient></defs>
+  <rect width="960" height="300" fill="#0B0B0C"/>
+  <g transform="translate(150 150)">
+    <path d="M0 -112 L96 -56 V56 L0 112 L-96 56 V-56 Z" fill="none" stroke="url(#g)" stroke-width="2"/>
+    <path d="M0 -102 L88 -51 V51 L0 102 L-88 51 V-51 Z" fill="none" stroke="url(#g)" stroke-width="0.7" opacity=".7"/>
+    <text y="58" text-anchor="middle" font-family="'Marcellus','Cinzel',Georgia,serif" font-size="170" fill="url(#g)">S</text>
+    <text y="34" text-anchor="middle" font-family="'Marcellus','Cinzel',Georgia,serif" font-size="92" fill="#F1E3BF" stroke="#0B0B0C" stroke-width="7" paint-order="stroke">T</text>
+  </g>
+  <text x="300" y="140" font-family="'Marcellus','Cinzel',Georgia,serif" font-size="60" letter-spacing="8" fill="#F1E3BF">STONE <tspan fill="#C5A059">&amp;</tspan> TIMBER</text>
+  <g stroke="url(#g)" stroke-width="1"><line x1="304" y1="170" x2="520" y2="170"/><line x1="680" y1="170" x2="900" y2="170"/></g>
+  <rect x="592" y="165" width="10" height="10" transform="rotate(45 597 170)" fill="url(#g)"/>
+  <text x="304" y="214" font-family="'Marcellus SC','Marcellus',Georgia,serif" font-size="20" letter-spacing="8" fill="#C5A059">MASONRY &amp; ARCHITECTURAL WOOD</text>
+</svg>
