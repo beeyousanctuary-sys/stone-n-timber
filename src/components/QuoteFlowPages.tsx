@@ -146,7 +146,6 @@ function Shell({ children }: { children: React.ReactNode }) {
         <div className="flex justify-center"><BrandLogo centered /></div>
       </header>
       <main className="max-w-xl mx-auto px-4 pt-6 space-y-5">{children}</main>
-      <footer className="mx-auto max-w-xl px-4 py-8 text-center text-[11px] text-stone-500">Stone & Timber Marketplace</footer>
     </div>
   );
 }

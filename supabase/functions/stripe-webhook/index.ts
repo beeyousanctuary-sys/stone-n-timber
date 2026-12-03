@@ -12,7 +12,7 @@ async function sendMail(to: string[], subject: string, html: string) {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      from: Deno.env.get("MAIL_FROM") || "Stone & Timber Marketplace <onboarding@resend.dev>",
+      from: Deno.env.get("MAIL_FROM") || "Stone & Timber <onboarding@resend.dev>",
       to,
       reply_to: Deno.env.get("MAIL_REPLY_TO") || "stoneandtimbermarketplace@gmail.com",
       subject,

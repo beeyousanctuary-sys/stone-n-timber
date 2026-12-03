@@ -55,7 +55,7 @@ export function depositComesOff(depositLabel: string): string {
 
 export const MASON_ESTIMATE_NOTE = 'This is an estimate for the client; the final price is set after your site walkthrough.';
 
-export const PARTNER_TERMS = 'I agree that, in exchange for this referred client, Stone & Timber Marketplace receives 6% of the final contract price (3% if I referred the client myself), payable when the client signs.';
+export const PARTNER_TERMS = 'I agree that, in exchange for this referred client, Stone & Timber receives 6% of the final contract price (3% if I referred the client myself), payable when the client signs.';
 
 export function quoteClosedMessage(status: string): string {
   if (status === 'approved' || status === 'approved_by_mason' || status === 'accepted_by_client') {

@@ -115,7 +115,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
     <>
       {sharedVisit && (
         <div className="rounded-2xl border border-amber-500/30 bg-amber-950/30 px-4 py-3 text-sm text-amber-100">
-          Someone shared a Stone &amp; Timber Marketplace design. Upload your own yard and design yours.
+          Someone shared a Stone &amp; Timber design. Upload your own yard and design yours.
         </div>
       )}
 

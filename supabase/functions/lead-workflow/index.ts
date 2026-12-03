@@ -306,10 +306,10 @@ Deno.serve(async (req: Request) => {
           carpenter_email: carpenter || null,
         });
         const link = `${origin}/quote/${updated.quote_token}`;
-        const html = `<h2>A Stone &amp; Timber Marketplace lead is ready for your price</h2>
+        const html = `<h2>A Stone &amp; Timber lead is ready for your price</h2>
           <p>Review the brief and send your quote in the app. Please do not reply to this email.</p>
           <p><a href="${link}">Open the quote</a></p>`;
-        const mail = await sendMail({ to: [mason, carpenter].filter(Boolean), subject: "Quote request from Stone & Timber Marketplace", html });
+        const mail = await sendMail({ to: [mason, carpenter].filter(Boolean), subject: "Quote request from Stone & Timber", html });
         return json({
           lead: await present(updated, "admin", origin),
           quoteUrl: link,
