@@ -136,6 +136,7 @@ export interface PrefSource {
   firebox?: unknown;
   existingFire?: unknown;
   mantelStyle?: unknown;
+  stepsOmitted?: unknown;
 }
 
 function text(value: unknown): string {
@@ -317,6 +318,9 @@ export function materialPrefsForLead(source: PrefSource): Record<string, string>
       lines["Hearth"] = text(source.hearthType);
     }
   }
+  if (source.stepsOmitted === true) {
+    lines["Steps"] = "Steps placement to confirm on site";
+  }
   const palette = text(source.palette);
   if (!blank(palette)) lines["Palette"] = PALETTE_LABEL[palette] ?? palette;
   else if (!blank(source.colorProfile)) lines["Palette"] = text(source.colorProfile);
@@ -413,6 +417,7 @@ export function briefForLead(
   }
   if (typeof source.needsCustomReview === "boolean") brief.needsCustomReview = source.needsCustomReview;
   if (typeof source.clientRequestedChanges === "boolean") brief.clientRequestedChanges = source.clientRequestedChanges;
+  if (source.stepsOmitted === true) brief.stepsOmitted = true;
   if (jobs.has("outdoor_kitchen")) {
     if (keep(source.kitchenLayout)) brief.kitchenLayout = text(source.kitchenLayout);
     if (keep(source.countertopType)) brief.countertopType = text(source.countertopType);

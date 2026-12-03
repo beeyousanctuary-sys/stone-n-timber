@@ -754,6 +754,7 @@ export interface VerificationResult {
   laborTotal: number;
   prepTotal: number;
   grandTotal: number;
+  stepsOmitted?: boolean;
 }
 
 export type CrossCraftAddOn = 'none' | 'timber_mantel' | 'timber_pergola' | 'stone_wraps';
@@ -790,6 +791,7 @@ export interface Lead {
   timberSizes?: Partial<Record<TimberItemId, TimberSizeChoice>>;
   needsCustomReview?: boolean;
   clientRequestedChanges?: boolean;
+  stepsOmitted?: boolean;
   stoneStyle: StoneType;
   pavingType: PavingType;
   kitchenLayout: KitchenLayout;

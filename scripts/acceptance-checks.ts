@@ -5,6 +5,7 @@ import { timberSizeFromBand, timberSizeSummary, type TimberItemId, type TimberSi
 import { PUBLISHED_SITE_ORIGIN } from '../src/lib/publishedSite.ts';
 import { buildConceptPrompt, buildScopeCritiquePrompt } from '../supabase/functions/gemini-transform/prompt.ts';
 import { PALETTE_LOOKS, STONE_COLOURS, paletteMaterialCopy } from '../supabase/functions/gemini-transform/stoneColour.ts';
+import { STEPS_OMITTED_CLIENT_NOTE, STEPS_OMITTED_TRADES_NOTE, notesSpecifyStepPlacement } from '../supabase/functions/gemini-transform/stepPlacement.ts';
 import { reviewPhoto } from '../src/lib/photoCheck.ts';
 import { designShareUrl } from '../src/lib/shareDesign.ts';
 import { DAILY_DESIGN_LIMIT_COPY, DESIGN_REQUEST_TIMEOUT_MS, DESIGN_TIMEOUT_COPY, IP_BACKSTOP_COPY, isDailyDesignLimit, isIpBackstop } from '../src/lib/designLimit.ts';
@@ -1331,8 +1332,26 @@ if (!appSource.includes("project.job === 'house_veneer' && project.band === 'cus
       { label: 'stone steps', sqft: 24, stoneLabel: 'Match the flagstone', colour: '' },
     ],
   });
-  if (!/STEPS ARE REQUIRED/.test(stepsPrompt) || !/2 to 3/.test(stepsPrompt) || !/even on flat ground|flat/i.test(stepsPrompt) || !/same flagstone as the stone patio/.test(stepsPrompt)) {
-    throw new Error('steps must always be placed visibly and match the patio flagstone');
+  if (/STEPS ARE REQUIRED/.test(stepsPrompt) || /even on flat ground/.test(stepsPrompt) || /must never be left out/.test(stepsPrompt)) {
+    throw new Error('steps must no longer be forced onto a flat yard or the patio');
+  }
+  if (!/NEVER/.test(stepsPrompt) || !/on top of the patio|in the middle of the patio/.test(stepsPrompt) || !/omit the steps from the picture/.test(stepsPrompt) || !/same flagstone as the stone patio/.test(stepsPrompt) || !/logical entry|grade change/.test(stepsPrompt)) {
+    throw new Error('steps should only be drawn at a grade change or entry, never on the patio, and may be omitted');
+  }
+  const namedPlace = buildConceptPrompt({
+    ...base,
+    notes: 'Put the steps down from the back door.',
+    palette: 'dark',
+    projects: [
+      { label: 'stone patio', sqft: 250, stoneLabel: 'BC Basalt Flagstone', colour: '' },
+      { label: 'stone steps', sqft: 24, stoneLabel: 'Match the flagstone', colour: '' },
+    ],
+  });
+  if (!/Follow the homeowner notes/.test(namedPlace) || /omit the steps from the picture/.test(namedPlace)) {
+    throw new Error('when the client names a place for the steps, the render should follow that');
+  }
+  if (!notesSpecifyStepPlacement('Put the steps down from the back door.') || notesSpecifyStepPlacement('') || notesSpecifyStepPlacement('I like the colour of the stone')) {
+    throw new Error('notesSpecifyStepPlacement should detect a placement request and ignore unrelated notes');
   }
   const stepsCheck = buildScopeCritiquePrompt({
     ...base,
@@ -1343,8 +1362,30 @@ if (!appSource.includes("project.job === 'house_veneer' && project.band === 'cus
       { label: 'outdoor stone kitchen', sqft: 44, stoneLabel: 'Cultured Stone Veneer', colour: '' },
     ],
   });
-  if (!/REQUIRED FEATURES/.test(stepsCheck) || !/stone steps/.test(stepsCheck) || !/outdoor kitchen island/.test(stepsCheck) || !/missingAccents/.test(stepsCheck)) {
-    throw new Error('the render checker must require every selected feature, steps included');
+  if (!/REQUIRED FEATURES/.test(stepsCheck) || !/outdoor kitchen island/.test(stepsCheck) || !/stepsOmitted/.test(stepsCheck) || !/stepsOnPatio/.test(stepsCheck) || !/omit/.test(stepsCheck) || /Steps are the most often forgotten/.test(stepsCheck)) {
+    throw new Error('the render checker must allow omitting steps when no sensible spot exists, and fail if they sit on the patio');
+  }
+  const namedCheck = buildScopeCritiquePrompt({
+    ...base,
+    notes: 'Place the steps off the deck.',
+    palette: 'dark',
+    projects: [
+      { label: 'stone patio', sqft: 250, stoneLabel: 'BC Basalt Flagstone', colour: '' },
+      { label: 'stone steps', sqft: 24, stoneLabel: 'Match the flagstone', colour: '' },
+    ],
+  });
+  if (!/homeowner named where the steps should go/.test(namedCheck) || /Steps may be omitted/.test(namedCheck)) {
+    throw new Error('the checker must still require steps when the client named a placement');
+  }
+  const stepsStillPriced = priceJob('stone_steps', 24, 'Match the flagstone');
+  if (!stepsStillPriced.lineItems.length || stepsStillPriced.high <= 0) {
+    throw new Error('omitting steps from the picture must not remove them from the estimate');
+  }
+  if (!STEPS_OMITTED_CLIENT_NOTE.includes("aren't shown in the picture") || !STEPS_OMITTED_CLIENT_NOTE.includes('still included in your estimate') || STEPS_OMITTED_TRADES_NOTE !== 'Steps placement to confirm on site') {
+    throw new Error('the client and trades step-placement notes drifted');
+  }
+  if (!appSource.includes('STEPS_OMITTED_CLIENT_NOTE') || !appSource.includes('STEPS_OMITTED_TRADES_NOTE') || !logoSource.includes('logo-lockup.png') || !logoSource.includes('logo-mark-bold.png')) {
+    throw new Error('the concept page and header must use the new logo and show the step-placement note');
   }
   const kitchenLine = priceJob('outdoor_kitchen', 44, 'Cultured Stone Veneer').lineItems.find((line) => /frame/i.test(line.label));
   if (!kitchenLine || !kitchenLine.detail.includes('Stone/timber build only — grill, fridge and appliance inserts not included.')) {

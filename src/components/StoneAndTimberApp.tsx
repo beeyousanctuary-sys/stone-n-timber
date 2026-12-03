@@ -137,6 +137,7 @@ import { reviewPhoto, sharpnessScore } from '@/lib/photoCheck';
 import { DAILY_DESIGN_LIMIT_COPY, isDailyDesignLimit, SOFT_NUDGE_AFTER, SOFT_NUDGE_COPY } from '@/lib/designLimit';
 import { bumpDesignTotal, designTotalFor, isToday, loadTodaysDesigns, saveTodaysDesigns, DESIGNS_PER_DAY, type DesignEntry } from '@/lib/designGallery';
 import { paletteMaterialCopy } from '../../supabase/functions/gemini-transform/stoneColour';
+import { STEPS_OMITTED_CLIENT_NOTE, STEPS_OMITTED_TRADES_NOTE } from '../../supabase/functions/gemini-transform/stepPlacement';
 
 const LOCATION_OPTIONS = [
   'Victoria / Oak Bay',
@@ -573,7 +574,7 @@ export const StoneAndTimberApp: React.FC = () => {
     ? `To keep every piece you chose, the design uses ${shrink.changes.join(', ')}.`
     : null;
 
-  const makeLead = (leadPhoto: string, leadImage: string, leadVerification: VerificationResult | null, leadEstimate: Estimate): Lead => ({
+  const makeLead = (leadPhoto: string, leadImage: string, leadVerification: VerificationResult | null, leadEstimate: Estimate, stepsOmitted = false): Lead => ({
       id: `ST-${Date.now().toString().slice(-6)}`,
       clientName: clientName.trim(),
       email: clientEmail.trim(),
@@ -593,6 +594,7 @@ export const StoneAndTimberApp: React.FC = () => {
       timberStepCount,
       timberSizes,
       needsCustomReview: notesNeedCustomReview(notes) || designProjects.some((project) => project.job === 'house_veneer' && project.band === 'custom'),
+      stepsOmitted,
       clientRequestedChanges: false,
       stoneStyle: designProjects[0]?.stone ?? leadStone,
       pavingType: designProjects[0]?.stone ?? leadStone,
@@ -687,7 +689,7 @@ export const StoneAndTimberApp: React.FC = () => {
         createdAt: Date.now(),
         image: result.transformedImageBase64,
         estimate: designEstimate,
-        snapshot: makeLead(photo, result.transformedImageBase64, result.verification, designEstimate),
+        snapshot: makeLead(photo, result.transformedImageBase64, result.verification, designEstimate, result.stepsOmitted === true),
       };
       setDesigns((current) => {
         const nextDesigns = [...current.filter((item) => isToday(item.createdAt)), entry].slice(-DESIGNS_PER_DAY);
@@ -1110,6 +1112,7 @@ export const StoneAndTimberApp: React.FC = () => {
               clientEmail={clientEmail}
               setClientEmail={setClientEmail}
               onCreateAnother={() => { setStep('form'); setGenError(null); setShareNote(null); }}
+              stepsOmitted={viewDesign?.snapshot.stepsOmitted === true}
             />
           )}
           {step === 'submitted' && submittedLead && (
@@ -1252,13 +1255,14 @@ interface ConceptRevealProps {
   clientEmail: string;
   setClientEmail: (email: string) => void;
   onCreateAnother?: () => void;
+  stepsOmitted?: boolean;
 }
 
 const ConceptReveal: React.FC<ConceptRevealProps> = ({
   designs, activeDesignId, onSelectDesign, softNudge, photo, transformedImage, imageAspectRatio, sliderPos, setSliderPos,
   craftMode, setting = 'outdoor', projects, timberAccents, timberSizes, timberType, customReview = false, palette, comfortBudget, estimate, shareNote, onShare, onSubmit,
   canSubmit, submitBusy, submitError, atDesignLimit = false, clientName, setClientName, clientEmail, setClientEmail,
-  onCreateAnother,
+  onCreateAnother, stepsOmitted = false,
 }) => {
   const comfortHigh = COMFORT_BUDGETS.find((item) => item.id === comfortBudget)?.high ?? 30000;
   const overBudget = estimate.high > comfortHigh;
@@ -1292,6 +1296,7 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
         </div>
         <p className="text-[11px] text-stone-500 leading-relaxed">{PREVIEW_PLACEMENT_NOTE}</p>
         <p className="text-[11px] text-stone-500 leading-relaxed">{CONCEPT_RENDER_NOTE}</p>
+        {stepsOmitted && <p className="text-xs text-stone-200 leading-relaxed rounded-xl border border-amber-500/30 bg-amber-950/40 p-3">{STEPS_OMITTED_CLIENT_NOTE}</p>}
       </div>
 
       <div className="bg-[#121316] rounded-2xl p-4 border border-white/10 space-y-3">
@@ -1459,6 +1464,7 @@ const SubmittedStatusCard: React.FC<{ lead: Lead; onAccept: () => void; onNewPro
       <SpecRow label="Estimate" value={lead.estimate?.low ? formatRange(lead.estimate.low, lead.estimate.high) : budgetTierLabel(lead.budget)} />
       <p className="text-[11px] text-stone-500 leading-relaxed">{BUILDER_CONFIRMS_PRICE}</p>
       {lead.needsCustomReview && <HigherCostNote />}
+      {lead.stepsOmitted && <p className="text-xs text-amber-200 leading-relaxed">{STEPS_OMITTED_TRADES_NOTE}</p>}
       <SpecRow label="Location" value={lead.location} />
       {lead.notes && <SpecRow label="Notes" value={lead.notes} />}
       <SpecRow label="Lead ID" value={lead.id} />
@@ -1621,6 +1627,7 @@ const MasonLeadCard: React.FC<{ lead: Lead; onClaim: (id: string, bid: MasonBid)
             <SpecRow key={accent} label={jobTypeLabel(accent)} value={[isTimberItem(accent) ? timberSizeSummary(accent, lead.timberSizes?.[accent]) : '', isTimberItem(accent) ? displayOutdoorTimber(lead.timberType) : lead.timberType, lead.timberTone].filter(Boolean).join(' · ')} />
           ))}
           {lead.needsCustomReview && <p className="text-[11px] font-semibold text-amber-200">Custom details mentioned</p>}
+          {lead.stepsOmitted && <p className="text-[11px] font-semibold text-amber-200">{STEPS_OMITTED_TRADES_NOTE}</p>}
           <label className="flex items-start gap-2 text-[11px] text-stone-200">
             <input
               type="checkbox"
