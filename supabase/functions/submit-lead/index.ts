@@ -295,7 +295,7 @@ Deno.serve(async (req: Request) => {
     const locationLine = place ? `${place}${location ? ` · ${location}` : ""}` : (location || "—");
 
     const html = `
-      <h2>New Stone &amp; Timber Marketplace lead</h2>
+      <h2>New Stone &amp; Timber lead</h2>
       <p>A homeowner submitted a design brief. The original space photo is the reference — keep it with the file.</p>
       <ul>
         <li><strong>Name:</strong> ${escapeHtml(name)}</li>
@@ -335,7 +335,7 @@ Deno.serve(async (req: Request) => {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            from: Deno.env.get("MAIL_FROM") || "Stone & Timber Marketplace <onboarding@resend.dev>",
+            from: Deno.env.get("MAIL_FROM") || "Stone & Timber <onboarding@resend.dev>",
             to: [notifyEmail],
             reply_to: Deno.env.get("MAIL_REPLY_TO") || email,
             subject: `New lead: ${name} — ${jobs.map((job) => labelForJob(job)).join(", ") || "project"} (${location || "Island"})`,

@@ -977,14 +977,14 @@ if (!ready.html.includes('credited in full') || !reminder.html.includes('credite
   throw new Error('client emails must keep the deposit credit wording');
 }
 const indexHtml = readFileSync(join(repoRoot, 'index.html'), 'utf8');
-if (!indexHtml.includes('<title>Stone & Timber Marketplace</title>')) throw new Error('page title drifted');
-for (const token of ['name="description"', 'property="og:title"', 'property="og:description"', 'property="og:site_name"', 'name="twitter:title"']) {
-  const tag = indexHtml.slice(indexHtml.indexOf(token), indexHtml.indexOf('>', indexHtml.indexOf(token)));
-  if (!tag.includes('Stone & Timber Marketplace')) throw new Error(`${token} is missing the marketplace name`);
-}
+if (!indexHtml.includes('<title>Stone & Timber — Design your backyard</title>')) throw new Error('page title drifted');
+if (indexHtml.includes('Stone & Timber Marketplace') || indexHtml.includes('og:site_name')) throw new Error('marketplace branding leaked into the page head');
 const logoSource = readFileSync(join(repoRoot, 'src/components/BrandLogo.tsx'), 'utf8');
-if (!logoSource.includes('MARKETPLACE') || !appSource.includes('<footer') || !pagesSource.includes('<footer') || !appSource.includes('Stone & Timber Marketplace') || !pagesSource.includes('Stone & Timber Marketplace')) {
-  throw new Error('header or footer branding drifted');
+if (!logoSource.includes('MASONRY &amp; ARCHITECTURAL WOOD') || !logoSource.includes('logo-mark-bold.png') || logoSource.includes('MARKETPLACE')) {
+  throw new Error('header logo drifted');
+}
+if (appSource.includes('Stone & Timber Marketplace') || pagesSource.includes('Stone & Timber Marketplace') || appSource.includes('<footer') || pagesSource.includes('<footer')) {
+  throw new Error('marketplace name leaked into the app chrome');
 }
 if (/estimate guarantee/i.test(appSource + pagesSource + indexHtml + canonicalMail)) throw new Error('estimate guarantee language must not appear');
 const flagsMigration = readFileSync(join(repoRoot, 'supabase/migrations/20261203180000_brief_review_flags.sql'), 'utf8');

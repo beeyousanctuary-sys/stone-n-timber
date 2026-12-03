@@ -4,12 +4,9 @@ interface STMonogramProps {
   className?: string;
 }
 
-/** Gold S&T mark on the marketplace background. */
+/** Bolder redraw of the original ST monogram, for favicon and the phone header. */
 export const STMonogram: React.FC<STMonogramProps> = ({ className = 'h-10 w-10' }) => (
-  <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
-    <rect width="64" height="64" rx="14" fill="#0B0C10" />
-    <text x="32" y="38" textAnchor="middle" fill="#C5A059" fontFamily="Georgia, 'Times New Roman', serif" fontSize="16" fontWeight="700">S&amp;T</text>
-  </svg>
+  <img src="/logo-mark-bold.png" alt="" className={`${className} object-contain`} />
 );
 
 interface BrandLogoProps {
@@ -27,7 +24,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ compact = false, centered 
         STONE <span className="text-stone-400">&amp;</span> TIMBER
       </div>
       <div className={`mt-0.5 font-medium uppercase text-[#A0A5B1] ${compact ? 'text-[8px] tracking-[0.12em]' : 'text-[10px] tracking-[0.14em] sm:text-xs sm:tracking-[0.18em]'}`}>
-        MARKETPLACE
+        MASONRY &amp; ARCHITECTURAL WOOD
       </div>
     </div>
   </div>

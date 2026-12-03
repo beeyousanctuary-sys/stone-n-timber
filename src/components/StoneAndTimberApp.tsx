@@ -145,7 +145,7 @@ const LOCATION_OPTIONS = [
 
 const MASON = {
   name: 'Your mason',
-  company: 'Stone & Timber Marketplace',
+  company: 'Stone & Timber',
 };
 
 function buildLoaderMessages(jobLabel: string, indoor: boolean): string[] {
@@ -1113,7 +1113,6 @@ export const StoneAndTimberApp: React.FC = () => {
           )}
         </main>
       )}
-      <footer className="mx-auto max-w-xl px-4 py-8 text-center text-[11px] text-stone-500">Stone & Timber Marketplace</footer>
     </div>
   );
 };
@@ -1135,7 +1134,7 @@ const GeneratingLoader: React.FC<{ messageIndex: number; messages: string[] }> =
         <div className="mt-8 h-1.5 w-56 overflow-hidden rounded-full bg-white/10">
           <div className="h-full rounded-full bg-gradient-to-r from-amber-600 to-amber-400 transition-all duration-1000" style={{ width: `${Math.min((messageIndex + 1) / messages.length * 100, 95)}%` }} />
         </div>
-        <p className="mt-4 text-[10px] uppercase tracking-[0.22em] text-stone-600">Stone &amp; Timber Marketplace</p>
+        <p className="mt-4 text-[10px] uppercase tracking-[0.22em] text-stone-600">Stone &amp; Timber</p>
       </div>
     </div>
   );
@@ -1143,7 +1142,7 @@ const GeneratingLoader: React.FC<{ messageIndex: number; messages: string[] }> =
 
 async function shareConcept(imageUrl: string, setNote: (note: string | null) => void) {
   const url = designShareUrl(window.location.origin);
-  const payload = { title: 'Stone & Timber Marketplace', text: DESIGN_SHARE_TEXT, url };
+  const payload = { title: 'Stone & Timber', text: DESIGN_SHARE_TEXT, url };
   try {
     if (navigator.share) {
       if (imageUrl.startsWith('data:') && navigator.canShare) {
@@ -1334,7 +1333,7 @@ const SubmittedStatusCard: React.FC<{ lead: Lead; onAccept: () => void; onNewPro
       <div className="flex-1">
         {lead.status === 'pending_mason' && (<>
           <span className="text-[10px] bg-amber-500/20 text-amber-300 font-bold uppercase tracking-wider px-2 py-0.5 rounded-full">Brief received</span>
-          <h4 className="text-sm font-semibold text-amber-200 mt-2">Your design is with a local Stone & Timber Marketplace mason</h4>
+          <h4 className="text-sm font-semibold text-amber-200 mt-2">Your design is with a local Stone & Timber mason</h4>
           <p className="text-xs text-stone-300 mt-1 leading-relaxed">We'll email you within 1 business day. Your original photo of the space is kept as the reference for this brief.</p>
         </>)}
         {lead.status === 'approved_by_mason' && (<>

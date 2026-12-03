@@ -15,7 +15,7 @@ export async function sendMail(input: {
   try {
     const key = Deno.env.get("RESEND_API_KEY");
     if (!key) return { sent: false, error: "RESEND_API_KEY is not set" };
-    const from = Deno.env.get("MAIL_FROM") || "Stone & Timber Marketplace <onboarding@resend.dev>";
+    const from = Deno.env.get("MAIL_FROM") || "Stone & Timber <onboarding@resend.dev>";
     const replyTo = input.replyTo || Deno.env.get("MAIL_REPLY_TO") || "stoneandtimbermarketplace@gmail.com";
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
