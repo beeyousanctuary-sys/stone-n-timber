@@ -37,6 +37,8 @@ interface LeadCard {
   quoteUrl?: string;
   projectUrl?: string;
   revisionNote?: string;
+  clientRequestedChanges?: boolean;
+  needsCustomReview?: boolean;
   quoteCents?: number;
   quoteStoneCents?: number | null;
   quoteTimberCents?: number | null;
@@ -144,6 +146,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         <div className="flex justify-center"><BrandLogo centered /></div>
       </header>
       <main className="max-w-xl mx-auto px-4 pt-6 space-y-5">{children}</main>
+      <footer className="mx-auto max-w-xl px-4 py-8 text-center text-[11px] text-stone-500">Stone & Timber Marketplace</footer>
     </div>
   );
 }
@@ -172,6 +175,18 @@ function Photos({ lead }: { lead: LeadCard }) {
       <PhotoSlot src={lead.beforeUrl} alt="Before" />
       <PhotoSlot src={lead.conceptUrl} alt="Design" />
     </div>
+  );
+}
+
+function RequestedChanges({ lead, busy, onChange }: { lead: LeadCard; busy?: boolean; onChange: (value: boolean) => void }) {
+  return (
+    <label className="flex items-start gap-3 rounded-2xl border border-white/10 bg-[#121316] px-4 py-3 text-sm text-stone-200">
+      <input type="checkbox" checked={Boolean(lead.clientRequestedChanges)} disabled={busy} onChange={(event) => onChange(event.target.checked)} className="mt-1" />
+      <span>
+        Client requested changes
+        {lead.needsCustomReview && <span className="mt-1 block text-[11px] font-semibold text-amber-200">Custom details mentioned</span>}
+      </span>
+    </label>
   );
 }
 
@@ -307,6 +322,10 @@ export const AdminLeadPage: React.FC<{ leadId: string; email: string | null; rol
       {lead.partnerTermsAgreed && <p className="text-sm text-emerald-200">Partner terms agreed</p>}
       <Photos lead={lead} />
       <Brief lead={lead} />
+      <RequestedChanges lead={lead} busy={busy} onChange={(value) => {
+        setLead((current) => current ? { ...current, clientRequestedChanges: value } : current);
+        if (!preview) void quoteWorkflow('setClientRequestedChanges', { leadId, clientRequestedChanges: value }, true).catch(() => undefined);
+      }} />
       {lead.clientEmail && <p className="text-xs text-stone-400">Client: {lead.clientEmail}{lead.clientPhone ? ` · ${lead.clientPhone}` : ''}</p>}
       <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-3">
         <h3 className="text-sm font-semibold">Assign trades</h3>
@@ -390,6 +409,10 @@ export const QuotePage: React.FC<{ token: string }> = ({ token }) => {
       <h2 className="font-serif text-xl font-bold text-stone-100">{heading}</h2>
       <Photos lead={lead} />
       <Brief lead={lead} />
+      <RequestedChanges lead={lead} busy={busy} onChange={(value) => {
+        setLead((current) => current ? { ...current, clientRequestedChanges: value } : current);
+        if (!preview) void quoteWorkflow('setClientRequestedChanges', { token, clientRequestedChanges: value }).catch(() => undefined);
+      }} />
       {!showForm && !booked && (
         <div className="rounded-3xl border border-emerald-400/50 bg-emerald-950/50 p-6 space-y-3 text-center">
           <h2 className="font-serif text-2xl font-bold text-emerald-200">Quote sent. Thank you.</h2>
@@ -487,17 +510,18 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
       <p className="text-[11px] uppercase tracking-wider text-amber-300">Your project</p>
       <Photos lead={lead} />
       {lead.conceptUrl && <p className="text-[11px] text-stone-500 leading-relaxed">{PREVIEW_PLACEMENT_NOTE}</p>}
+      {lead.conceptUrl && <p className="text-[11px] text-stone-500 leading-relaxed">This image is a basic concept render for inspiration. Dimensions, materials, colours and details are approximate and will be refined with your builder. It is not a design drawing or a quote.</p>}
       <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-2">
         {quoteReady ? (
           <h2 className="font-serif text-2xl font-bold text-amber-300">{lead.priceLabel || 'Price pending'}</h2>
         ) : (
           <h2 className="font-serif text-xl font-bold text-stone-100">{lead.status === 'quoted' ? 'Your mason has sent a quote, final review in progress' : PREPARING_QUOTE}</h2>
         )}
-        {lead.stoneLabel && <p className="text-sm text-stone-300">Stone work: {lead.stoneLabel}</p>}
-        {lead.timberLabel && <p className="text-sm text-stone-300">Timber work: {lead.timberLabel}</p>}
         <p className="text-sm text-stone-200 leading-relaxed">{lead.summary}</p>
         {quoteReady && lead.quoteNotes && <p className="text-sm text-stone-300 leading-relaxed">{lead.quoteNotes}</p>}
         {quoteReady && lead.startDate && <p className="text-sm text-stone-300">Earliest start {lead.startDate}</p>}
+        {quoteReady && <p className="text-xs text-stone-400 leading-relaxed">Your builder confirms the final price after a site visit.</p>}
+        {lead.needsCustomReview && <p className="rounded-xl border border-[#C5A059] bg-[#C5A059]/10 px-3 py-2 text-[11px] leading-relaxed text-amber-100">Your budget range and render assume a basic ground-level layout. Raised areas, grade changes and custom add-ons are not included in the budget range or the image, and may cost more. Your connected tradesperson can discuss and price them with you.</p>}
         {quoteReady && lead.depositLabel && <p className="text-xs text-stone-400 leading-relaxed">Design & reservation deposit {lead.depositLabel}, credited in full toward your project.</p>}
         {quoteReady && <p className="text-xs text-stone-400 leading-relaxed">{DEPOSIT_ESTIMATE_NOTE}</p>}
         <p className="text-xs text-stone-400 leading-relaxed">Questions? Email <a className="text-amber-300" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a></p>

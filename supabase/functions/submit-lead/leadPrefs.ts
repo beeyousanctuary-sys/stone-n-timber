@@ -123,6 +123,7 @@ export interface PrefSource {
   hearthType?: unknown;
   privacyScreenLf?: unknown;
   timberStepCount?: unknown;
+  timberSizes?: unknown;
   crossCraftAddOn?: unknown;
   estimate?: { stoneLow?: unknown; stoneHigh?: unknown; timberLow?: unknown; timberHigh?: unknown };
   coverage?: unknown;
@@ -188,6 +189,44 @@ function shortWood(value: string): string {
     .trim();
 }
 
+function outdoorWood(value: string): string {
+  return value.replace(/live-edge\s+/gi, "").replace(/\s+/g, " ").trim();
+}
+
+const SIZED_TIMBER = new Set(["pergola", "gazebo", "privacy_screen", "timber_steps", "timber_bench"]);
+
+function sizeRecord(source: PrefSource, job: string): { widthFt?: number; lengthFt?: number; heightFt?: number; count?: number } | null {
+  const sizes = source.timberSizes;
+  if (!sizes || typeof sizes !== "object") return null;
+  const row = (sizes as Record<string, unknown>)[job];
+  if (!row || typeof row !== "object") return null;
+  const item = row as Record<string, unknown>;
+  const num = (key: string) => {
+    const value = Number(item[key]);
+    return Number.isFinite(value) && value > 0 ? value : undefined;
+  };
+  return { widthFt: num("widthFt"), lengthFt: num("lengthFt"), heightFt: num("heightFt"), count: num("count") };
+}
+
+function sizeSummary(job: string, source: PrefSource): string {
+  const size = sizeRecord(source, job);
+  if (!size) return "Size not specified";
+  if (job === "pergola" || job === "gazebo") {
+    if (!size.widthFt || !size.lengthFt) return "Size not specified";
+    return `${size.widthFt} by ${size.lengthFt} ft`;
+  }
+  if (job === "privacy_screen") {
+    if (!size.lengthFt) return "Size not specified";
+    return size.heightFt ? `${size.lengthFt} ft long, ${size.heightFt} ft tall` : `${size.lengthFt} ft long`;
+  }
+  if (job === "timber_steps") {
+    if (!size.count) return "Size not specified";
+    return `${size.count} steps`;
+  }
+  if (!size.lengthFt) return "Size not specified";
+  return `${size.lengthFt} ft long`;
+}
+
 function accentDetail(job: string, source: PrefSource): string {
   if (job === "timber_mantel") {
     const style = text(source.mantelStyle);
@@ -199,13 +238,9 @@ function accentDetail(job: string, source: PrefSource): string {
     return bits.join(", ");
   }
   const bits = [ACCENT_LEAD[job] ?? labelOf(job)];
-  if (job === "privacy_screen" && Number(source.privacyScreenLf) > 0) {
-    bits.push(`${Math.round(Number(source.privacyScreenLf))} ft`);
-  }
-  if (job === "timber_steps" && Number(source.timberStepCount) > 0) {
-    bits.push(`${Math.round(Number(source.timberStepCount))} steps`);
-  }
-  if (!blank(source.timberType)) bits.push(text(source.timberType));
+  if (SIZED_TIMBER.has(job)) bits.push(sizeSummary(job, source));
+  const wood = SIZED_TIMBER.has(job) ? outdoorWood(text(source.timberType)) : text(source.timberType);
+  if (wood) bits.push(wood);
   if (!blank(source.timberTone)) bits.push(`${text(source.timberTone)} tone`);
   return bits.join(", ");
 }
@@ -357,6 +392,15 @@ export function briefForLead(
   if (jobs.has("timber_steps") && Number(source.timberStepCount) > 0) {
     brief.timberStepCount = Math.round(Number(source.timberStepCount));
   }
+  if (source.timberSizes && typeof source.timberSizes === "object") {
+    const kept: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(source.timberSizes as Record<string, unknown>)) {
+      if (jobs.has(key) && value && typeof value === "object") kept[key] = value;
+    }
+    if (Object.keys(kept).length > 0) brief.timberSizes = kept;
+  }
+  if (typeof source.needsCustomReview === "boolean") brief.needsCustomReview = source.needsCustomReview;
+  if (typeof source.clientRequestedChanges === "boolean") brief.clientRequestedChanges = source.clientRequestedChanges;
   if (jobs.has("outdoor_kitchen")) {
     if (keep(source.kitchenLayout)) brief.kitchenLayout = text(source.kitchenLayout);
     if (keep(source.countertopType)) brief.countertopType = text(source.countertopType);

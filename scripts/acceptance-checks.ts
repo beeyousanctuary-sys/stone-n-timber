@@ -1,5 +1,8 @@
 import { computeCommission, STONE_TIMBER_FEE } from '../src/lib/commissionMath.ts';
-import { calculateEstimate, fitToBudget, shrinkToBudget, changesVersus, scopeFromBand, OFFERED_CRAFT_MODES, stonesForJob, stoneForPalette, stoneRate, pavingVolumeFactor, projectTypeLabel, ceilingSqft, projectsForSetting, accentsForSetting, type EstimateInput, type StoneJob, type StoneType, type TimberAccent } from '../src/lib/pricing.ts';
+import { calculateEstimate, fitToBudget, shrinkToBudget, changesVersus, scopeFromBand, OFFERED_CRAFT_MODES, stonesForJob, stoneForPalette, stoneRate, pavingVolumeFactor, projectTypeLabel, ceilingSqft, projectsForSetting, accentsForSetting, TIMBER_OPTIONS, type EstimateInput, type StoneJob, type StoneType, type TimberAccent } from '../src/lib/pricing.ts';
+import { BUILDER_CONFIRMS_PRICE, CONCEPT_RENDER_NOTE, notesNeedCustomReview } from '../src/lib/customReview.ts';
+import { timberSizeFromBand, timberSizeSummary, type TimberItemId, type TimberSizeBand, type TimberSizeChoice } from '../src/lib/timberSizes.ts';
+import { PUBLISHED_SITE_ORIGIN } from '../src/lib/publishedSite.ts';
 import { buildConceptPrompt, buildScopeCritiquePrompt } from '../supabase/functions/gemini-transform/prompt.ts';
 import { STONE_COLOURS } from '../supabase/functions/gemini-transform/stoneColour.ts';
 import { reviewPhoto } from '../src/lib/photoCheck.ts';
@@ -8,7 +11,7 @@ import { DAILY_DESIGN_LIMIT_COPY, isDailyDesignLimit } from '../src/lib/designLi
 import { briefForLead, JOB_LABEL, materialPrefsForLead } from '../supabase/functions/submit-lead/leadPrefs.ts';
 import { JOB_LABEL as workflowJobLabels, labelForJob } from '../supabase/functions/lead-workflow/jobLabels.ts';
 import { clientCanSeeQuote as edgeCanSeeQuote } from '../supabase/functions/lead-workflow/clientQuote.ts';
-import { canTransition, clientCanSeeQuote, depositForQuote, checkoutOffer, leadStatusLabel, masonCanQuote, quoteClosedMessage, quoteRequestHeading, authRedirect, isAdminEmail, parseAllowlist, PARTNER_TERMS, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL, validContactEmail, validPhone, impliedDepositCopy, depositComesOff, PREPARING_QUOTE } from '../src/lib/quoteFlow.ts';
+import { canTransition, clientCanSeeQuote, depositForQuote, checkoutOffer, leadStatusLabel, masonCanQuote, quoteClosedMessage, quoteRequestHeading, authRedirect, absoluteAppLink, isAdminEmail, parseAllowlist, PARTNER_TERMS, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL, validContactEmail, validPhone, impliedDepositCopy, depositComesOff, PREPARING_QUOTE } from '../src/lib/quoteFlow.ts';
 import { planClientMail, preparingLetter, priceReadyLetter, reminderLetter, depositCentsFromQuote } from '../supabase/functions/lead-workflow/clientMail.ts';
 import { parseMasonContact, tradesForClient, validContactEmail as edgeEmail, validPhone as edgePhone } from '../supabase/functions/lead-workflow/contact.ts';
 import { adminConnectMail, adminRecipients } from '../supabase/functions/stripe-webhook/depositNotice.ts';
@@ -255,8 +258,17 @@ if (!/there is no patio/i.test(lonePit) || !/surround pad/i.test(lonePit)) {
 if (authRedirect('/admin', { configured: 'https://stone.example', pageOrigin: 'http://localhost:5173' }) !== 'https://stone.example/admin') {
   throw new Error('admin magic link must prefer the published origin over localhost');
 }
-if (authRedirect('/admin', { configured: 'https://other.example', pageOrigin: 'https://beeyousanctuary-sys-m4h6.bolt.host' }) !== 'https://beeyousanctuary-sys-m4h6.bolt.host/admin') {
+if (authRedirect('/admin', { configured: 'https://other.example', pageOrigin: 'https://stoneandtimbermarketplace.bolt.host' }) !== 'https://stoneandtimbermarketplace.bolt.host/admin') {
   throw new Error('a live page must send the magic link back to itself, not a different configured origin');
+}
+if (authRedirect('/admin', { configured: 'https://other.example', pageOrigin: 'https://beeyousanctuary-sys-m4h6.bolt.host' }) !== 'https://stoneandtimbermarketplace.bolt.host/admin') {
+  throw new Error('the retired Bolt host must be rewritten to the published site');
+}
+if (authRedirect('/admin', { configured: 'https://beeyousanctuary-sys-m4h6.bolt.host', pageOrigin: 'http://localhost:5173' }) !== 'https://stoneandtimbermarketplace.bolt.host/admin') {
+  throw new Error('a retired APP_ORIGIN must not be used for the magic link');
+}
+if (absoluteAppLink('/admin', 'https://beeyousanctuary-sys-m4h6.bolt.host/admin/leads/abc') !== 'https://stoneandtimbermarketplace.bolt.host/admin/leads/abc') {
+  throw new Error('a retired host link must keep its path on the published site');
 }
 if (authRedirect('/admin', { configured: '', pageOrigin: 'https://stone.example' }) !== 'https://stone.example/admin') {
   throw new Error('admin magic link must use the page origin when no published origin is set');
@@ -453,9 +465,10 @@ for (const leftover of ['kitchenLayout', 'countertopType', 'mantelType', 'hearth
   if (prefText.includes(leftover)) throw new Error(`material prefs still include ${leftover}: ${prefText}`);
 }
 if (!prefs['Patio']?.includes('250') || !prefs['Fire pit']?.includes('80')) throw new Error(`project lines missing: ${prefText}`);
-if (prefs['Gazebo'] !== 'Cedar gazebo, Live-Edge Western Red Cedar, Natural Cedar tone') {
+if (prefs['Gazebo'] !== 'Cedar gazebo, Size not specified, Western Red Cedar, Natural Cedar tone') {
   throw new Error(`gazebo line missing: ${prefText}`);
 }
+if (/live-?edge/i.test(prefs['Gazebo'] ?? '')) throw new Error('saved gazebo brief must ignore live-edge');
 if (prefs['Timber'] || prefs['Timber tone']) throw new Error(`timber should sit on the accent line: ${prefText}`);
 if (prefs['Palette'] !== 'Dark charcoal') throw new Error(`palette label: ${prefText}`);
 if (prefs['Budget'] !== '$30k – $50k') throw new Error(`budget label: ${prefText}`);
@@ -472,7 +485,7 @@ const traded = materialPrefsForLead({
 });
 if (traded['Stone work'] !== '$14,500 – $20,500') throw new Error(`stone work label: ${JSON.stringify(traded)}`);
 if (traded['Timber work'] !== '$12,000 – $25,000') throw new Error(`timber work label: ${JSON.stringify(traded)}`);
-if (traded['Gazebo'] !== 'Cedar gazebo, Live-Edge Western Red Cedar, Natural Cedar tone') throw new Error(`gazebo with trades: ${JSON.stringify(traded)}`);
+if (traded['Gazebo'] !== 'Cedar gazebo, Size not specified, Western Red Cedar, Natural Cedar tone') throw new Error(`gazebo with trades: ${JSON.stringify(traded)}`);
 
 const indoor = priceJob('indoor_fireplace', 65, 'Basalt Thin Veneer');
 assertEqual('indoor reface low', indoor.low, 3_900);
@@ -796,5 +809,195 @@ for (const folder of readdirSync(functionsRoot)) {
     }
   }
 }
+
+function round50(value: number): number {
+  return Math.round(value / 50) * 50;
+}
+
+function expectScaled(label: string, low: number, high: number, baseLow: number, baseHigh: number, ratio: number) {
+  const expectedLow = round50(baseLow * ratio);
+  const expectedHigh = Math.max(round50(Math.max(baseHigh * ratio, baseLow * ratio)), expectedLow);
+  assertEqual(`${label} low`, low, expectedLow);
+  assertEqual(`${label} high`, high, expectedHigh);
+}
+
+function sizedTimber(accent: TimberItemId, band: TimberSizeBand, custom?: Partial<TimberSizeChoice>) {
+  const size = { ...timberSizeFromBand(accent, band), ...custom, band };
+  const input: EstimateInput = {
+    craft: 'stone',
+    projectType: 'patio',
+    selectedJobs: ['patio', accent],
+    stone: 'BC Basalt Flagstone',
+    pavingType: 'BC Basalt Flagstone',
+    kitchenLayout: '8ft Straight Stone Island with Built-in Grill',
+    countertopType: 'Flamed Black Granite',
+    mantel: 'Full Stone / No Mantel',
+    hearth: 'None / Flush Floor',
+    timberType: 'Live-Edge Western Red Cedar',
+    budget: 'tier2',
+    crossCraftAddOn: 'none',
+    projectSqft: 120,
+    projects: [{ ...scopeFromBand('patio', 's', 'BC Basalt Flagstone'), stone: 'BC Basalt Flagstone' }],
+    timberAccents: [accent],
+    privacyScreenLf: size.lengthFt ?? 16,
+    timberStepCount: size.count ?? 4,
+    timberSizes: { [accent]: size },
+  };
+  return { size, estimate: calculateEstimate(input), input };
+}
+
+const flatBase: Record<TimberItemId, { low: number; high: number; ratio: (size: TimberSizeChoice) => number }> = {
+  pergola: { low: 7500, high: 14000, ratio: (size) => ((size.widthFt ?? 12) * (size.lengthFt ?? 12)) / 144 },
+  gazebo: { low: 12000, high: 25000, ratio: (size) => ((size.widthFt ?? 12) * (size.lengthFt ?? 12)) / 144 },
+  privacy_screen: { low: 95, high: 145, ratio: (size) => size.lengthFt ?? 16 },
+  timber_steps: { low: 400, high: 750, ratio: (size) => size.count ?? 5 },
+  timber_bench: { low: 1400, high: 2800, ratio: (size) => (size.lengthFt ?? 6) / 6 },
+};
+
+for (const accent of ['pergola', 'gazebo', 'privacy_screen', 'timber_steps', 'timber_bench'] as TimberItemId[]) {
+  for (const band of ['s', 'm', 'l', 'custom'] as TimberSizeBand[]) {
+    const custom = accent === 'pergola' && band === 'custom'
+      ? { widthFt: 15, lengthFt: 20 }
+      : accent === 'gazebo' && band === 'custom'
+        ? { widthFt: 8, lengthFt: 10 }
+        : accent === 'privacy_screen' && band === 'custom'
+          ? { lengthFt: 10, heightFt: 5 }
+          : accent === 'timber_steps' && band === 'custom'
+            ? { count: 6 }
+            : accent === 'timber_bench' && band === 'custom'
+              ? { lengthFt: 10 }
+              : {};
+    const { size, estimate, input } = sizedTimber(accent, band, custom);
+    const base = flatBase[accent];
+    const ratio = base.ratio(size);
+    const unit = accent === 'privacy_screen' || accent === 'timber_steps';
+    if (unit) {
+      expectScaled(`${accent} ${band}`, estimate.timberLow, estimate.timberHigh, base.low * ratio, base.high * ratio, 1);
+    } else {
+      expectScaled(`${accent} ${band}`, estimate.timberLow, estimate.timberHigh, base.low, base.high, ratio);
+    }
+    const summary = timberSizeSummary(accent, size);
+    if (summary === 'Size not specified') throw new Error(`${accent} ${band} summary missing`);
+    const prefsLine = materialPrefsForLead({
+      jobs: ['patio', accent],
+      timberAccents: [accent],
+      timberType: 'Live-Edge Western Red Cedar',
+      timberTone: 'Natural Cedar',
+      timberSizes: { [accent]: size },
+    });
+    const label = accent === 'pergola' ? 'Pergola' : accent === 'gazebo' ? 'Gazebo' : accent === 'privacy_screen' ? 'Privacy screen' : accent === 'timber_steps' ? 'Timber steps' : 'Timber bench';
+    if (!prefsLine[label]?.includes(summary)) throw new Error(`${accent} ${band} brief missing size: ${prefsLine[label]}`);
+    if (/live-?edge/i.test(prefsLine[label] ?? '')) throw new Error(`${accent} brief still shows live-edge`);
+    const prompt = buildConceptPrompt({
+      craftMode: 'harmony',
+      projects: [{ label: 'patio', sqft: 120, stoneLabel: 'BC Basalt Flagstone', colour: 'dark charcoal' }],
+      timberAccents: [accent],
+      timberType: input.timberType,
+      timberTone: 'Natural Cedar',
+      privacyScreenLf: input.privacyScreenLf,
+      timberStepCount: input.timberStepCount,
+      timberSizes: { [accent]: size },
+      estimateLow: estimate.low,
+      estimateHigh: estimate.high,
+      notes: '',
+    });
+    if (/live-?edge/i.test(prompt)) throw new Error(`${accent} render prompt still says live-edge`);
+    const clause = accent === 'pergola' || accent === 'gazebo'
+      ? `approximately ${size.widthFt} by ${size.lengthFt} feet`
+      : accent === 'privacy_screen'
+        ? `approximately ${size.lengthFt} feet long`
+        : accent === 'timber_steps'
+          ? `approximately ${size.count} steps`
+          : `approximately ${size.lengthFt} feet long`;
+    if (!prompt.includes(clause)) throw new Error(`${accent} ${band} prompt missing ${clause}`);
+  }
+}
+
+const screenShort = sizedTimber('privacy_screen', 'custom', { lengthFt: 10, heightFt: 4 });
+const screenTall = sizedTimber('privacy_screen', 'custom', { lengthFt: 10, heightFt: 8 });
+if (screenShort.estimate.timberLow !== screenTall.estimate.timberLow || screenShort.estimate.timberHigh !== screenTall.estimate.timberHigh) {
+  throw new Error('screen height must not change the length price');
+}
+const unsizedBench = priceJob('patio', 120, 'BC Basalt Flagstone', ['timber_bench']);
+assertEqual('unsized bench stays the flat price', unsizedBench.timberLow, 1400);
+assertEqual('unsized bench high stays the flat price', unsizedBench.timberHigh, 2800);
+
+if (TIMBER_OPTIONS.some((option) => /live-?edge/i.test(option.label))) throw new Error('live-edge is still a timber option');
+const oldBrief = briefForLead({
+  timberType: 'Live-Edge Western Red Cedar',
+  timberTone: 'Natural Cedar',
+  privacyScreenLf: 16,
+  projects: [{ job: 'patio', sqft: 250, stone: 'BC Basalt Flagstone' }],
+}, { jobs: ['patio', 'pergola'], craft: 'harmony' });
+if (oldBrief.timberType !== 'Live-Edge Western Red Cedar') throw new Error('an old live-edge brief must still open');
+if ('timberSizes' in oldBrief) throw new Error('an old brief must not invent a size');
+const oldShown = materialPrefsForLead({
+  jobs: ['patio', 'pergola'],
+  timberType: 'Live-Edge Western Red Cedar',
+  timberTone: 'Natural Cedar',
+});
+if (!oldShown['Pergola']?.includes('Size not specified') || /live-?edge/i.test(oldShown['Pergola'] ?? '')) {
+  throw new Error(`old pergola brief display: ${oldShown['Pergola']}`);
+}
+
+if (!notesNeedCustomReview('raised 2 ft patio')) throw new Error('raised 2 ft patio must be flagged');
+if (notesNeedCustomReview('') || notesNeedCustomReview('a 12 ft path beside the 20 ft fence')) {
+  throw new Error('empty notes and ordinary lengths must not be flagged');
+}
+const retainingOnly = { jobs: ['retaining_wall'], band: 'custom', notes: '' };
+if (notesNeedCustomReview(retainingOnly.notes)) throw new Error('the retaining-wall option and a custom size must not flag by themselves');
+
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
+const appSource = readFileSync(join(repoRoot, 'src/components/StoneAndTimberApp.tsx'), 'utf8');
+const conceptSource = appSource.slice(appSource.indexOf('const ConceptReveal'), appSource.indexOf('const SubmittedStatusCard'));
+const submittedSource = appSource.slice(appSource.indexOf('const SubmittedStatusCard'), appSource.indexOf('const BeforeAfterSlider'));
+if (conceptSource.includes('lineItems') || conceptSource.includes('tradeSplitLines') || submittedSource.includes('tradeSplitLines')) {
+  throw new Error('the client concept and confirmation must not show a price breakdown');
+}
+if (!conceptSource.includes('BUILDER_CONFIRMS_PRICE') || !conceptSource.includes('CONCEPT_RENDER_NOTE')) {
+  throw new Error('the client concept is missing the price note or the render note');
+}
+if (BUILDER_CONFIRMS_PRICE !== 'Your builder confirms the final price after a site visit.') throw new Error('builder price note drifted');
+if (!CONCEPT_RENDER_NOTE.startsWith('This image is a basic concept render')) throw new Error('render note drifted');
+const pagesSource = readFileSync(join(repoRoot, 'src/components/QuoteFlowPages.tsx'), 'utf8');
+const projectSource = pagesSource.slice(pagesSource.indexOf('export const ProjectPage'), pagesSource.indexOf('export const ConnectPage'));
+if (projectSource.includes('Stone work:') || projectSource.includes('Timber work:')) {
+  throw new Error('the client project page still shows a category price');
+}
+if (!projectSource.includes('credited in full') || !projectSource.includes('depositLabel')) {
+  throw new Error('the client project page must keep the deposit');
+}
+for (const letter of [preparing, ready, reminder]) {
+  if (/Stone work|Timber work|per sq|\/sq ft|materials|labour/i.test(letter.html)) {
+    throw new Error(`client email has a price breakdown: ${letter.subject}`);
+  }
+  if (!letter.html.includes('stoneandtimbermarketplace@gmail.com')) throw new Error('client email support address drifted');
+}
+if (!ready.html.includes('credited in full') || !reminder.html.includes('credited in full')) {
+  throw new Error('client emails must keep the deposit credit wording');
+}
+const indexHtml = readFileSync(join(repoRoot, 'index.html'), 'utf8');
+if (!indexHtml.includes('<title>Stone & Timber Marketplace</title>')) throw new Error('page title drifted');
+for (const token of ['name="description"', 'property="og:title"', 'property="og:description"', 'property="og:site_name"', 'name="twitter:title"']) {
+  const tag = indexHtml.slice(indexHtml.indexOf(token), indexHtml.indexOf('>', indexHtml.indexOf(token)));
+  if (!tag.includes('Stone & Timber Marketplace')) throw new Error(`${token} is missing the marketplace name`);
+}
+const logoSource = readFileSync(join(repoRoot, 'src/components/BrandLogo.tsx'), 'utf8');
+if (!logoSource.includes('MARKETPLACE') || !appSource.includes('<footer') || !pagesSource.includes('<footer') || !appSource.includes('Stone & Timber Marketplace') || !pagesSource.includes('Stone & Timber Marketplace')) {
+  throw new Error('header or footer branding drifted');
+}
+if (/estimate guarantee/i.test(appSource + pagesSource + indexHtml + canonicalMail)) throw new Error('estimate guarantee language must not appear');
+const flagsMigration = readFileSync(join(repoRoot, 'supabase/migrations/20261203180000_brief_review_flags.sql'), 'utf8');
+if (!/add column if not exists client_requested_changes boolean/i.test(flagsMigration) || !/add column if not exists needs_custom_review boolean/i.test(flagsMigration)) {
+  throw new Error('review flags need idempotent boolean columns');
+}
+const hostFiles = [
+  'supabase/functions/lead-workflow/mail.ts',
+  'supabase/functions/submit-lead/index.ts',
+  'supabase/functions/stripe-webhook/index.ts',
+  'supabase/functions/deposit-reminder/index.ts',
+].map((path) => readFileSync(join(repoRoot, path), 'utf8'));
+if (hostFiles.some((source) => !source.includes(PUBLISHED_SITE_ORIGIN))) throw new Error('email and Stripe origins must fall back to the published site');
+if (PUBLISHED_SITE_ORIGIN !== 'https://stoneandtimbermarketplace.bolt.host') throw new Error('published site drifted');
 
 console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; estate high ${estate.high}; scope prompt OK`);

@@ -1,0 +1,19 @@
+/**
+ * Free-text only. Option names such as "Retaining wall" or "Custom" are not scanned.
+ * "2 ft" does not match a longer measurement such as "12 ft" or "20 ft".
+ */
+const HIGHER_COST_NOTE_PATTERN = /\b(raised|elevated|tiered|retaining|slope|steep|drainage|custom)\b|(?:^|[^0-9])2\s*ft\b/i;
+
+export const HIGHER_COST_NOTE = 'Your budget range and render assume a basic ground-level layout. Raised areas, grade changes and custom add-ons are not included in the budget range or the image, and may cost more. Your connected tradesperson can discuss and price them with you.';
+
+export const BUILDER_CONFIRMS_PRICE = 'Your builder confirms the final price after a site visit.';
+
+export const CONCEPT_RENDER_NOTE = 'This image is a basic concept render for inspiration. Dimensions, materials, colours and details are approximate and will be refined with your builder. It is not a design drawing or a quote.';
+
+export const NOTES_LABEL = 'Notes for your builder (optional)';
+
+export const NOTES_HELPER = "Tell us where things go, for example 'path along the right side of the yard' or 'garden beds by the back fence'.";
+
+export function notesNeedCustomReview(notes: string | undefined | null): boolean {
+  return HIGHER_COST_NOTE_PATTERN.test(String(notes ?? ''));
+}

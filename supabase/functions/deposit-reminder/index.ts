@@ -12,8 +12,16 @@ const json = (body: unknown, status = 200) =>
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 
+const PUBLISHED_SITE_ORIGIN = "https://stoneandtimbermarketplace.bolt.host";
+const RETIRED_HOST = /beeyousanctuary-sys-m4h6\.bolt\.host/i;
+
 function origin(): string {
-  return (Deno.env.get("APP_ORIGIN") || Deno.env.get("SITE_URL") || "").replace(/\/$/, "");
+  const pick = (value: string) => {
+    const clean = value.trim().replace(/\/$/, "");
+    if (!clean || RETIRED_HOST.test(clean) || /webcontainer|local-credentialless|bolt\.new|stackblitz|localhost|127\.0\.0\.1/i.test(clean)) return "";
+    return clean;
+  };
+  return pick(Deno.env.get("APP_ORIGIN") || "") || pick(Deno.env.get("SITE_URL") || "") || PUBLISHED_SITE_ORIGIN;
 }
 
 Deno.serve(async (req: Request) => {

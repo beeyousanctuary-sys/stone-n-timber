@@ -1,5 +1,6 @@
 import { requireSupabase, isSupabaseConfigured } from '@/lib/supabase';
 import type { Lead, LeadStatus, MasonBid, JobType, CraftMode, BudgetTier, DesignMode, TimberAccent, Estimate, ProjectScope, PaletteId, ComfortBudget } from '@/lib/pricing';
+import type { TimberItemId, TimberSizeChoice } from '@/lib/timberSizes';
 import { isTimberAccent } from '@/lib/pricing';
 
 interface LeadRow {
@@ -20,6 +21,8 @@ interface LeadRow {
   estimate_high_cents: number | null;
   status: string;
   brief: Record<string, unknown> | null;
+  needs_custom_review?: boolean | null;
+  client_requested_changes?: boolean | null;
 }
 
 async function signedUrl(path: string | null | undefined): Promise<string> {
@@ -64,13 +67,16 @@ function asLead(row: LeadRow, beforeUrl: string, conceptUrl: string): Lead {
     timberAccents,
     privacyScreenLf: timberAccents.includes('privacy_screen') ? Number(brief.privacyScreenLf ?? 16) : 0,
     timberStepCount: timberAccents.includes('timber_steps') ? Number(brief.timberStepCount ?? 4) : 0,
+    timberSizes: brief.timberSizes && typeof brief.timberSizes === 'object' ? brief.timberSizes as Partial<Record<TimberItemId, TimberSizeChoice>> : undefined,
+    needsCustomReview: row.needs_custom_review === true || brief.needsCustomReview === true,
+    clientRequestedChanges: row.client_requested_changes === true || brief.clientRequestedChanges === true,
     stoneStyle: (prefs.stoneStyle as Lead['stoneStyle']) ?? 'BC Basalt Flagstone',
     pavingType: (prefs.pavingType as Lead['pavingType']) ?? 'BC Basalt Flagstone',
     kitchenLayout: (prefs.kitchenLayout as Lead['kitchenLayout']) ?? '8ft Straight Stone Island with Built-in Grill',
     countertopType: (prefs.countertopType as Lead['countertopType']) ?? 'Flamed Black Granite',
     mantelType: (prefs.mantelType as Lead['mantelType']) ?? 'Rough-Sawn Douglas Fir (6x8)',
     hearthType: (prefs.hearthType as Lead['hearthType']) ?? 'Flamed Black Basalt Slab',
-    timberType: (brief.timberType as Lead['timberType']) ?? (prefs.timberType as Lead['timberType']) ?? (prefs.Timber as Lead['timberType']) ?? 'Live-Edge Western Red Cedar',
+    timberType: (brief.timberType as Lead['timberType']) ?? (prefs.timberType as Lead['timberType']) ?? (prefs.Timber as Lead['timberType']) ?? 'Western Red Cedar',
     colorProfile: (prefs.colorProfile as Lead['colorProfile']) ?? 'Coastal Charcoal / Basalt',
     stoneProfile: (prefs.stoneProfile as Lead['stoneProfile']) ?? 'Open to Trades Recommendation',
     timberTone: (brief.timberTone as Lead['timberTone']) ?? (prefs.timberTone as Lead['timberTone']) ?? 'Natural Cedar',
