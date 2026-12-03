@@ -5,6 +5,17 @@ import { conceptPath, storageSignUrl } from "./signedPhoto.ts";
 import { parseMasonContact, tradesForClient } from "./contact.ts";
 import { appOrigin, escapeHtml, money, sendMail } from "./mail.ts";
 import { stripeProvider } from "./payments.ts";
+import {
+  carpenterHasQuoted,
+  clientBidHeadline,
+  clientPackage,
+  leadHasTimber,
+  masonHasQuoted,
+  packageReady,
+  scrubTradePayload,
+  timberItems,
+  tradeBalances,
+} from "./bids.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -25,7 +36,7 @@ const NEXT: Record<string, string[]> = {
   pending_mason: ["assigned", "quoted", "approved"],
   assigned: ["quoted", "approved"],
   quoted: ["approved", "quoted"],
-  approved: ["approved", "booked", "assigned"],
+  approved: ["approved", "booked", "assigned", "quoted"],
   approved_by_mason: ["approved"],
   booked: [],
 };
@@ -35,14 +46,7 @@ function canMove(from: string, to: string): boolean {
 }
 
 function masonSafe(body: Record<string, unknown>): Record<string, unknown> {
-  const safe: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(body)) {
-    if (key === "projectUrl" || key === "projectToken" || key === "project_token" || key === "connectUrl" || key === "mason_connect_token") continue;
-    safe[key] = value && typeof value === "object" && !Array.isArray(value)
-      ? masonSafe(value as Record<string, unknown>)
-      : value;
-  }
-  return safe;
+  return scrubTradePayload(body);
 }
 
 function quoteClosedMessage(status: string): string {
@@ -56,10 +60,20 @@ function quoteClosedMessage(status: string): string {
 }
 
 function depositCents(quoteCents: number): { depositCents: number; partnerFeeCents: number } {
-  return {
-    depositCents: Math.round((quoteCents * 600) / 10_000),
-    partnerFeeCents: Math.round((quoteCents * 600) / 10_000),
-  };
+  const pack = clientPackage([{ role: "mason", label: "Mason", cents: Math.max(0, quoteCents) }]);
+  return { depositCents: pack.depositCents, partnerFeeCents: pack.partnerFeeCents };
+}
+
+function readyLetter(lead: Record<string, unknown>, projectUrl: string) {
+  const balances = tradeBalances(lead);
+  const pack = clientPackage(balances.length > 0 ? balances : [{ role: "mason", label: "Mason", cents: Number(lead.quote_total_cents ?? 0) }]);
+  return priceReadyLetter({
+    email: String(lead.email ?? ""),
+    projectUrl,
+    depositCents: pack.depositCents,
+    totalCents: pack.totalCents,
+    balances: pack.balances.map((row) => ({ label: row.label, cents: row.cents })),
+  });
 }
 
 function service() {
@@ -168,20 +182,43 @@ function isAdmin(user: { email: string; role: string } | null): boolean {
   return user.role === "admin";
 }
 
-async function present(lead: Record<string, unknown>, audience: "admin" | "quote" | "project" | "connect", origin = "") {
+function balanceHeading(count: number): string {
+  return count > 1 ? "Balance paid directly to your builders" : "Balance paid directly to your builder";
+}
+
+function moneyLines(rows: { label: string; cents: number }[]) {
+  return rows.map((row) => ({ label: row.label, cents: row.cents, amountLabel: money(row.cents) }));
+}
+
+async function present(lead: Record<string, unknown>, audience: "admin" | "quote" | "project" | "connect" | "carpenter", origin = "") {
   const photos = (lead.photo_paths as string[] | null) ?? [];
   const [before, concept] = await Promise.all([
     signPhoto(photos[0] ?? null),
     signPhoto(conceptPath((lead.concept_image_path as string | null) ?? null, photos)),
   ]);
   const split = splitLabels(lead);
-  const paid = lead.deposit_status === "paid" || lead.status === "booked";
-  const quoteCents = Number(lead.quote_total_cents ?? 0);
-  const fees = quoteCents > 0 ? depositCents(quoteCents) : { depositCents: 0, partnerFeeCents: 0 };
+  const paid = lead.deposit_status === "paid" || lead.status === "booked" || lead.status === "deposit_paid";
+  const hasTimber = leadHasTimber(lead);
+  const covers = lead.mason_covers_timber === true ? true : lead.mason_covers_timber === false ? false : null;
+  const masonQuoted = masonHasQuoted(lead);
+  const carpenterQuoted = carpenterHasQuoted(lead);
+  const ready = packageReady(lead);
+  const balances = tradeBalances(lead);
+  const pack = ready && balances.length > 0 ? clientPackage(balances) : null;
+  const bid = clientBidHeadline({
+    hasTimber,
+    masonCoversTimber: covers,
+    masonQuoted,
+    carpenterQuoted,
+    status: String(lead.status ?? ""),
+    canSeeQuote: clientCanSeeQuote,
+  });
+  const timber = timberItems(lead);
+  const showCarpenterLink = hasTimber && covers !== true;
   const base = {
     id: lead.id,
     status: lead.status,
-    name: audience === "quote" ? "" : lead.name,
+    name: audience === "quote" || audience === "carpenter" ? "" : lead.name,
     location: lead.location ?? "",
     summary: summaryOf(lead),
     beforeUrl: before,
@@ -189,16 +226,24 @@ async function present(lead: Record<string, unknown>, audience: "admin" | "quote
     stoneLabel: split.stone,
     timberLabel: split.timber,
     jobs: lead.jobs ?? [],
+    timberItems: timber,
     notes: lead.notes ?? "",
     quoteNotes: lead.quote_notes ?? "",
     startDate: lead.quote_start_date ?? "",
     quoteStoneCents: lead.quote_stone_cents ?? null,
     quoteTimberCents: lead.quote_timber_cents ?? null,
-    quoteCents,
-    depositCents: fees.depositCents,
-    priceLabel: quoteCents ? money(quoteCents) : "",
-    depositLabel: fees.depositCents ? money(fees.depositCents) : "",
-    hasTimber: Boolean(split.timber) || Number(lead.quote_timber_cents ?? 0) > 0,
+    quoteCents: pack?.quoteCents ?? 0,
+    depositCents: pack?.depositCents ?? 0,
+    priceLabel: pack ? money(pack.totalCents) : "",
+    depositLabel: pack ? money(pack.depositCents) : "",
+    balanceHeading: pack ? balanceHeading(balances.length) : "",
+    balances: pack ? moneyLines(balances) : [],
+    hasTimber,
+    masonCoversTimber: covers,
+    masonQuoted,
+    carpenterQuoted,
+    approveReady: ready,
+    bidHeadline: bid.headline,
     paid,
     revisionNote: lead.revision_note ?? "",
     clientRequestedChanges: lead.client_requested_changes === true || (lead.brief as Record<string, unknown> | null)?.clientRequestedChanges === true,
@@ -212,10 +257,17 @@ async function present(lead: Record<string, unknown>, audience: "admin" | "quote
       clientPhone: lead.phone ?? "",
       masonEmail: lead.mason_email ?? "",
       carpenterEmail: lead.carpenter_email ?? "",
+      carpenterQuoteCents: lead.carpenter_quote_cents ?? null,
       partnerTermsAgreed: Boolean(lead.quote_terms_accepted_at),
+      carpenterTermsAgreed: Boolean(lead.carpenter_terms_accepted_at),
       quoteUrl: `${origin}/quote/${lead.quote_token}`,
       projectUrl: `${origin}/project/${lead.project_token}`,
       connectUrl: lead.mason_connect_token ? `${origin}/connect/${lead.mason_connect_token}` : "",
+      carpenterQuoteUrl: showCarpenterLink && lead.carpenter_quote_token ? `${origin}/carpenter/${lead.carpenter_quote_token}` : "",
+      carpenterConnectUrl: showCarpenterLink && lead.carpenter_connect_token ? `${origin}/connect/${lead.carpenter_connect_token}` : "",
+      approveHint: ready ? "" : hasTimber && covers !== true
+        ? "Approve the package once the mason and the carpenter have both sent a price."
+        : "Approve a quote after it has been submitted.",
     };
   }
   if (audience === "connect") {
@@ -225,6 +277,32 @@ async function present(lead: Record<string, unknown>, audience: "admin" | "quote
       clientEmail: String(lead.email ?? ""),
       clientPhone: String(lead.phone ?? ""),
       ...tradesForClient(true, lead),
+    };
+  }
+  if (audience === "carpenter") {
+    const first = String(lead.name ?? "").trim().split(/\s+/)[0] || "Client";
+    return {
+      ...base,
+      name: first,
+      summary: timber.map((item) => `${item.label}: ${item.detail}`).join(" · "),
+      stoneLabel: "",
+      timberLabel: "",
+      jobs: timberJobIdsFrom(lead),
+      clientEmail: "",
+      clientPhone: "",
+      priceLabel: "",
+      depositLabel: "",
+      balances: [],
+      quoteCents: 0,
+      depositCents: 0,
+      tradesCompany: String(lead.carpenter_company || ""),
+      tradesName: String(lead.carpenter_company || ""),
+      tradesEmail: String(lead.carpenter_contact_email || ""),
+      tradesPhone: String(lead.carpenter_phone || ""),
+      tradesAddress: String(lead.carpenter_address || ""),
+      quoteTimberCents: lead.carpenter_quote_cents ?? null,
+      startDate: lead.carpenter_start_date ?? "",
+      quoteNotes: lead.carpenter_notes ?? "",
     };
   }
   if (audience === "quote") {
@@ -239,9 +317,11 @@ async function present(lead: Record<string, unknown>, audience: "admin" | "quote
   }
   const visible = clientCanSeeQuote(String(lead.status ?? ""));
   const hiddenTrades = tradesForClient(false, lead);
-  if (!visible) {
+  if (!visible || !bid.showPrices) {
     return {
       ...base,
+      stoneLabel: "",
+      timberLabel: "",
       notes: lead.notes ?? "",
       quoteNotes: "",
       startDate: "",
@@ -251,6 +331,8 @@ async function present(lead: Record<string, unknown>, audience: "admin" | "quote
       priceLabel: "",
       depositLabel: "",
       depositCents: 0,
+      balanceHeading: "",
+      balances: [],
       paid: false,
       ...hiddenTrades,
       paymentsOpen: false,
@@ -258,9 +340,15 @@ async function present(lead: Record<string, unknown>, audience: "admin" | "quote
   }
   return {
     ...base,
+    stoneLabel: "",
+    timberLabel: "",
     ...tradesForClient(paid, lead),
     paymentsOpen: stripeProvider().configured,
   };
+}
+
+function timberJobIdsFrom(lead: Record<string, unknown>): string[] {
+  return timberItems(lead).map((item) => item.label);
 }
 
 Deno.serve(async (req: Request) => {
@@ -276,16 +364,21 @@ Deno.serve(async (req: Request) => {
       const user = await caller(req);
       if (!isAdmin(user)) return json({ error: "Sign in as an admin to review leads." }, 401);
       if (action === "adminList") {
-        const rows = await rest("leads?select=id,name,status,jobs,quote_token,project_token,mason_connect_token,created_at&order=created_at.desc&limit=50");
-        const leads = (Array.isArray(rows) ? rows : []).map((row) => ({
-          id: row.id,
-          name: row.name,
-          status: row.status,
-          jobs: Array.isArray(row.jobs) ? row.jobs.map((job: unknown) => labelForJob(String(job))).join(", ") : "",
-          quoteUrl: `${origin}/quote/${row.quote_token}`,
-          projectUrl: `${origin}/project/${row.project_token}`,
-          connectUrl: row.mason_connect_token ? `${origin}/connect/${row.mason_connect_token}` : "",
-        }));
+        const rows = await rest("leads?select=id,name,status,jobs,quote_token,project_token,mason_connect_token,carpenter_quote_token,carpenter_connect_token,mason_covers_timber,created_at&order=created_at.desc&limit=50");
+        const leads = (Array.isArray(rows) ? rows : []).map((row) => {
+          const timberLink = leadHasTimber(row) && row.mason_covers_timber !== true;
+          return {
+            id: row.id,
+            name: row.name,
+            status: row.status,
+            jobs: Array.isArray(row.jobs) ? row.jobs.map((job: unknown) => labelForJob(String(job))).join(", ") : "",
+            quoteUrl: `${origin}/quote/${row.quote_token}`,
+            projectUrl: `${origin}/project/${row.project_token}`,
+            connectUrl: row.mason_connect_token ? `${origin}/connect/${row.mason_connect_token}` : "",
+            carpenterQuoteUrl: timberLink && row.carpenter_quote_token ? `${origin}/carpenter/${row.carpenter_quote_token}` : "",
+            carpenterConnectUrl: timberLink && row.carpenter_connect_token ? `${origin}/connect/${row.carpenter_connect_token}` : "",
+          };
+        });
         return json({ leads });
       }
       const lead = await leadBy("id", String(body.leadId ?? ""));
@@ -309,12 +402,29 @@ Deno.serve(async (req: Request) => {
         const html = `<h2>A Stone &amp; Timber lead is ready for your price</h2>
           <p>Review the brief and send your quote in the app. Please do not reply to this email.</p>
           <p><a href="${link}">Open the quote</a></p>`;
-        const mail = await sendMail({ to: [mason, carpenter].filter(Boolean), subject: "Quote request from Stone & Timber", html });
+        const timberJob = leadHasTimber(updated) && updated.mason_covers_timber !== true;
+        const masonMail = await sendMail({
+          to: timberJob ? [mason] : [mason, carpenter].filter(Boolean),
+          subject: "Quote request from Stone & Timber",
+          html,
+        });
+        let carpenterMail = { sent: false };
+        if (timberJob && carpenter) {
+          const carpenterLink = `${origin}/carpenter/${updated.carpenter_quote_token}`;
+          carpenterMail = await sendMail({
+            to: [carpenter],
+            subject: "Timber quote request from Stone & Timber",
+            html: `<h2>A Stone &amp; Timber lead needs a timber price</h2>
+              <p>This page lists the timber items only. Please do not reply to this email.</p>
+              <p><a href="${carpenterLink}">Open the timber quote</a></p>`,
+          });
+        }
+        const sent = masonMail.sent || carpenterMail.sent;
         return json({
           lead: await present(updated, "admin", origin),
           quoteUrl: link,
-          emailSent: mail.sent,
-          emailNote: mail.sent ? undefined : MANUAL_EMAIL_NOTE,
+          emailSent: sent,
+          emailNote: sent ? undefined : MANUAL_EMAIL_NOTE,
         });
       }
 
@@ -325,17 +435,24 @@ Deno.serve(async (req: Request) => {
           emailSent: true,
         });
       }
+      if (!packageReady(lead)) {
+        return json({ error: "Approve the package once the mason and the carpenter have both sent a price." }, 400);
+      }
       if (!canMove(String(lead.status), "approved")) return json({ error: "Approve a quote after it has been submitted." }, 400);
-      const updated = await patchLead(String(lead.id), { status: "approved", approved_at: new Date().toISOString() });
+      const patch: Record<string, unknown> = { status: "approved", approved_at: new Date().toISOString() };
+      if (lead.mason_covers_timber === false) {
+        const stone = Number(lead.quote_stone_cents ?? 0);
+        const timber = Number(lead.carpenter_quote_cents ?? 0);
+        const total = stone + timber;
+        const fees = depositCents(total);
+        patch.quote_timber_cents = timber;
+        patch.quote_total_cents = total;
+        patch.deposit_cents = fees.depositCents;
+        patch.partner_fee_cents = fees.partnerFeeCents;
+      }
+      const updated = await patchLead(String(lead.id), patch);
       const link = `${origin}/project/${updated.project_token}`;
-      const deposit = Number(updated.deposit_cents) > 0
-        ? Number(updated.deposit_cents)
-        : depositCents(Number(updated.quote_total_cents ?? 0)).depositCents;
-      const mail = await deliverClientMail(priceReadyLetter({
-        email: String(updated.email),
-        projectUrl: link,
-        depositCents: deposit,
-      }));
+      const mail = await deliverClientMail(readyLetter(updated, link));
       return json({
         lead: await present(updated, "admin", origin),
         projectUrl: link,
@@ -356,16 +473,17 @@ Deno.serve(async (req: Request) => {
       if (body.termsAccepted !== true) return json({ error: "Agree to the partner terms before sending the quote." }, 400);
       const contact = parseMasonContact(body);
       if (!contact.ok) return json({ error: contact.error }, 400);
+      const hasTimber = leadHasTimber(lead);
+      if (hasTimber && body.coversTimber !== true && body.coversTimber !== false) {
+        return json({ error: "Say whether you can also build the timber items." }, 400);
+      }
+      const coversTimber = hasTimber ? body.coversTimber === true : null;
       const quoteStatus = String(lead.status ?? "");
-      if (!canMove(quoteStatus, "approved")) return json({ error: quoteClosedMessage(quoteStatus) }, 400);
-      const total = stone + timber;
-      const fees = depositCents(total);
+      if (!canMove(quoteStatus, "approved") && !canMove(quoteStatus, "quoted")) {
+        return json({ error: quoteClosedMessage(quoteStatus) }, 400);
+      }
       const now = new Date().toISOString();
-      const updated = await patchLead(String(lead.id), {
-        status: "approved",
-        quote_stone_cents: stone,
-        quote_timber_cents: timber,
-        quote_total_cents: total,
+      const contactPatch = {
         quote_start_date: body.startDate || null,
         quote_notes: String(body.notes ?? "").slice(0, 2000),
         tradesperson_name: contact.contact.company,
@@ -374,25 +492,100 @@ Deno.serve(async (req: Request) => {
         tradesperson_phone: contact.contact.phone,
         tradesperson_address: contact.contact.address || null,
         quoted_at: lead.quoted_at || now,
-        approved_at: lead.approved_at || now,
         quote_terms_accepted_at: now,
+      };
+      const adminLink = `${origin}/admin/leads/${lead.id}`;
+      if (coversTimber === false) {
+        const updated = await patchLead(String(lead.id), {
+          ...contactPatch,
+          status: "quoted",
+          mason_covers_timber: false,
+          quote_stone_cents: stone,
+          quote_timber_cents: 0,
+          quote_total_cents: null,
+          deposit_cents: null,
+          partner_fee_cents: null,
+          approved_at: null,
+        });
+        await sendMail({
+          to: [adminEmail],
+          subject: `Masonry bid received for ${lead.name}`,
+          html: `<h2>A mason priced the stone only</h2>
+            <p>Stone ${escapeHtml(money(stone))}. Copy the carpenter quote link from the admin page. The client does not see a price until you approve the full package.</p>
+            <p><a href="${adminLink}">Review in admin</a></p>`,
+        });
+        return json(masonSafe({ ok: true, lead: await present(updated, "quote", origin) }));
+      }
+      const total = stone + timber;
+      const fees = depositCents(total);
+      const updated = await patchLead(String(lead.id), {
+        ...contactPatch,
+        status: "approved",
+        mason_covers_timber: coversTimber,
+        quote_stone_cents: stone,
+        quote_timber_cents: timber,
+        quote_total_cents: total,
+        approved_at: lead.approved_at || now,
         deposit_cents: fees.depositCents,
         partner_fee_cents: fees.partnerFeeCents,
       });
-      const adminLink = `${origin}/admin/leads/${lead.id}`;
       await sendMail({
         to: [adminEmail],
         subject: `Quote sent for ${lead.name}`,
         html: `<h2>A mason sent a quote</h2>
-          <p>Stone ${escapeHtml(money(stone))}${timber > 0 ? `, timber ${escapeHtml(money(timber))}` : ""}. Total ${escapeHtml(money(total))}. Open the admin page to copy the client project link.</p>
+          <p>Quoted price ${escapeHtml(money(total))}. Project total ${escapeHtml(money(total + fees.depositCents))}. Project deposit ${escapeHtml(money(fees.depositCents))}. Open the admin page to copy the client project link.</p>
           <p><a href="${adminLink}">Review in admin</a></p>`,
       });
-      await deliverClientMail(priceReadyLetter({
-        email: String(updated.email),
-        projectUrl: `${origin}/project/${updated.project_token}`,
-        depositCents: fees.depositCents,
-      }));
+      await deliverClientMail(readyLetter(updated, `${origin}/project/${updated.project_token}`));
       return json(masonSafe({ ok: true, lead: await present(updated, "quote", origin) }));
+    }
+
+    if (action === "carpenterGet" || action === "carpenterSubmit") {
+      const lead = await leadBy("carpenter_quote_token", String(body.token ?? ""));
+      if (!lead) return json({ error: "This quote link is not valid." }, 404);
+      if (!leadHasTimber(lead)) return json({ error: "This project has no timber items." }, 400);
+      if (lead.mason_covers_timber === true) return json({ error: "The mason is pricing the timber on this project." }, 400);
+      if (action === "carpenterGet") return json(masonSafe({ lead: await present(lead, "carpenter", origin) }));
+      const timber = Math.round(Number(body.timberDollars) * 100);
+      if (!Number.isInteger(timber) || timber <= 0) return json({ error: "Enter the timber price in dollars." }, 400);
+      if (body.termsAccepted !== true) return json({ error: "Agree to the partner terms before sending the quote." }, 400);
+      const contact = parseMasonContact(body);
+      if (!contact.ok) return json({ error: contact.error }, 400);
+      const quoteStatus = String(lead.status ?? "");
+      if (quoteStatus === "booked" || quoteStatus === "deposit_paid") return json({ error: quoteClosedMessage(quoteStatus) }, 400);
+      const now = new Date().toISOString();
+      const nextStatus = quoteStatus === "approved" ? quoteStatus : "quoted";
+      let updated = await patchLead(String(lead.id), {
+        status: canMove(quoteStatus, nextStatus) || quoteStatus === nextStatus ? nextStatus : quoteStatus,
+        carpenter_quote_cents: timber,
+        carpenter_company: contact.contact.company,
+        carpenter_contact_email: contact.contact.email,
+        carpenter_phone: contact.contact.phone,
+        carpenter_address: contact.contact.address || null,
+        carpenter_notes: String(body.notes ?? "").slice(0, 2000),
+        carpenter_start_date: body.startDate || null,
+        carpenter_quoted_at: lead.carpenter_quoted_at || now,
+        carpenter_terms_accepted_at: now,
+      });
+      if (String(updated.status) === "approved" && updated.mason_covers_timber === false) {
+        const stone = Number(updated.quote_stone_cents ?? 0);
+        const total = stone + timber;
+        const fees = depositCents(total);
+        updated = await patchLead(String(lead.id), {
+          quote_timber_cents: timber,
+          quote_total_cents: total,
+          deposit_cents: fees.depositCents,
+          partner_fee_cents: fees.partnerFeeCents,
+        });
+      }
+      await sendMail({
+        to: [adminEmail],
+        subject: `Carpenter bid received for ${lead.name}`,
+        html: `<h2>A carpenter priced the timber</h2>
+          <p>Timber ${escapeHtml(money(timber))}. The client does not see a price until you approve the full package.</p>
+          <p><a href="${origin}/admin/leads/${lead.id}">Review in admin</a></p>`,
+      });
+      return json(masonSafe({ ok: true, lead: await present(updated, "carpenter", origin) }));
     }
 
     if (action === "projectGet" || action === "revise" || action === "checkout") {
@@ -409,12 +602,25 @@ Deno.serve(async (req: Request) => {
           brief: { ...(lead.brief as object ?? {}), revision: body.design ?? null },
         });
         const link = `${origin}/quote/${lead.quote_token}`;
-        const recipients = [lead.mason_email, lead.carpenter_email].filter(Boolean).map(String);
-        if (recipients.length) {
+        const revisionHtml = `<h2>Revision request</h2><p>${escapeHtml(note || "The client adjusted the design within the approved price.")}</p>`;
+        if (lead.mason_email) {
           await sendMail({
-            to: recipients,
+            to: [String(lead.mason_email)],
             subject: "A client asked to adjust the design",
-            html: `<h2>Revision request</h2><p>${escapeHtml(note || "The client adjusted the design within the approved price.")}</p><p><a href="${link}">Update your quote</a></p>`,
+            html: `${revisionHtml}<p><a href="${link}">Update your quote</a></p>`,
+          });
+        }
+        if (lead.carpenter_email && leadHasTimber(lead) && lead.mason_covers_timber !== true) {
+          await sendMail({
+            to: [String(lead.carpenter_email)],
+            subject: "A client asked to adjust the design",
+            html: `${revisionHtml}<p><a href="${origin}/carpenter/${lead.carpenter_quote_token}">Update your timber quote</a></p>`,
+          });
+        } else if (lead.carpenter_email && !leadHasTimber(lead)) {
+          await sendMail({
+            to: [String(lead.carpenter_email)],
+            subject: "A client asked to adjust the design",
+            html: `${revisionHtml}<p><a href="${link}">Update your quote</a></p>`,
           });
         }
         return json({ ok: true, lead: await present(updated, "project") });
@@ -431,7 +637,7 @@ Deno.serve(async (req: Request) => {
         leadId: String(lead.id),
         projectToken: String(lead.project_token),
         amountCents: fees.depositCents,
-        description: "Design & reservation deposit, credited in full toward your project",
+        description: "Project deposit — credited in full toward your build",
         successUrl: `${origin}/project/${lead.project_token}?paid=1`,
         cancelUrl: `${origin}/project/${lead.project_token}`,
       });
@@ -467,7 +673,8 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "connectGet") {
-      const lead = await leadBy("mason_connect_token", String(body.token ?? ""));
+      const token = String(body.token ?? "");
+      const lead = await leadBy("mason_connect_token", token) || await leadBy("carpenter_connect_token", token);
       if (!lead) return json({ error: "This link is not valid." }, 404);
       const paid = lead.deposit_status === "paid" || lead.status === "booked" || lead.status === "deposit_paid";
       if (!paid) return json({ error: "This link opens after the client pays the deposit." }, 403);

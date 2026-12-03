@@ -120,10 +120,10 @@ import { loadLeads, addLead, updateLeadInStorage } from '@/lib/storage';
 import { transformRoomImage } from '@/services/geminiImage';
 import { BrandLogo, STMonogram } from '@/components/BrandLogo';
 import { HomeownerForm } from '@/components/HomeownerForm';
-import { AdminHome, AdminLeadPage, ConnectPage, ProjectPage, QuotePage } from '@/components/QuoteFlowPages';
+import { AdminHome, AdminLeadPage, CarpenterQuotePage, ConnectPage, ProjectPage, QuotePage } from '@/components/QuoteFlowPages';
 import { quoteWorkflow } from '@/services/quoteApi';
 import { designShareUrl, DESIGN_SHARE_TEXT } from '@/lib/shareDesign';
-import { impliedDepositCopy, isAdminEmail } from '@/lib/quoteFlow';
+import { DIRECT_PAY_NOTE, impliedDepositCopy, isAdminEmail } from '@/lib/quoteFlow';
 import { clearAuthReturn, destinationAfterAuth, establishSession, hasAuthCallback, peekAuthReturn } from '@/lib/authCallback';
 import type { Session } from '@supabase/supabase-js';
 import { EmailSignIn } from '@/components/EmailSignIn';
@@ -832,12 +832,14 @@ export const StoneAndTimberApp: React.FC = () => {
   }
   const adminMatch = path.match(/^\/admin\/leads\/([^/]+)$/);
   const quoteMatch = path.match(/^\/quote\/([^/]+)$/);
+  const carpenterMatch = path.match(/^\/carpenter\/([^/]+)$/);
   const projectMatch = path.match(/^\/project\/([^/]+)$/);
   const connectMatch = path.match(/^\/connect\/([^/]+)$/);
   if (connectMatch) return <ConnectPage token={decodeURIComponent(connectMatch[1])} />;
   if (adminMatch) {
     return <AdminLeadPage leadId={decodeURIComponent(adminMatch[1])} email={staffEmail} role={staffRole} authChecking={authChecking} />;
   }
+  if (carpenterMatch) return <CarpenterQuotePage token={decodeURIComponent(carpenterMatch[1])} />;
   if (quoteMatch) return <QuotePage token={decodeURIComponent(quoteMatch[1])} />;
   if (projectMatch) return <ProjectPage token={decodeURIComponent(projectMatch[1])} />;
 
@@ -1339,12 +1341,12 @@ const SubmittedStatusCard: React.FC<{ lead: Lead; onAccept: () => void; onNewPro
         {lead.status === 'approved_by_mason' && (<>
           <span className="text-[10px] bg-emerald-500/20 text-emerald-300 font-bold uppercase tracking-wider px-2 py-0.5 rounded-full">Official Bid Approved</span>
           <h4 className="text-sm font-semibold text-emerald-200 mt-2">Reviewed by your mason</h4>
-          <p className="text-xs text-stone-300 mt-1 leading-relaxed">Your specs and schedule have been verified. Review the approved estimate below. A phone number is shared only after the design &amp; reservation deposit is paid.</p>
+          <p className="text-xs text-stone-300 mt-1 leading-relaxed">Your specs and schedule have been verified. Review the approved estimate below. A phone number is shared only after the project deposit is paid.</p>
         </>)}
         {(lead.status === 'accepted_by_client' || lead.status === 'deposit_paid') && (<>
           <span className="text-[10px] bg-emerald-500/30 text-emerald-200 font-bold uppercase tracking-wider px-2 py-0.5 rounded-full">Project Booked</span>
           <h4 className="text-sm font-semibold text-emerald-200 mt-2">Bid accepted</h4>
-          <p className="text-xs text-stone-300 mt-1 leading-relaxed">{lead.status === 'deposit_paid' ? 'Your design & reservation deposit is received. Your mason will be in touch to schedule a site visit.' : "We'll email you next steps. The mason's phone number is shared after the design & reservation deposit is paid."}</p>
+          <p className="text-xs text-stone-300 mt-1 leading-relaxed">{lead.status === 'deposit_paid' ? 'Your project deposit is received. It is credited in full toward your build. Your local curated trades team will call you soon.' : 'We will email you next steps. Phone numbers are shared after the project deposit is paid.'}</p>
         </>)}
       </div>
     </div>
@@ -1397,10 +1399,10 @@ const SubmittedStatusCard: React.FC<{ lead: Lead; onAccept: () => void; onNewPro
                   <span className="text-sm font-bold text-emerald-300">{formatCadFromCents(fees.clientTotalCents)}</span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-sm text-stone-300">Design &amp; reservation deposit today</span>
+                  <span className="text-sm text-stone-300">Project deposit — credited in full toward your build</span>
                   <span className="text-sm font-semibold text-amber-300">{formatCadFromCents(fees.depositCents)}</span>
                 </div>
-                <p className="text-[11px] text-stone-500">Credited in full toward the project. {formatCadFromCents(fees.dueCents)} remains due at the studio.</p>
+                <p className="text-[11px] text-stone-500">Reserves your design and your local builder. Balance paid directly to your builder {formatCadFromCents(fees.dueCents)}.</p>
               </>
             );
           })()}
@@ -1581,13 +1583,14 @@ const MasonLeadCard: React.FC<{ lead: Lead; onClaim: (id: string, bid: MasonBid)
                   <span className="font-bold text-amber-300">${contractorNet.toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between items-center text-xs">
-                  <span className="text-stone-400">Design &amp; reservation deposit (client, credited in full)</span>
+                  <span className="text-stone-400">Project deposit (client, credited in full toward the build)</span>
                   <span className="text-stone-400">${(clientTotal - contractorNet).toLocaleString()}</span>
                 </div>
                 <div className="border-t border-amber-600/20 pt-2 flex justify-between items-center">
                   <span className="text-sm font-semibold text-stone-200">Customer bid</span>
                   <span className="font-serif text-2xl font-bold text-emerald-300">${clientTotal.toLocaleString()}</span>
                 </div>
+                <p className="text-[11px] text-stone-200 leading-relaxed">{DIRECT_PAY_NOTE}</p>
                 <p className="text-[11px] text-stone-400 leading-relaxed">A 6% lead fee (${commissionForQuote(contractorNet).partnerFeeCents / 100}) is invoiced after signing. It is not taken from the client deposit.</p>
               </div>
 

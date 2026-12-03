@@ -3,7 +3,7 @@ import { BrandLogo } from '@/components/BrandLogo';
 import { quoteWorkflow } from '@/services/quoteApi';
 import { supabase } from '@/lib/supabase';
 import { EmailSignIn } from '@/components/EmailSignIn';
-import { absoluteAppLink, clientCanSeeQuote, DEPOSIT_ESTIMATE_NOTE, depositComesOff, isAdminEmail, leadStatusLabel, MANUAL_EMAIL_NOTE, MASON_ESTIMATE_NOTE, PARTNER_TERMS, PREPARING_QUOTE, quoteClosedMessage, quoteRequestHeading, SUPPORT_EMAIL, validContactEmail, validPhone } from '@/lib/quoteFlow';
+import { absoluteAppLink, balanceHeading, clientCanSeeQuote, DEPOSIT_ESTIMATE_NOTE, DIRECT_PAY_NOTE, isAdminEmail, leadStatusLabel, MANUAL_EMAIL_NOTE, MASON_ESTIMATE_NOTE, PARTNER_TERMS, PREPARING_QUOTE, PROJECT_DEPOSIT_LINE, PROJECT_DEPOSIT_NAME, quoteClosedMessage, quoteRequestHeading, SUPPORT_EMAIL, TRADES_TEAM_HEADING, TRADES_TEAM_NOTE, validContactEmail, validPhone } from '@/lib/quoteFlow';
 import { jobTypeLabel, PREVIEW_PLACEMENT_NOTE, type JobType } from '@/lib/pricing';
 
 interface LeadCard {
@@ -21,6 +21,18 @@ interface LeadCard {
   startDate?: string;
   priceLabel?: string;
   depositLabel?: string;
+  balanceHeading?: string;
+  balances?: { label: string; amountLabel: string }[];
+  bidHeadline?: string;
+  timberItems?: { label: string; detail: string }[];
+  masonCoversTimber?: boolean | null;
+  masonQuoted?: boolean;
+  carpenterQuoted?: boolean;
+  approveReady?: boolean;
+  approveHint?: string;
+  carpenterQuoteUrl?: string;
+  carpenterConnectUrl?: string;
+  trades?: { role: string; company: string; email: string; phone: string; address?: string }[];
   hasTimber?: boolean;
   paid?: boolean;
   tradesName?: string;
@@ -60,8 +72,11 @@ const previewLead = (kind: 'admin' | 'quote' | 'project'): LeadCard => ({
   notes: 'Keep the patio along the concrete.',
   quoteNotes: kind === 'project' ? 'We can start after the site visit.' : '',
   startDate: kind === 'project' ? '2026-06-15' : '',
-  priceLabel: kind === 'quote' ? '' : '$32,000',
+  priceLabel: kind === 'quote' ? '' : '$33,920',
   depositLabel: kind === 'project' ? '$1,920' : '',
+  balanceHeading: kind === 'project' ? 'Balance paid directly to your builder' : '',
+  balances: kind === 'project' ? [{ label: 'Mason', amountLabel: '$32,000' }] : [],
+  timberItems: [{ label: 'Pergola', detail: '12 by 12 ft' }],
   hasTimber: true,
   paid: false,
   paymentsOpen: false,
@@ -103,18 +118,24 @@ function CopyLinkButton({ label, url }: { label: string; url: string }) {
   );
 }
 
-function LeadLinks({ quoteUrl, projectUrl, connectUrl }: { quoteUrl?: string; projectUrl?: string; connectUrl?: string }) {
+function LeadLinks({ quoteUrl, projectUrl, connectUrl, carpenterQuoteUrl, carpenterConnectUrl }: { quoteUrl?: string; projectUrl?: string; connectUrl?: string; carpenterQuoteUrl?: string; carpenterConnectUrl?: string }) {
   const mason = absoluteAppLink('/quote/preview', quoteUrl);
   const client = absoluteAppLink('/project/preview', projectUrl);
   const connected = connectUrl ? absoluteAppLink('/connect/preview', connectUrl) : '';
+  const carpenter = carpenterQuoteUrl ? absoluteAppLink('/carpenter/preview', carpenterQuoteUrl) : '';
+  const carpenterConnected = carpenterConnectUrl ? absoluteAppLink('/connect/preview', carpenterConnectUrl) : '';
   return (
     <div className="space-y-2">
       <CopyLinkButton label="Copy mason quote link" url={mason} />
       <p className="text-[11px] text-stone-500 leading-relaxed">Send the mason link after assigning.</p>
+      {carpenter && <CopyLinkButton label="Copy carpenter quote link" url={carpenter} />}
+      {carpenter && <p className="text-[11px] text-stone-500 leading-relaxed">Timber items only. The carpenter never sees the client project link.</p>}
       <CopyLinkButton label="Copy client project link" url={client} />
       <p className="text-[11px] text-stone-500 leading-relaxed">Send the client link after approving. Only the admin shares this.</p>
       {connected && <CopyLinkButton label="Copy mason connected link" url={connected} />}
-      {connected && <p className="text-[11px] text-stone-500 leading-relaxed">After the deposit is paid, forward this to the mason. It does not include the client project link.</p>}
+      {connected && <p className="text-[11px] text-stone-500 leading-relaxed">After the project deposit is paid, forward this to the mason. It does not include the client project link.</p>}
+      {carpenterConnected && <CopyLinkButton label="Copy carpenter connected link" url={carpenterConnected} />}
+      {carpenterConnected && <p className="text-[11px] text-stone-500 leading-relaxed">After the project deposit is paid, forward this to the carpenter. It does not include the client project link.</p>}
     </div>
   );
 }
@@ -206,12 +227,12 @@ function Brief({ lead }: { lead: LeadCard }) {
 export const AdminHome: React.FC<{ email: string | null; role: string | null; authChecking: boolean }> = ({ email, role, authChecking }) => {
   const allow = import.meta.env.VITE_ADMIN_EMAILS ?? '';
   const admin = isAdminEmail(email, allow, role);
-  const [leads, setLeads] = useState<{ id: string; name: string; status: string; jobs: string; quoteUrl?: string; projectUrl?: string; connectUrl?: string }[]>([]);
+  const [leads, setLeads] = useState<{ id: string; name: string; status: string; jobs: string; quoteUrl?: string; projectUrl?: string; connectUrl?: string; carpenterQuoteUrl?: string; carpenterConnectUrl?: string }[]>([]);
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (!admin) return;
-    void quoteWorkflow<{ leads: { id: string; name: string; status: string; jobs: string; quoteUrl?: string; projectUrl?: string; connectUrl?: string }[] }>('adminList', {}, true)
+    void quoteWorkflow<{ leads: { id: string; name: string; status: string; jobs: string; quoteUrl?: string; projectUrl?: string; connectUrl?: string; carpenterQuoteUrl?: string; carpenterConnectUrl?: string }[] }>('adminList', {}, true)
       .then((payload) => setLeads(payload.leads ?? []))
       .catch((err) => setMessage(err.message));
   }, [admin]);
@@ -242,7 +263,7 @@ export const AdminHome: React.FC<{ email: string | null; role: string | null; au
             <p className="text-[11px] text-stone-400 mt-1">{lead.jobs}</p>
             <p className="text-[11px] text-amber-300 mt-2">{leadStatusLabel(lead.status)}</p>
           </a>
-          <LeadLinks quoteUrl={lead.quoteUrl} projectUrl={lead.projectUrl} connectUrl={lead.connectUrl} />
+          <LeadLinks quoteUrl={lead.quoteUrl} projectUrl={lead.projectUrl} connectUrl={lead.connectUrl} carpenterQuoteUrl={lead.carpenterQuoteUrl} carpenterConnectUrl={lead.carpenterConnectUrl} />
         </div>
       ))}
     </Shell>
@@ -331,8 +352,9 @@ export const AdminLeadPage: React.FC<{ leadId: string; email: string | null; rol
         <input value={masonEmail} onChange={(event) => setMasonEmail(event.target.value)} type="email" placeholder="Mason email" className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
         <input value={carpenterEmail} onChange={(event) => setCarpenterEmail(event.target.value)} type="email" placeholder="Carpenter email, optional" className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
         <button type="button" onClick={() => void assign()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm">Send quote link</button>
-        {(lead.status === 'quoted' || lead.status === 'approved') && <button type="button" onClick={() => void approve()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-emerald-600 text-white font-semibold text-sm">Approve quote</button>}
-        <LeadLinks quoteUrl={lead.quoteUrl} projectUrl={lead.projectUrl} connectUrl={lead.connectUrl} />
+        {(lead.status === 'quoted' || lead.status === 'approved') && <button type="button" onClick={() => void approve()} disabled={busy || lead.approveReady === false} className="w-full min-h-12 rounded-2xl bg-emerald-600 text-white font-semibold text-sm disabled:opacity-40">Approve quote</button>}
+        {lead.approveHint && <p className="text-xs text-stone-400 leading-relaxed">{lead.approveHint}</p>}
+        <LeadLinks quoteUrl={lead.quoteUrl} projectUrl={lead.projectUrl} connectUrl={lead.connectUrl} carpenterQuoteUrl={lead.carpenterQuoteUrl} carpenterConnectUrl={lead.carpenterConnectUrl} />
         {message && <p className="text-xs text-stone-300">{message}</p>}
       </div>
     </Shell>
@@ -355,6 +377,7 @@ export const QuotePage: React.FC<{ token: string }> = ({ token }) => {
   const [editing, setEditing] = useState(false);
   const [sent, setSent] = useState(false);
   const [terms, setTerms] = useState(false);
+  const [coversTimber, setCoversTimber] = useState<'yes' | 'no' | ''>('');
 
   useEffect(() => {
     if (preview) return;
@@ -376,10 +399,11 @@ export const QuotePage: React.FC<{ token: string }> = ({ token }) => {
     }
     setBusy(true);
     try {
-      await quoteWorkflow('quoteSubmit', {
+      const payload = await quoteWorkflow<{ lead?: LeadCard }>('quoteSubmit', {
         token,
         stoneDollars: Number(stone),
-        timberDollars: Number(timber || 0),
+        timberDollars: coversTimber === 'no' ? 0 : Number(timber || 0),
+        coversTimber: lead?.hasTimber ? coversTimber === 'yes' : undefined,
         startDate,
         notes,
         company,
@@ -390,7 +414,7 @@ export const QuotePage: React.FC<{ token: string }> = ({ token }) => {
       });
       setSent(true);
       setEditing(false);
-      setLead((current) => current ? { ...current, status: 'approved' } : current);
+      setLead((current) => payload.lead ?? (current ? { ...current, status: coversTimber === 'no' ? 'quoted' : 'approved', masonQuoted: true } : current));
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'Could not send the quote.');
     } finally {
@@ -400,8 +424,11 @@ export const QuotePage: React.FC<{ token: string }> = ({ token }) => {
 
   if (!lead) return <Shell><p className="text-sm text-stone-400">{message || 'Loading the brief…'}</p></Shell>;
   const booked = lead.status === 'booked' || lead.status === 'deposit_paid';
-  const sentToClient = sent || lead.status === 'approved' || lead.status === 'quoted' || lead.status === 'approved_by_mason';
-  const showForm = !booked && (editing || !sentToClient);
+  const masonSent = sent
+    || lead.masonQuoted === true
+    || (!lead.hasTimber && (lead.status === 'approved' || lead.status === 'quoted' || lead.status === 'approved_by_mason'))
+    || (lead.masonCoversTimber === true && (lead.status === 'approved' || lead.status === 'approved_by_mason'));
+  const showForm = !booked && (editing || !masonSent);
   const heading = quoteRequestHeading((lead.jobs ?? []).map((job) => jobTypeLabel(job as JobType)));
   return (
     <Shell>
@@ -420,7 +447,9 @@ export const QuotePage: React.FC<{ token: string }> = ({ token }) => {
             setTerms(false);
             const dollars = (cents?: number | null) => (cents ? String(cents / 100) : '');
             if (!stone) setStone(dollars(lead.quoteStoneCents));
-            if (!timber) setTimber(dollars(lead.quoteTimberCents));
+            if (!timber && lead.masonCoversTimber !== false) setTimber(dollars(lead.quoteTimberCents));
+            if (!coversTimber && lead.masonCoversTimber === true) setCoversTimber('yes');
+            if (!coversTimber && lead.masonCoversTimber === false) setCoversTimber('no');
             if (!startDate && lead.startDate) setStartDate(lead.startDate);
             if (!notes && lead.quoteNotes) setNotes(lead.quoteNotes);
             if (!company && (lead.tradesCompany || lead.tradesName)) setCompany(lead.tradesCompany || lead.tradesName || '');
@@ -433,8 +462,21 @@ export const QuotePage: React.FC<{ token: string }> = ({ token }) => {
       {booked && <p className="text-sm text-stone-300">{quoteClosedMessage(lead.status ?? '')}</p>}
       {showForm && <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-3">
         <p className="text-xs text-stone-400 leading-relaxed">{MASON_ESTIMATE_NOTE}</p>
-        <label className="block text-[11px] text-stone-400">Stone price (CAD)<input value={stone} onChange={(event) => setStone(event.target.value)} inputMode="decimal" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>
-        {lead.hasTimber && <label className="block text-[11px] text-stone-400">Timber price (CAD)<input value={timber} onChange={(event) => setTimber(event.target.value)} inputMode="decimal" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>}
+        <p className="text-xs text-stone-200 leading-relaxed">{DIRECT_PAY_NOTE}</p>
+        {lead.hasTimber && (
+          <div className="space-y-2">
+            <p className="text-sm text-stone-100">Can you also build the timber items?</p>
+            {(lead.timberItems ?? []).map((item) => (
+              <p key={item.label} className="text-xs text-stone-300">{item.label}{item.detail ? ` — ${item.detail}` : ''}</p>
+            ))}
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setCoversTimber('yes')} className={`min-h-11 rounded-xl border text-sm ${coversTimber === 'yes' ? 'border-amber-500 text-amber-200' : 'border-white/10 text-stone-300'}`}>Yes</button>
+              <button type="button" onClick={() => setCoversTimber('no')} className={`min-h-11 rounded-xl border text-sm ${coversTimber === 'no' ? 'border-amber-500 text-amber-200' : 'border-white/10 text-stone-300'}`}>No</button>
+            </div>
+          </div>
+        )}
+        <label className="block text-[11px] text-stone-400">{lead.hasTimber ? 'Stone price (CAD)' : 'Your price (CAD)'}<input value={stone} onChange={(event) => setStone(event.target.value)} inputMode="decimal" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>
+        {lead.hasTimber && coversTimber === 'yes' && <label className="block text-[11px] text-stone-400">Timber price (CAD)<input value={timber} onChange={(event) => setTimber(event.target.value)} inputMode="decimal" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>}
         <label className="block text-[11px] text-stone-400">Earliest start<input value={startDate} onChange={(event) => setStartDate(event.target.value)} type="date" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>
         <label className="block text-[11px] text-stone-400">Company name<input value={company} onChange={(event) => setCompany(event.target.value)} autoComplete="organization" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>
         <label className="block text-[11px] text-stone-400">Contact email<input value={contactEmail} onChange={(event) => setContactEmail(event.target.value)} type="email" autoComplete="email" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>
@@ -445,7 +487,7 @@ export const QuotePage: React.FC<{ token: string }> = ({ token }) => {
           <input type="checkbox" checked={terms} onChange={(event) => setTerms(event.target.checked)} className="mt-1" />
           <span>{PARTNER_TERMS}</span>
         </label>
-        <button type="button" onClick={() => void submit()} disabled={busy || !terms || !contactReady} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm disabled:opacity-40">Submit quote</button>
+        <button type="button" onClick={() => void submit()} disabled={busy || !terms || !contactReady || (Boolean(lead.hasTimber) && coversTimber === '')} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm disabled:opacity-40">Submit quote</button>
         {message && <p className="text-xs text-stone-300">{message}</p>}
       </div>}
     </Shell>
@@ -453,12 +495,14 @@ export const QuotePage: React.FC<{ token: string }> = ({ token }) => {
 };
 
 export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
-  const preview = token === 'preview' || token === 'preparing' || token === 'paid' || token === 'waiting';
+  const preview = token === 'preview' || token === 'preparing' || token === 'paid' || token === 'paid-split' || token === 'waiting' || token === 'waiting-mason' || token === 'waiting-carpenter';
   const [lead, setLead] = useState<LeadCard | null>(preview ? {
     ...previewLead('project'),
-    ...(token === 'preparing' ? { status: 'quoted', priceLabel: '', depositLabel: '', quoteNotes: '', startDate: '' } : {}),
-    ...(token === 'waiting' ? { status: 'new', priceLabel: '', depositLabel: '', quoteNotes: '', startDate: '' } : {}),
-    ...(token === 'paid' ? {
+    ...(token === 'preparing' ? { status: 'quoted', priceLabel: '', depositLabel: '', balances: [], balanceHeading: '', quoteNotes: '', startDate: '', bidHeadline: PREPARING_QUOTE } : {}),
+    ...(token === 'waiting' ? { status: 'new', priceLabel: '', depositLabel: '', balances: [], balanceHeading: '', quoteNotes: '', startDate: '', bidHeadline: PREPARING_QUOTE } : {}),
+    ...(token === 'waiting-mason' ? { status: 'quoted', hasTimber: true, priceLabel: '', depositLabel: '', balances: [], balanceHeading: '', quoteNotes: '', startDate: '', bidHeadline: 'Carpenter bid received — waiting on mason' } : {}),
+    ...(token === 'waiting-carpenter' ? { status: 'quoted', hasTimber: true, priceLabel: '', depositLabel: '', balances: [], balanceHeading: '', quoteNotes: '', startDate: '', bidHeadline: 'Masonry bid received — waiting on carpenter' } : {}),
+    ...(token === 'paid' || token === 'paid-split' ? {
       status: 'booked',
       paid: true,
       tradesCompany: 'Harbour Stone Co.',
@@ -466,6 +510,16 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
       tradesEmail: 'jobs@harbourstone.example',
       tradesPhone: '250-555-0148',
       tradesAddress: '12 Wharf Street, Victoria',
+      trades: token === 'paid-split'
+        ? [
+          { role: 'Mason', company: 'Harbour Stone Co.', email: 'jobs@harbourstone.example', phone: '250-555-0148', address: '12 Wharf Street, Victoria' },
+          { role: 'Carpenter', company: 'Island Timber Co.', email: 'jobs@islandtimber.example', phone: '250-555-0199', address: '' },
+        ]
+        : [{ role: 'Mason', company: 'Harbour Stone Co.', email: 'jobs@harbourstone.example', phone: '250-555-0148', address: '12 Wharf Street, Victoria' }],
+      ...(token === 'paid-split' ? {
+        balanceHeading: 'Balance paid directly to your builders',
+        balances: [{ label: 'Mason', amountLabel: '$10,000' }, { label: 'Carpenter', amountLabel: '$6,000' }],
+      } : {}),
     } : {}),
   } : null);
   const [message, setMessage] = useState<string | null>(null);
@@ -512,33 +566,158 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
       {lead.conceptUrl && <p className="text-[11px] text-stone-500 leading-relaxed">This image is a basic concept render for inspiration. Dimensions, materials, colours and details are approximate and will be refined with your builder. It is not a design drawing or a quote.</p>}
       <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-2">
         {quoteReady ? (
-          <h2 className="font-serif text-2xl font-bold text-amber-300">{lead.priceLabel || 'Price pending'}</h2>
+          <>
+            <p className="text-[11px] uppercase tracking-wider text-stone-400">Project total</p>
+            <h2 className="font-serif text-2xl font-bold text-amber-300">{lead.priceLabel || 'Price pending'}</h2>
+          </>
         ) : (
-          <h2 className="font-serif text-xl font-bold text-stone-100">{lead.status === 'quoted' ? 'Your mason has sent a quote, final review in progress' : PREPARING_QUOTE}</h2>
+          <h2 className="font-serif text-xl font-bold text-stone-100">{lead.bidHeadline || PREPARING_QUOTE}</h2>
         )}
         <p className="text-sm text-stone-200 leading-relaxed">{lead.summary}</p>
         {quoteReady && lead.quoteNotes && <p className="text-sm text-stone-300 leading-relaxed">{lead.quoteNotes}</p>}
         {quoteReady && lead.startDate && <p className="text-sm text-stone-300">Earliest start {lead.startDate}</p>}
         {quoteReady && <p className="text-xs text-stone-400 leading-relaxed">Your builder confirms the final price after a site visit.</p>}
         {lead.needsCustomReview && <p className="rounded-xl border border-[#C5A059] bg-[#C5A059]/10 px-3 py-2 text-[11px] leading-relaxed text-amber-100">Your budget range and render assume a basic ground-level layout. Raised areas, grade changes and custom add-ons are not included in the budget range or the image, and may cost more. Your connected tradesperson can discuss and price them with you.</p>}
-        {quoteReady && lead.depositLabel && <p className="text-xs text-stone-400 leading-relaxed">Design & reservation deposit {lead.depositLabel}, credited in full toward your project.</p>}
+        {quoteReady && lead.depositLabel && (
+          <>
+            <p className="text-sm text-stone-100">{PROJECT_DEPOSIT_NAME}</p>
+            <p className="font-serif text-xl font-bold text-amber-200">{lead.depositLabel}</p>
+            <p className="text-xs text-stone-400 leading-relaxed">{PROJECT_DEPOSIT_LINE}</p>
+          </>
+        )}
+        {quoteReady && (lead.balances?.length ?? 0) > 0 && (
+          <div className="space-y-1 border-t border-white/10 pt-2">
+            <p className="text-sm text-stone-100">{lead.balanceHeading || balanceHeading(lead.balances?.length ?? 1)}</p>
+            {(lead.balances?.length ?? 0) > 1
+              ? lead.balances?.map((row) => <p key={row.label} className="text-sm text-stone-300">{row.label} {row.amountLabel}</p>)
+              : <p className="text-sm text-stone-300">{lead.balances?.[0]?.amountLabel}</p>}
+          </div>
+        )}
         {quoteReady && <p className="text-xs text-stone-400 leading-relaxed">{DEPOSIT_ESTIMATE_NOTE}</p>}
         <p className="text-xs text-stone-400 leading-relaxed">Questions? Email <a className="text-amber-300" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a></p>
       </div>
-      {lead.paid && (lead.tradesCompany || lead.tradesName || lead.tradesEmail) && (
-        <div className="bg-[#121316] rounded-3xl p-5 border border-emerald-500/30 space-y-1">
-          <h3 className="text-sm font-semibold text-emerald-200">Your local mason</h3>
-          {(lead.tradesCompany || lead.tradesName) && <p className="text-sm">{lead.tradesCompany || lead.tradesName}</p>}
-          {lead.tradesEmail && <p className="text-sm"><a className="text-amber-300" href={`mailto:${lead.tradesEmail}`}>{lead.tradesEmail}</a></p>}
-          {lead.tradesPhone && <p className="text-sm"><a className="text-amber-300" href={`tel:${lead.tradesPhone}`}>{lead.tradesPhone}</a></p>}
-          {lead.tradesAddress && <p className="text-sm text-stone-300">{lead.tradesAddress}</p>}
+      {lead.paid && (lead.trades?.length || lead.tradesCompany || lead.tradesName || lead.tradesEmail) && (
+        <div className="bg-[#121316] rounded-3xl p-5 border border-emerald-500/30 space-y-3">
+          <h3 className="text-sm font-semibold text-emerald-200">{TRADES_TEAM_HEADING}</h3>
+          <p className="text-[11px] text-stone-400 leading-relaxed">{TRADES_TEAM_NOTE}</p>
+          {(lead.trades?.length ? lead.trades : [{
+            role: 'Mason',
+            company: lead.tradesCompany || lead.tradesName || '',
+            email: lead.tradesEmail || '',
+            phone: lead.tradesPhone || '',
+            address: lead.tradesAddress || '',
+          }]).map((trade) => (
+            <div key={trade.role} className="space-y-1">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-stone-300">{trade.role}</h4>
+              {trade.company && <p className="text-sm">{trade.company}</p>}
+              {trade.email && <p className="text-sm"><a className="text-amber-300" href={`mailto:${trade.email}`}>{trade.email}</a></p>}
+              {trade.phone && <p className="text-sm"><a className="text-amber-300" href={`tel:${trade.phone}`}>{trade.phone}</a></p>}
+              {trade.address && <p className="text-sm text-stone-300">{trade.address}</p>}
+            </div>
+          ))}
         </div>
       )}
       {quoteReady && <a href={`/?revise=${token}`} className="w-full min-h-12 rounded-2xl bg-[#21252D] border border-white/10 text-stone-100 font-semibold text-sm flex items-center justify-center">Adjust my design within this price</a>}
-      {quoteReady && !lead.paid && <p className="text-xs text-stone-400 leading-relaxed">{DEPOSIT_ESTIMATE_NOTE}</p>}
-      {quoteReady && !lead.paid && lead.depositLabel && <p className="text-sm text-stone-200 leading-relaxed">{depositComesOff(lead.depositLabel)}</p>}
-      {quoteReady && !lead.paid && <button type="button" onClick={() => void pay()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm">{lead.depositLabel ? `Pay ${lead.depositLabel} deposit` : 'Pay deposit to lock in your project'}</button>}
+      {quoteReady && !lead.paid && <button type="button" onClick={() => void pay()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm">{lead.depositLabel ? `Pay ${lead.depositLabel} project deposit` : 'Pay the project deposit'}</button>}
       {message && <p className="text-sm text-stone-300 leading-relaxed">{message}</p>}
+    </Shell>
+  );
+};
+
+export const CarpenterQuotePage: React.FC<{ token: string }> = ({ token }) => {
+  const preview = token === 'preview';
+  const [lead, setLead] = useState<LeadCard | null>(preview ? previewLead('quote') : null);
+  const [timber, setTimber] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [notes, setNotes] = useState('');
+  const [company, setCompany] = useState('');
+  const [contactEmail, setContactEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [address, setAddress] = useState('');
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [terms, setTerms] = useState(false);
+
+  useEffect(() => {
+    if (preview) return;
+    void quoteWorkflow<{ lead: LeadCard }>('carpenterGet', { token }).then((payload) => setLead(payload.lead)).catch((err) => setMessage(err.message));
+  }, [preview, token]);
+
+  const contactReady = company.trim().length >= 2 && validContactEmail(contactEmail) && validPhone(phone);
+  const submit = async () => {
+    if (!contactReady) {
+      setMessage('Enter your company name, a valid email, and a phone number.');
+      return;
+    }
+    if (preview) {
+      setSent(true);
+      setEditing(false);
+      return;
+    }
+    setBusy(true);
+    try {
+      await quoteWorkflow('carpenterSubmit', {
+        token,
+        timberDollars: Number(timber),
+        startDate,
+        notes,
+        company,
+        contactEmail,
+        phone,
+        address,
+        termsAccepted: true,
+      });
+      setSent(true);
+      setEditing(false);
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'Could not send the quote.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!lead) return <Shell><p className="text-sm text-stone-400">{message || 'Loading the timber brief…'}</p></Shell>;
+  const booked = lead.status === 'booked' || lead.status === 'deposit_paid';
+  const alreadySent = sent || lead.carpenterQuoted === true;
+  const showForm = !booked && (editing || !alreadySent);
+  const items = lead.timberItems ?? [];
+  return (
+    <Shell>
+      <h2 className="font-serif text-xl font-bold text-stone-100">Timber quote</h2>
+      <Photos lead={lead} />
+      <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-2">
+        <h3 className="text-sm font-semibold text-stone-100">Timber items</h3>
+        {items.length === 0 && <p className="text-sm text-stone-300">No timber items on this brief.</p>}
+        {items.map((item) => (
+          <p key={item.label} className="text-sm text-stone-200">{item.label}{item.detail ? ` — ${item.detail}` : ''}</p>
+        ))}
+      </div>
+      {!showForm && !booked && (
+        <div className="rounded-3xl border border-emerald-400/50 bg-emerald-950/50 p-6 space-y-3 text-center">
+          <h2 className="font-serif text-2xl font-bold text-emerald-200">Quote sent. Thank you.</h2>
+          <button type="button" onClick={() => setEditing(true)} className="w-full min-h-11 rounded-xl border border-white/10 text-sm text-stone-200">Edit quote</button>
+        </div>
+      )}
+      {booked && <p className="text-sm text-stone-300">{quoteClosedMessage(lead.status ?? '')}</p>}
+      {showForm && <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-3">
+        <p className="text-xs text-stone-400 leading-relaxed">{MASON_ESTIMATE_NOTE}</p>
+        <p className="text-xs text-stone-200 leading-relaxed">{DIRECT_PAY_NOTE}</p>
+        <label className="block text-[11px] text-stone-400">Timber price (CAD)<input value={timber} onChange={(event) => setTimber(event.target.value)} inputMode="decimal" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>
+        <label className="block text-[11px] text-stone-400">Earliest start<input value={startDate} onChange={(event) => setStartDate(event.target.value)} type="date" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>
+        <label className="block text-[11px] text-stone-400">Company name<input value={company} onChange={(event) => setCompany(event.target.value)} autoComplete="organization" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>
+        <label className="block text-[11px] text-stone-400">Contact email<input value={contactEmail} onChange={(event) => setContactEmail(event.target.value)} type="email" autoComplete="email" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>
+        <label className="block text-[11px] text-stone-400">Phone number<input value={phone} onChange={(event) => setPhone(event.target.value)} type="tel" autoComplete="tel" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>
+        <label className="block text-[11px] text-stone-400">Address, optional<input value={address} onChange={(event) => setAddress(event.target.value)} autoComplete="street-address" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>
+        <textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={3} placeholder="Notes for the admin and, after the project deposit, the client" className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
+        <label className="flex items-start gap-3 text-sm text-stone-200 leading-relaxed">
+          <input type="checkbox" checked={terms} onChange={(event) => setTerms(event.target.checked)} className="mt-1" />
+          <span>{PARTNER_TERMS}</span>
+        </label>
+        <button type="button" onClick={() => void submit()} disabled={busy || !terms || !contactReady} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm disabled:opacity-40">Submit quote</button>
+        {message && <p className="text-xs text-stone-300">{message}</p>}
+      </div>}
     </Shell>
   );
 };

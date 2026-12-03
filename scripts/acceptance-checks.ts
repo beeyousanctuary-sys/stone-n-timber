@@ -11,8 +11,9 @@ import { DAILY_DESIGN_LIMIT_COPY, isDailyDesignLimit } from '../src/lib/designLi
 import { briefForLead, JOB_LABEL, materialPrefsForLead } from '../supabase/functions/submit-lead/leadPrefs.ts';
 import { JOB_LABEL as workflowJobLabels, labelForJob } from '../supabase/functions/lead-workflow/jobLabels.ts';
 import { clientCanSeeQuote as edgeCanSeeQuote } from '../supabase/functions/lead-workflow/clientQuote.ts';
-import { canTransition, clientCanSeeQuote, depositForQuote, checkoutOffer, leadStatusLabel, masonCanQuote, quoteClosedMessage, quoteRequestHeading, authRedirect, absoluteAppLink, isAdminEmail, parseAllowlist, PARTNER_TERMS, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL, validContactEmail, validPhone, impliedDepositCopy, depositComesOff, PREPARING_QUOTE } from '../src/lib/quoteFlow.ts';
-import { planClientMail, preparingLetter, priceReadyLetter, reminderLetter, depositCentsFromQuote } from '../supabase/functions/lead-workflow/clientMail.ts';
+import { clientBidHeadline as edgeBidHeadline, clientPackage as edgePackage, scrubTradePayload, timberItems, packageReady } from '../supabase/functions/lead-workflow/bids.ts';
+import { canTransition, clientCanSeeQuote, clientBidHeadline, clientPackage, depositForQuote, checkoutOffer, leadStatusLabel, masonCanQuote, quoteClosedMessage, quoteRequestHeading, authRedirect, absoluteAppLink, isAdminEmail, parseAllowlist, PARTNER_TERMS, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL, validContactEmail, validPhone, impliedDepositCopy, balanceHeading, PREPARING_QUOTE, PROJECT_DEPOSIT_NAME, PROJECT_DEPOSIT_LINE, TRADES_TEAM_HEADING, TRADES_TEAM_NOTE, DIRECT_PAY_NOTE, MASONRY_WAITING, CARPENTER_WAITING, BIDS_PREPARING } from '../src/lib/quoteFlow.ts';
+import { planClientMail, preparingLetter, priceReadyLetter, reminderLetter, bookedLetter, depositCentsFromQuote } from '../supabase/functions/lead-workflow/clientMail.ts';
 import { parseMasonContact, tradesForClient, validContactEmail as edgeEmail, validPhone as edgePhone } from '../supabase/functions/lead-workflow/contact.ts';
 import { adminConnectMail, adminRecipients } from '../supabase/functions/stripe-webhook/depositNotice.ts';
 import { destinationAfterAuth, readAuthCallback } from '../src/lib/authCallback.ts';
@@ -703,7 +704,9 @@ if (!workflow.includes('parseMasonContact') || !workflow.includes('action === "c
   throw new Error('the connect link must be a separate token and must not return the client project link');
 }
 if (PREPARING_QUOTE !== 'Your local mason is preparing your quote') throw new Error('the project page heading drifted');
-if (depositComesOff('$1,920') !== "$1,920 today comes off your local mason's final price.") throw new Error('the deposit credit line drifted');
+if (balanceHeading(1) !== 'Balance paid directly to your builder' || balanceHeading(2) !== 'Balance paid directly to your builders') {
+  throw new Error('the balance line drifted');
+}
 const implied = impliedDepositCopy(12_000, 20_000);
 if (!implied.includes('$720') || !implied.includes('$1,200') || !implied.includes('credited in full') || /\bfee\b/i.test(implied)) {
   throw new Error(`the concept screen should show the 6% deposit range: ${implied}`);
@@ -964,7 +967,7 @@ const projectSource = pagesSource.slice(pagesSource.indexOf('export const Projec
 if (projectSource.includes('Stone work:') || projectSource.includes('Timber work:')) {
   throw new Error('the client project page still shows a category price');
 }
-if (!projectSource.includes('credited in full') || !projectSource.includes('depositLabel')) {
+if (!projectSource.includes('PROJECT_DEPOSIT_NAME') || !projectSource.includes('depositLabel') || !PROJECT_DEPOSIT_NAME.includes('credited in full')) {
   throw new Error('the client project page must keep the deposit');
 }
 for (const letter of [preparing, ready, reminder]) {
@@ -999,5 +1002,173 @@ const hostFiles = [
 ].map((path) => readFileSync(join(repoRoot, path), 'utf8'));
 if (hostFiles.some((source) => !source.includes(PUBLISHED_SITE_ORIGIN))) throw new Error('email and Stripe origins must fall back to the published site');
 if (PUBLISHED_SITE_ORIGIN !== 'https://stoneandtimbermarketplace.bolt.host') throw new Error('published site drifted');
+
+const oneBid = clientPackage([{ role: 'mason', label: 'Mason', cents: 1_600_000 }]);
+const twoBid = clientPackage([
+  { role: 'mason', label: 'Mason', cents: 1_000_000 },
+  { role: 'carpenter', label: 'Carpenter', cents: 600_000 },
+]);
+const referred = clientPackage([
+  { role: 'mason', label: 'Mason', cents: 1_000_000 },
+  { role: 'carpenter', label: 'Carpenter', cents: 600_000 },
+], 600, 300);
+for (const pack of [oneBid, twoBid]) {
+  if (pack.quoteCents !== 1_600_000 || pack.totalCents !== 1_696_000 || pack.depositCents !== 96_000 || pack.partnerFeeCents !== 96_000) {
+    throw new Error(`package math drifted: ${pack.totalCents}/${pack.depositCents}`);
+  }
+  if (pack.stripeCents !== pack.depositCents || pack.totalCents - pack.quoteCents !== pack.depositCents) {
+    throw new Error('the Stripe charge must equal the displayed deposit, which is the project total minus the trade quotes');
+  }
+}
+if (oneBid.balances.length !== 1 || oneBid.balances[0].cents !== 1_600_000) throw new Error('one bid keeps a single builder balance');
+if (twoBid.balances.map((row) => row.cents).join(',') !== '1000000,600000') throw new Error('two bids keep a balance for each tradesperson');
+if (referred.depositCents !== 96_000 || referred.partnerFeeCents !== 48_000 || referred.stripeCents !== 96_000 || referred.totalCents !== 1_696_000) {
+  throw new Error('a 3% mason referral changes the partner fee only; the client deposit stays 6%');
+}
+const edgeOne = edgePackage([{ role: 'mason', label: 'Mason', cents: 1_600_000 }]);
+const edgeTwo = edgePackage([
+  { role: 'mason', label: 'Mason', cents: 1_000_000 },
+  { role: 'carpenter', label: 'Carpenter', cents: 600_000 },
+], 600, 300);
+if (edgeOne.depositCents !== oneBid.depositCents || edgeOne.stripeCents !== oneBid.stripeCents || edgeTwo.partnerFeeCents !== 48_000 || edgeTwo.depositCents !== 96_000) {
+  throw new Error('the edge package math drifted from the client package math');
+}
+
+const hiddenPrices = clientBidHeadline({ hasTimber: true, masonCoversTimber: false, masonQuoted: true, carpenterQuoted: false, status: 'quoted' });
+const carpenterFirst = clientBidHeadline({ hasTimber: true, masonCoversTimber: null, masonQuoted: false, carpenterQuoted: true, status: 'quoted' });
+const neitherBid = clientBidHeadline({ hasTimber: true, masonCoversTimber: null, masonQuoted: false, carpenterQuoted: false, status: 'assigned' });
+const bothWaiting = clientBidHeadline({ hasTimber: true, masonCoversTimber: false, masonQuoted: true, carpenterQuoted: true, status: 'quoted' });
+const bothApproved = clientBidHeadline({ hasTimber: true, masonCoversTimber: false, masonQuoted: true, carpenterQuoted: true, status: 'approved' });
+const stoneOnly = clientBidHeadline({ hasTimber: false, masonCoversTimber: null, masonQuoted: false, carpenterQuoted: false, status: 'new' });
+if (hiddenPrices.showPrices || hiddenPrices.headline !== MASONRY_WAITING) throw new Error('a masonry-only bid must wait on the carpenter with no price');
+if (carpenterFirst.showPrices || carpenterFirst.headline !== CARPENTER_WAITING) throw new Error('a carpenter-only bid must wait on the mason with no price');
+if (neitherBid.showPrices || neitherBid.headline !== BIDS_PREPARING) throw new Error('a timber job with no bids yet should say the bids are being prepared');
+if (bothWaiting.showPrices) throw new Error('both bids still hide prices until an admin approves the package');
+if (!bothApproved.showPrices) throw new Error('an approved package shows the price');
+if (stoneOnly.showPrices || stoneOnly.headline !== PREPARING_QUOTE) throw new Error('a stone-only job keeps the single-bid waiting line');
+const edgeHidden = edgeBidHeadline({ hasTimber: true, masonCoversTimber: false, masonQuoted: true, carpenterQuoted: false, status: 'quoted', canSeeQuote: clientCanSeeQuote });
+if (edgeHidden.headline !== hiddenPrices.headline || edgeHidden.showPrices) throw new Error('the edge bid headline drifted');
+
+const timberOnly = timberItems({
+  jobs: ['patio', 'pergola', 'privacy_screen'],
+  brief: {
+    timberAccents: ['pergola', 'privacy_screen'],
+    timberSizes: { pergola: { widthFt: 12, lengthFt: 12 }, privacy_screen: { lengthFt: 16, heightFt: 6 } },
+  },
+  material_prefs: { Patio: '250 sq ft, BC Basalt Flagstone', 'Timber work': '$7,500 – $14,000' },
+});
+if (timberOnly.some((item) => /patio|stone|\$/i.test(item.label + item.detail))) throw new Error(`the carpenter list must be timber only: ${JSON.stringify(timberOnly)}`);
+if (!timberOnly.some((item) => item.label === 'Pergola' && item.detail.includes('12 by 12'))) throw new Error('the carpenter list must include the pergola size');
+if (!timberOnly.some((item) => item.label === 'Privacy screen' && item.detail.includes('16 ft'))) throw new Error('the carpenter list must include the screen size');
+if (!packageReady({ quoted_at: 't', mason_covers_timber: false, carpenter_quoted_at: null, jobs: ['pergola'] }) ) {
+  /* mason quoted, carpenter missing */
+}
+if (packageReady({ quoted_at: 't', mason_covers_timber: false, carpenter_quoted_at: null, jobs: ['patio', 'pergola'] })) {
+  throw new Error('a split package cannot be approved before the carpenter bids');
+}
+if (!packageReady({ quoted_at: 't', carpenter_quoted_at: 't', mason_covers_timber: false, jobs: ['patio', 'pergola'] })) {
+  throw new Error('a split package can be approved once both bids are in');
+}
+if (!packageReady({ quoted_at: 't', jobs: ['patio'] })) throw new Error('a stone-only quote can be approved on its own');
+
+const leaked = scrubTradePayload({
+  projectUrl: 'https://example.com/project/abc',
+  project_token: 'secret',
+  note: 'https://example.com/project/abc',
+  summary: 'Patio',
+  nested: { projectToken: 'no', fine: 'yes' },
+});
+if (JSON.stringify(leaked).includes('/project/') || JSON.stringify(leaked).includes('secret') || 'projectUrl' in leaked) {
+  throw new Error('a trade payload must not carry the client project link');
+}
+if (leaked.summary !== 'Patio' || (leaked.nested as { fine?: string }).fine !== 'yes') throw new Error('scrubbing must keep the timber brief');
+
+const unpaidTeam = tradesForClient(false, {
+  tradesperson_company: 'Harbour Stone Co.',
+  tradesperson_email: 'jobs@harbourstone.example',
+  mason_covers_timber: false,
+  carpenter_quoted_at: 't',
+  carpenter_company: 'Island Timber Co.',
+  carpenter_contact_email: 'jobs@islandtimber.example',
+});
+if (unpaidTeam.trades.length || unpaidTeam.tradesEmail) throw new Error('trades stay hidden before the deposit');
+const oneTeam = tradesForClient(true, { tradesperson_company: 'Harbour Stone Co.', tradesperson_email: 'jobs@harbourstone.example', tradesperson_phone: '250-555-0148' });
+if (oneTeam.trades.length !== 1 || oneTeam.trades[0].role !== 'Mason') throw new Error('a single-trade job shows only the mason');
+const twoTeam = tradesForClient(true, {
+  tradesperson_company: 'Harbour Stone Co.',
+  tradesperson_email: 'jobs@harbourstone.example',
+  tradesperson_phone: '250-555-0148',
+  mason_covers_timber: false,
+  carpenter_quoted_at: 't',
+  carpenter_company: 'Island Timber Co.',
+  carpenter_contact_email: 'jobs@islandtimber.example',
+  carpenter_phone: '250-555-0199',
+});
+if (twoTeam.trades.map((row) => row.role).join(',') !== 'Mason,Carpenter') throw new Error('a separate carpenter bid is listed after the deposit');
+
+if (PROJECT_DEPOSIT_NAME !== 'Project deposit — credited in full toward your build') throw new Error('the project deposit name drifted');
+if (PROJECT_DEPOSIT_LINE !== 'Reserves your design and your local builder.') throw new Error('the project deposit line drifted');
+if (TRADES_TEAM_HEADING !== 'Your local curated trades team' || TRADES_TEAM_NOTE !== 'Your tradespeople will call you soon. If not, you can reach them here.') {
+  throw new Error('the trades team heading drifted');
+}
+if (!DIRECT_PAY_NOTE.startsWith('The client pays you your quoted price directly.')) throw new Error('the direct-pay note drifted');
+if (/\bfee\b/i.test(PROJECT_DEPOSIT_NAME + PROJECT_DEPOSIT_LINE + implied + ready.html + reminder.html)) {
+  throw new Error('client copy must not call the deposit a fee');
+}
+if (!ready.html.includes(PROJECT_DEPOSIT_NAME) || !reminder.html.includes('Project deposit — credited in full toward your build') || !reminder.html.includes(PROJECT_DEPOSIT_LINE)) {
+  throw new Error('client emails must use the project deposit name');
+}
+const bookedMail = bookedLetter({
+  email: 'alex@example.com',
+  projectUrl: 'https://example.com/project/abc',
+  totalCents: 1_696_000,
+  depositCents: 96_000,
+  balances: [
+    { label: 'Mason', cents: 1_000_000 },
+    { label: 'Carpenter', cents: 600_000 },
+  ],
+  summary: 'patio, pergola',
+  startDate: '2026-06-15',
+  trades: [
+    { role: 'Mason', company: 'Harbour Stone Co.', email: 'jobs@harbourstone.example', phone: '250-555-0148' },
+    { role: 'Carpenter', company: 'Island Timber Co.', email: 'jobs@islandtimber.example', phone: '250-555-0199' },
+  ],
+});
+if (!bookedMail.html.includes(TRADES_TEAM_HEADING) || !bookedMail.html.includes(TRADES_TEAM_NOTE) || !bookedMail.html.includes('Harbour Stone Co.') || !bookedMail.html.includes('Island Timber Co.') || !bookedMail.html.includes('$16,960') || !bookedMail.html.includes('$960') || /\bfee\b/i.test(bookedMail.html)) {
+  throw new Error('the post-deposit email must show the trades team and the package numbers');
+}
+const singleMail = bookedLetter({
+  email: 'alex@example.com',
+  projectUrl: 'https://example.com/project/abc',
+  totalCents: 1_696_000,
+  depositCents: 96_000,
+  balances: [{ label: 'Mason', cents: 1_600_000 }],
+  summary: 'patio',
+  startDate: '',
+  trades: [{ role: 'Mason', company: 'Harbour Stone Co.', email: 'jobs@harbourstone.example', phone: '250-555-0148' }],
+});
+if (singleMail.html.includes('Carpenter') || !singleMail.html.includes('Balance paid directly to your builder')) {
+  throw new Error('a single-trade receipt shows only that tradesperson');
+}
+if (!projectSource.includes('TRADES_TEAM_HEADING') || !projectSource.includes('TRADES_TEAM_NOTE') || !projectSource.includes('Project total')) {
+  throw new Error('the client project page must show the project total and the trades team');
+}
+if (/6% fee|design & reservation deposit/i.test(projectSource)) throw new Error('the client project page still uses the old deposit name');
+const paymentsSource = readFileSync(join(repoRoot, 'supabase/functions/lead-workflow/payments.ts'), 'utf8');
+if (!paymentsSource.includes('Project deposit — credited in full toward your build') || !paymentsSource.includes('Reserves your design and your local builder.') || !paymentsSource.includes('unit_amount')) {
+  throw new Error('Stripe Checkout must name the project deposit and still charge the computed amount');
+}
+const splitMigration = readFileSync(join(repoRoot, 'supabase/migrations/20261203193000_split_trade_bids.sql'), 'utf8');
+if (!/add column if not exists carpenter_quote_token/i.test(splitMigration) || !/add column if not exists carpenter_connect_token/i.test(splitMigration) || !/add column if not exists mason_covers_timber/i.test(splitMigration) || /drop column/i.test(splitMigration)) {
+  throw new Error('the split-bid migration must be additive');
+}
+if (!workflow.includes('action === "carpenterGet"') || !workflow.includes('carpenter_quote_token') || !workflow.includes('scrubTradePayload')) {
+  throw new Error('the carpenter quote must use its own token and the trade scrubber');
+}
+const carpenterSource = pagesSource.slice(pagesSource.indexOf('export const CarpenterQuotePage'), pagesSource.indexOf('const connectPreview'));
+if (/\/project\/|project_token|projectUrl/.test(carpenterSource)) throw new Error('the carpenter page must not mention the client project link');
+if (!carpenterSource.includes('Timber items') || !pagesSource.includes('DIRECT_PAY_NOTE') || !pagesSource.includes('PARTNER_TERMS')) {
+  throw new Error('the quote pages must list timber for the carpenter and keep the partner terms');
+}
 
 console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; estate high ${estate.high}; scope prompt OK`);

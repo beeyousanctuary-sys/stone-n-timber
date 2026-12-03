@@ -57,13 +57,16 @@ Deno.serve(async (req: Request) => {
     });
     const claimed = claim.ok ? await claim.json() : [];
     if (!Array.isArray(claimed) || claimed.length === 0) continue;
+    const quote = Number(row.quote_total_cents ?? 0);
     const deposit = Number(row.deposit_cents) > 0
       ? Number(row.deposit_cents)
-      : depositCentsFromQuote(Number(row.quote_total_cents ?? 0));
+      : depositCentsFromQuote(quote);
     const mail = await deliverClientMail(reminderLetter({
       email: String(row.email),
       projectUrl: `${base}/project/${row.project_token}`,
       depositCents: deposit,
+      totalCents: quote > 0 ? quote + deposit : undefined,
+      balanceCents: quote > 0 ? quote : undefined,
     }));
     if (mail.sent) {
       sent += 1;
