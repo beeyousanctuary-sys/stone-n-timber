@@ -61,12 +61,12 @@ export const STONE_COLOURS: Record<string, StoneColour> = {
     prompt: "uniform tan and light grey manufactured split face, not charcoal",
     family: "warm",
   },
-  "Basalt Slab Treads": {
-    prompt: "dark charcoal sawn basalt slab treads, nearly black-grey",
-    family: "dark",
+  "Match the flagstone": {
+    prompt: "steps cut from the same flagstone as the patio, same colour and texture as the paving",
+    family: "mixed",
   },
-  "Granite Slab Treads": {
-    prompt: "salt-and-pepper speckled grey granite slab treads",
+  "Concrete": {
+    prompt: "light grey broom-finished concrete steps with clean edges",
     family: "cool",
   },
   "BC Fieldstone Veneer": {
@@ -103,4 +103,45 @@ export function familyFromWords(text: string): ColourFamily {
 
 export function paletteIsWarm(palette: string | undefined): boolean {
   return (palette ?? "").trim().toLowerCase() === "warm";
+}
+
+export interface PaletteLook {
+  /** One distinct sentence per colour palette, matched to its swatch on the form. */
+  colour: string;
+  /** What the render checker must see. */
+  check: string;
+  /** True when the palette overrides the colour of whichever stone was priced. */
+  override: boolean;
+}
+
+export const PALETTE_LOOKS: Record<string, PaletteLook> = {
+  dark: {
+    colour: "Dark charcoal palette: near-black charcoal basalt, uniform dark grey-black with fine natural texture, no brown or buff pieces.",
+    check: "The stone must read dark charcoal, almost black, not a lighter grey and not buff or tan.",
+    override: false,
+  },
+  warm: {
+    colour: "Warm buff palette: golden buff, tan, honey and light brown sandstone with mica sparkle. No dark grey, charcoal, or black stone.",
+    check: "The stone must read warm golden buff and tan. Dark grey, charcoal, or black stone is a failure.",
+    override: false,
+  },
+  cool: {
+    colour: "Cool grey palette: blue-grey and silvery slate with a cool cast. No warm tan, brown, gold or buff pieces.",
+    check: "The stone must read cool blue-grey and silver. Warm tan, gold or brown stone is a failure.",
+    override: false,
+  },
+  heritage: {
+    colour: "Heritage grey palette: soft light grey-beige fine-grained island andesite, calm and even, like cut heritage stone. Not black, not blue-grey slate, not golden buff.",
+    check: "The stone must read soft light grey-beige andesite. Near-black, blue-grey slate or golden buff is a failure.",
+    override: true,
+  },
+  coastal: {
+    colour: "Mixed coastal palette, visibly MIXED stone: warm golden buff and tan flagstone pieces, rounded grey, tan and rust river-rock cobbles, and charcoal pieces, all together in the same surface, roughly a third each. It must never look like one single colour.",
+    check: "The stone must visibly mix three tones in the same surface: warm buff or tan, rounded river-rock, and charcoal. A single-colour surface (all buff, all grey or all black) is a failure.",
+    override: true,
+  },
+};
+
+export function paletteLook(palette: string | undefined): PaletteLook | undefined {
+  return PALETTE_LOOKS[(palette ?? "").trim().toLowerCase()];
 }

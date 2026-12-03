@@ -10,6 +10,8 @@ export const BUILDER_CONFIRMS_PRICE = 'Your builder confirms the final price aft
 
 export const CONCEPT_RENDER_NOTE = 'This image is a basic concept render for inspiration. Dimensions, materials, colours and details are approximate and will be refined with your builder. It is not a design drawing or a quote.';
 
+export const SPECIAL_MATERIAL_NOTE = "Want a special stone or timber that isn't listed? Arrange it with your builder at the site walkthrough — it may adjust the estimate.";
+
 export const NOTES_LABEL = 'Notes for your builder (optional)';
 
 export const NOTES_HELPER = "Tell us where things go, for example 'path along the right side of the yard' or 'garden beds by the back fence'.";

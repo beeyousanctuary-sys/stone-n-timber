@@ -179,7 +179,10 @@ function correctionFor(problems: string[]): string {
     lines.push("CORRECTIVE LAYOUT: The path ended at a fence or boundary with no gate. Remove that dead end. Start the path at the house, deck, or entry in the foreground and end it at the patio and the fire pit. Do not aim the path at the back fence.");
   }
   if (problems.some((problem) => /colour|color/i.test(problem))) {
-    lines.push("CORRECTIVE COLOUR: The stone colour is wrong. Repaint every listed piece to its COLOUR LOCK. For a warm buff or mica sandstone palette, use warm golden buff, tan and brown tones with mica sparkle. No dark grey, charcoal, or black stone.");
+    lines.push("CORRECTIVE COLOUR: The stone colour is wrong. Repaint every listed piece to its COLOUR LOCK. For the warm buff palette use warm golden buff and tan with mica sparkle and no charcoal. For the mixed coastal palette show buff or tan flagstone, rounded river-rock and charcoal pieces mixed together in the same surface. For heritage grey use soft light grey-beige andesite.");
+  }
+  if (problems.some((problem) => /step/i.test(problem))) {
+    lines.push("CORRECTIVE STEPS: The stone steps were missing. Draw 2 to 3 clearly visible stone steps, with treads and risers, going down from the house door or deck to the patio or yard, even on flat ground. They must be obvious in the frame.");
   }
   if (problems.some((problem) => /veneer|façade|facade|whole house/i.test(problem))) {
     lines.push("CORRECTIVE VENEER: Remove stone from the rest of the house. Keep thin veneer only on the named section. Leave the windows, doors, roof, and the other siding as in the original photo.");

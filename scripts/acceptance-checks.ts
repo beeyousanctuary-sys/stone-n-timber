@@ -97,7 +97,10 @@ if (pavingVolumeFactor(250) !== 1) throw new Error('a 250 sq ft patio keeps the 
 const offered = OFFERED_CRAFT_MODES.map((mode) => mode.id).join(',');
 if (offered !== 'stone,harmony') throw new Error(`craft mix should be stone and harmony, got ${offered}`);
 if (stonesForJob('patio').some((stone) => stone.use !== 'flagstone')) throw new Error('patio stones must be flagstone');
-if (stonesForJob('stone_steps').some((stone) => stone.use !== 'tread')) throw new Error('steps must be slab treads');
+if (stonesForJob('stone_steps').map((stone) => stone.id).join(',') !== 'Match the flagstone,Concrete') throw new Error('steps offer only Match the flagstone and Concrete');
+if (stoneForPalette('stone_steps', 'dark', 'over50') !== 'Match the flagstone' || scopeFromBand('stone_steps', 'm').stone !== 'Match the flagstone') throw new Error('steps default to matching the flagstone');
+if (stoneRate('Concrete').high >= stoneRate('Match the flagstone').high || stoneRate('Match the flagstone').low !== 90 || stoneRate('Match the flagstone').high !== 135) throw new Error('flagstone steps keep their rate and concrete is cheaper');
+if (/granite|slab|salt/i.test(stonesForJob('stone_steps').map((stone) => stone.id).join(' '))) throw new Error('no granite or slab steps');
 if (!stonesForJob('fireplace').some((stone) => stone.id === 'Cultured Stone Veneer')) {
   throw new Error('cultured veneer should be available on a fireplace');
 }
@@ -231,7 +234,7 @@ const micaCheck = buildScopeCritiquePrompt({
 if (!/does the path end at a fence or boundary without a gate/i.test(micaCheck) || !/colourMatches/.test(micaCheck)) {
   throw new Error('the checker must ask whether the path ends at a fence and whether the colour matches');
 }
-for (const stone of ['BC Basalt Flagstone', 'Rundle Flagstone', 'San Juan Slate Flagstone', 'Mica Sandstone Flagstone', 'Haddington Island Flagstone', 'BC Basalt Wall Rock', 'Coastal Granite', 'BC Fieldstone & River Rock', 'Haddington Island Ashlar', 'Basalt Thin Veneer', 'Slate Ledger Veneer', 'Granite Thin Veneer', 'Cultured Stone Veneer', 'Basalt Slab Treads', 'Granite Slab Treads', 'BC Fieldstone Veneer', 'Rundle Thin Veneer', 'Granite Hearth Slab'] as StoneType[]) {
+for (const stone of ['BC Basalt Flagstone', 'Rundle Flagstone', 'San Juan Slate Flagstone', 'Mica Sandstone Flagstone', 'Haddington Island Flagstone', 'BC Basalt Wall Rock', 'Coastal Granite', 'BC Fieldstone & River Rock', 'Haddington Island Ashlar', 'Basalt Thin Veneer', 'Slate Ledger Veneer', 'Granite Thin Veneer', 'Cultured Stone Veneer', 'Match the flagstone', 'Concrete', 'BC Fieldstone Veneer', 'Rundle Thin Veneer', 'Granite Hearth Slab'] as StoneType[]) {
   const described = STONE_COLOURS[stone];
   if (!described || described.prompt.length < 20 || stoneRate(stone).colour !== described.prompt) {
     throw new Error(`stone catalogue is missing an explicit prompt colour: ${stone}`);
@@ -708,7 +711,7 @@ if (balanceHeading(1) !== 'Balance paid directly to your builder' || balanceHead
   throw new Error('the balance line drifted');
 }
 const implied = impliedDepositCopy(12_000, 20_000);
-if (!implied.includes('$720') || !implied.includes('$1,200') || !implied.includes('credited in full') || /\bfee\b/i.test(implied)) {
+if (!implied.startsWith('Project deposit $720 – $1,200\n') || !implied.includes('Credited in full toward your final build.') || /\bfee\b/i.test(implied)) {
   throw new Error(`the concept screen should show the 6% deposit range: ${implied}`);
 }
 const ready = priceReadyLetter({ email: 'alex@example.com', projectUrl: 'https://example.com/project/abc', depositCents: depositCentsFromQuote(1_200_000) });
@@ -967,7 +970,7 @@ const projectSource = pagesSource.slice(pagesSource.indexOf('export const Projec
 if (projectSource.includes('Stone work:') || projectSource.includes('Timber work:')) {
   throw new Error('the client project page still shows a category price');
 }
-if (!projectSource.includes('PROJECT_DEPOSIT_NAME') || !projectSource.includes('depositLabel') || !PROJECT_DEPOSIT_NAME.includes('credited in full')) {
+if (!projectSource.includes('Project deposit {lead.depositLabel}') || !projectSource.includes('PROJECT_DEPOSIT_LINE') || !projectSource.includes('depositLabel') || !PROJECT_DEPOSIT_NAME.includes('credited in full')) {
   throw new Error('the client project page must keep the deposit');
 }
 for (const letter of [preparing, ready, reminder]) {
@@ -976,7 +979,7 @@ for (const letter of [preparing, ready, reminder]) {
   }
   if (!letter.html.includes('stoneandtimbermarketplace@gmail.com')) throw new Error('client email support address drifted');
 }
-if (!ready.html.includes('credited in full') || !reminder.html.includes('credited in full')) {
+if (!ready.html.includes('Credited in full') || !reminder.html.includes('Credited in full')) {
   throw new Error('client emails must keep the deposit credit wording');
 }
 const indexHtml = readFileSync(join(repoRoot, 'index.html'), 'utf8');
@@ -1107,7 +1110,7 @@ const twoTeam = tradesForClient(true, {
 if (twoTeam.trades.map((row) => row.role).join(',') !== 'Mason,Carpenter') throw new Error('a separate carpenter bid is listed after the deposit');
 
 if (PROJECT_DEPOSIT_NAME !== 'Project deposit — credited in full toward your build') throw new Error('the project deposit name drifted');
-if (PROJECT_DEPOSIT_LINE !== 'Reserves your design and your local builder.') throw new Error('the project deposit line drifted');
+if (PROJECT_DEPOSIT_LINE !== 'Reserves your design and your local builder. Credited in full toward your final build.') throw new Error('the project deposit line drifted');
 if (TRADES_TEAM_HEADING !== 'Your local curated trades team' || TRADES_TEAM_NOTE !== 'Your tradespeople will call you soon. If not, you can reach them here.') {
   throw new Error('the trades team heading drifted');
 }
@@ -1115,7 +1118,7 @@ if (!DIRECT_PAY_NOTE.startsWith('The client pays you your quoted price directly.
 if (/\bfee\b/i.test(PROJECT_DEPOSIT_NAME + PROJECT_DEPOSIT_LINE + implied + ready.html + reminder.html)) {
   throw new Error('client copy must not call the deposit a fee');
 }
-if (!ready.html.includes(PROJECT_DEPOSIT_NAME) || !reminder.html.includes('Project deposit — credited in full toward your build') || !reminder.html.includes(PROJECT_DEPOSIT_LINE)) {
+if (!ready.html.includes('Project deposit $720') || !ready.html.includes(PROJECT_DEPOSIT_LINE) || !reminder.html.includes('Project deposit $') || !reminder.html.includes(PROJECT_DEPOSIT_LINE)) {
   throw new Error('client emails must use the project deposit name');
 }
 const bookedMail = bookedLetter({
@@ -1258,6 +1261,63 @@ if (!formSource.includes('VENEER_PHOTO_NOTE') || !formSource.includes("project.b
 }
 if (!appSource.includes("project.job === 'house_veneer' && project.band === 'custom'")) {
   throw new Error('a custom veneer size must set the review flag on the lead');
+}
+
+
+// Polish update: palettes, steps, kitchen copy, feature check.
+{
+  const base = {
+    craftMode: 'stone' as const,
+    timberAccents: [] as string[],
+    timberType: 'Live-Edge Western Red Cedar',
+    timberTone: 'Natural Cedar',
+    privacyScreenLf: 16,
+    timberStepCount: 4,
+    estimateLow: 10000,
+    estimateHigh: 20000,
+    notes: '',
+  };
+  const coastalPrompt = buildConceptPrompt({
+    ...base,
+    palette: 'coastal',
+    projects: [{ label: 'stone patio', sqft: 250, stoneLabel: 'Mica Sandstone Flagstone', colour: '' }],
+  });
+  if (!/MIXED/.test(coastalPrompt) || !/river-rock/i.test(coastalPrompt) || !/charcoal/i.test(coastalPrompt) || /No dark grey, charcoal, or black stone on this piece/.test(coastalPrompt)) {
+    throw new Error('mixed coastal must render as buff, river rock and charcoal together');
+  }
+  const paletteLines = ['dark', 'cool', 'heritage', 'warm', 'coastal'].map((palette) => buildConceptPrompt({
+    ...base, palette, projects: [{ label: 'stone patio', sqft: 250, stoneLabel: 'BC Basalt Flagstone', colour: '' }],
+  }).split('\n').find((line) => line.startsWith('COLOUR:')) ?? '');
+  if (new Set(paletteLines).size !== 5) throw new Error('each palette needs its own colour line');
+  const stepsPrompt = buildConceptPrompt({
+    ...base,
+    palette: 'dark',
+    projects: [
+      { label: 'stone patio', sqft: 250, stoneLabel: 'BC Basalt Flagstone', colour: '' },
+      { label: 'stone steps', sqft: 24, stoneLabel: 'Match the flagstone', colour: '' },
+    ],
+  });
+  if (!/STEPS ARE REQUIRED/.test(stepsPrompt) || !/2 to 3/.test(stepsPrompt) || !/even on flat ground|flat/i.test(stepsPrompt) || !/same flagstone as the stone patio/.test(stepsPrompt)) {
+    throw new Error('steps must always be placed visibly and match the patio flagstone');
+  }
+  const stepsCheck = buildScopeCritiquePrompt({
+    ...base,
+    palette: 'dark',
+    projects: [
+      { label: 'stone patio', sqft: 250, stoneLabel: 'BC Basalt Flagstone', colour: '' },
+      { label: 'stone steps', sqft: 24, stoneLabel: 'Match the flagstone', colour: '' },
+      { label: 'outdoor stone kitchen', sqft: 44, stoneLabel: 'Cultured Stone Veneer', colour: '' },
+    ],
+  });
+  if (!/REQUIRED FEATURES/.test(stepsCheck) || !/stone steps/.test(stepsCheck) || !/outdoor kitchen island/.test(stepsCheck) || !/missingAccents/.test(stepsCheck)) {
+    throw new Error('the render checker must require every selected feature, steps included');
+  }
+  const kitchenLine = priceJob('outdoor_kitchen', 44, 'Cultured Stone Veneer').lineItems.find((line) => /frame/i.test(line.label));
+  if (!kitchenLine || !kitchenLine.detail.includes('Stone/timber build only — grill, fridge and appliance inserts not included.')) {
+    throw new Error('the kitchen estimate line must say inserts are not included');
+  }
+  const kitchenFor = (ft: number) => { const e = priceJob('outdoor_kitchen', Math.round(ft * 5.5), 'Cultured Stone Veneer'); return `${ft}ft ${e.low}-${e.high}`; };
+  console.log(`kitchen (stone build only): ${kitchenFor(6)}; ${kitchenFor(8)}; ${kitchenFor(12)}`);
 }
 
 console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; estate high ${estate.high}; scope prompt OK`);

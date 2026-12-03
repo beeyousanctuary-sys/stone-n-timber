@@ -4,3 +4,15 @@ export const DAILY_DESIGN_LIMIT_COPY = "You've made 3 designs today. Pick your f
 export function isDailyDesignLimit(message: string): boolean {
   return /too many requests from this email|please try again tomorrow/i.test(message);
 }
+
+/** After this many designs for one email the client sees a nudge. They are never locked out. */
+export const SOFT_NUDGE_AFTER = 9;
+
+export const SOFT_NUDGE_COPY = "You've explored a lot — send your favourite for a free builder quote and they'll fine-tune it with you.";
+
+/** Shown when the hidden per-IP daily backstop on generation is reached. */
+export const IP_BACKSTOP_COPY = "You've explored a lot of designs today. Send your favourite for a free builder quote, or come back tomorrow for more.";
+
+export function isIpBackstop(message: string): boolean {
+  return /explored a lot of designs today/i.test(message);
+}

@@ -13,9 +13,9 @@ The old flat bands ($3.5k–$7k, $7k–$14k, $16k–$28k) are not used. The rang
 | Patio, pathway | Square feet × paving rate. A crew mobilization floor of $1,800–$2,800 applies when the area alone would price below that. |
 | Retaining wall | Face square feet × wall rate. |
 | Garden beds | Face square feet × 75% of the wall rate. These are low beds, not structural walls. |
-| Stone steps | Tread-and-riser square feet × the step rate. |
+| Stone steps | Tread-and-riser square feet × the step rate. Two options only: **Match the flagstone** (the default, $90–$135 per sq ft, the rate steps have always used) and **Concrete** ($75–$115 per sq ft, a little cheaper). Granite and sawn/slab treads are not offered; a special stone is arranged with the builder at the site walkthrough. |
 | Fire pit | $3,200–$6,400 for the masonry pit, plus the apron at the paving rate. |
-| Outdoor kitchen | $8,500–$15,500 for grill, frame, and counter, plus veneer square feet at the wall rate. An L-shaped bar adds $2,000–$3,500. |
+| Outdoor kitchen | $6,500–$12,000 for the island frame, base, and counter (stone/timber build only — grill, fridge and appliance inserts are not included), plus veneer square feet at the veneer rate. An L-shaped bar adds $2,000–$3,500. Was $8,500–$15,500 before the 2026 review. |
 | Fireplace | $6,500–$12,000 for the firebox and structure, plus face square feet at the wall rate. A wood mantel adds $900–$1,600. A hearth slab adds $1,100–$1,800. |
 | Indoor fireplace reface | Square feet at the stone rate, plus a labour adder for the style. Surround only is about 35 sq ft, a half wall about 65 sq ft, and floor-to-ceiling about 90–150 sq ft by ceiling height. Demo and prep is $800–$2,500. |
 | Indoor stone style | Stacked ledgestone uses the thin-veneer rate. Fieldstone is at least $55–$85. Cut ashlar is $72–$115 a foot. Full-bed stone is $90–$145 a foot, plus $800–$1,800 to check the wall can carry it. |

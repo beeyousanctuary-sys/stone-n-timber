@@ -17,6 +17,8 @@ export const VENEER_SQFT = { s: 40, m: 100, l: 200, custom: 100 } as const;
 
 export const VENEER_PHOTO_NOTE = 'For stone veneer, photograph only the section you want covered, or describe the exact area in your notes.';
 
+export const VENEER_SEPARATE_QUOTE_NOTE = 'For the best result and a cleaner budget, request stone veneer as its own separate quote.';
+
 export function veneerAreaLabel(area: string | undefined | null): string {
   return VENEER_AREAS.find((item) => item.id === area)?.label ?? VENEER_AREAS[0].label;
 }

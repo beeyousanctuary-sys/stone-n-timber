@@ -23,6 +23,33 @@ function isRateLimited(ip: string): boolean {
   return rec.count > RATE_LIMIT_MAX;
 }
 
+const DAILY_IP_LIMIT = 6;
+const IP_BACKSTOP_MESSAGE = "You've explored a lot of designs today. Send your favourite for a free builder quote, or come back tomorrow for more.";
+
+async function hashIp(ip: string): Promise<string> {
+  const bytes = new TextEncoder().encode(`design-ip:${ip}`);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Daily per-IP backstop shared across isolates. It fails open so a database hiccup never blocks a client. */
+async function overDailyIpLimit(ip: string): Promise<boolean> {
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !serviceKey || ip === "unknown") return false;
+  try {
+    const res = await fetch(`${supabaseUrl}/rest/v1/rpc/consume_design_slot`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${serviceKey}`, apikey: serviceKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ p_ip_hash: await hashIp(ip), p_limit: DAILY_IP_LIMIT }),
+    });
+    if (!res.ok) return false;
+    return (await res.json()) === false;
+  } catch {
+    return false;
+  }
+}
+
 Deno.serve(async (req: Request) => {
   const corsHeaders = {
     "Access-Control-Allow-Origin": "*",
@@ -43,6 +70,12 @@ Deno.serve(async (req: Request) => {
 
   try {
     const body = await req.json();
+    if (await overDailyIpLimit(clientIp(req))) {
+      return new Response(
+        JSON.stringify({ error: IP_BACKSTOP_MESSAGE }),
+        { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
     const apiKey = Deno.env.get("GEMINI_API_KEY") ?? "";
     const result = await runTransform(body, apiKey);
     return new Response(JSON.stringify(result.body), {

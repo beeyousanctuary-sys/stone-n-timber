@@ -80,6 +80,7 @@ import {
   TIMBER_ACCENTS,
   SIZE_OPTIONS,
   stonesForJob,
+  KITCHEN_INSERTS_NOTE,
   stoneRate,
   scopeFromBand,
   projectsForSetting,
@@ -123,7 +124,7 @@ import { HomeownerForm } from '@/components/HomeownerForm';
 import { AdminHome, AdminLeadPage, CarpenterQuotePage, ConnectPage, ProjectPage, QuotePage } from '@/components/QuoteFlowPages';
 import { quoteWorkflow } from '@/services/quoteApi';
 import { designShareUrl, DESIGN_SHARE_TEXT } from '@/lib/shareDesign';
-import { DIRECT_PAY_NOTE, impliedDepositCopy, isAdminEmail } from '@/lib/quoteFlow';
+import { DIRECT_PAY_NOTE, impliedDepositAmount, isAdminEmail, PROJECT_DEPOSIT_LINE } from '@/lib/quoteFlow';
 import { clearAuthReturn, destinationAfterAuth, establishSession, hasAuthCallback, peekAuthReturn } from '@/lib/authCallback';
 import type { Session } from '@supabase/supabase-js';
 import { EmailSignIn } from '@/components/EmailSignIn';
@@ -133,7 +134,8 @@ import { submitLeadToServer } from '@/services/submitLead';
 import { fetchPartnerLeads, updatePartnerLead } from '@/services/partnerLeads';
 import { formatCadFromCents } from '@/lib/commissionMath';
 import { reviewPhoto, sharpnessScore } from '@/lib/photoCheck';
-import { DAILY_DESIGN_LIMIT_COPY, isDailyDesignLimit } from '@/lib/designLimit';
+import { DAILY_DESIGN_LIMIT_COPY, isDailyDesignLimit, SOFT_NUDGE_AFTER, SOFT_NUDGE_COPY } from '@/lib/designLimit';
+import { bumpDesignTotal, designTotalFor, isToday, loadTodaysDesigns, saveTodaysDesigns, DESIGNS_PER_DAY, type DesignEntry } from '@/lib/designGallery';
 
 const LOCATION_OPTIONS = [
   'Victoria / Oak Bay',
@@ -251,6 +253,9 @@ export const StoneAndTimberApp: React.FC = () => {
   const [leads, setLeads] = useState<Lead[]>([]);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [atDesignLimit, setAtDesignLimit] = useState(false);
+  const [designs, setDesigns] = useState<DesignEntry[]>([]);
+  const [activeDesignId, setActiveDesignId] = useState<string | null>(null);
+  const [designTotal, setDesignTotal] = useState(0);
   const [submitBusy, setSubmitBusy] = useState(false);
   const [isStaff, setIsStaff] = useState(false);
   const [staffEmail, setStaffEmail] = useState<string | null>(null);
@@ -305,6 +310,8 @@ export const StoneAndTimberApp: React.FC = () => {
   }), [primary, selectedJobs, leadStone, kitchenLayout, countertopType, mantel, hearth, timberType, crossCraftAddOn, activeProjects, pricedAccents, craftMode, privacyScreenLf, timberStepCount, timberSizes, setting, stoneStyle, hearthKind, mantelStyle]);
 
   useEffect(() => { void loadLeads().then(setLeads); }, []);
+  useEffect(() => { void loadTodaysDesigns().then((rows) => setDesigns((current) => (current.length > 0 ? current : rows))); }, []);
+  useEffect(() => { setDesignTotal(designTotalFor(clientEmail)); }, [clientEmail]);
 
   useEffect(() => {
     setProjects((prev) => {
@@ -565,6 +572,59 @@ export const StoneAndTimberApp: React.FC = () => {
     ? `To keep every piece you chose, the design uses ${shrink.changes.join(', ')}.`
     : null;
 
+  const makeLead = (leadPhoto: string, leadImage: string, leadVerification: VerificationResult | null, leadEstimate: Estimate): Lead => ({
+      id: `ST-${Date.now().toString().slice(-6)}`,
+      clientName: clientName.trim(),
+      email: clientEmail.trim(),
+      phone,
+      location,
+      designMode: 'auto',
+      setting,
+      craftMode: designCraft,
+      craftBalance: craftModeToBalance(designCraft),
+      craft: 'stone',
+      projectType: designProjects[0]?.job ?? 'patio',
+      selectedJobs: [...designProjects.map((project) => project.job), ...designAccents],
+      projectSqft: leadEstimate.sqft,
+      projects: designProjects,
+      timberAccents: designAccents,
+      privacyScreenLf,
+      timberStepCount,
+      timberSizes,
+      needsCustomReview: notesNeedCustomReview(notes) || designProjects.some((project) => project.job === 'house_veneer' && project.band === 'custom'),
+      clientRequestedChanges: false,
+      stoneStyle: designProjects[0]?.stone ?? leadStone,
+      pavingType: designProjects[0]?.stone ?? leadStone,
+      kitchenLayout,
+      countertopType,
+      mantelType: mantel,
+      hearthType: hearth,
+      timberType,
+      colorProfile: colorProfileForPalette(palette),
+      stoneProfile: leadStone,
+      timberTone,
+      palette,
+      comfortBudget,
+      budget: budgetTierForRange(leadEstimate.high),
+      crossCraftAddOn,
+      photo: leadPhoto,
+      transformedImageBase64: leadImage,
+      estimate: leadEstimate,
+      verification: leadVerification ?? undefined,
+      notes,
+      coverage: designProjects.find((project) => project.job === 'indoor_fireplace')?.band,
+      ceiling,
+      indoorStyle: setting === 'indoor' ? stoneStyle : undefined,
+      hearthKind: setting === 'indoor' ? hearthKind : undefined,
+      firebox: setting === 'indoor' ? firebox : undefined,
+      existingFire: setting === 'indoor' ? existingFire : undefined,
+      mantelStyle: setting === 'indoor' ? mantelStyle : undefined,
+      status: 'pending_mason',
+      submittedAt: Date.now(),
+    });
+
+  const viewDesign = designs.find((item) => item.id === activeDesignId) ?? null;
+
   const handleGenerate = async () => {
     if (!photo) return;
     setStep('generating');
@@ -621,6 +681,18 @@ export const StoneAndTimberApp: React.FC = () => {
       if (loaderTimerRef.current) clearInterval(loaderTimerRef.current);
       setTransformedImage(result.transformedImageBase64);
       setVerification(result.verification);
+      const entry: DesignEntry = {
+        id: `D-${Date.now()}`,
+        createdAt: Date.now(),
+        image: result.transformedImageBase64,
+        estimate: designEstimate,
+        snapshot: makeLead(photo, result.transformedImageBase64, result.verification, designEstimate),
+      };
+      const nextDesigns = [...designs.filter((item) => isToday(item.createdAt)), entry].slice(-DESIGNS_PER_DAY);
+      setDesigns(nextDesigns);
+      setActiveDesignId(entry.id);
+      void saveTodaysDesigns(nextDesigns);
+      setDesignTotal(bumpDesignTotal(clientEmail));
       setStep('concept');
     } catch (err) {
       if (loaderTimerRef.current) clearInterval(loaderTimerRef.current);
@@ -638,53 +710,15 @@ export const StoneAndTimberApp: React.FC = () => {
       setSubmitError('A photo of your space is required as the reference for this brief.');
       return;
     }
+    const picked = designs.find((item) => item.id === activeDesignId);
+    const base = picked ? picked.snapshot : makeLead(photo, transformedImage ?? '', verification, designEstimate);
     const newLead: Lead = {
+      ...base,
       id: `ST-${Date.now().toString().slice(-6)}`,
       clientName: clientName.trim(),
       email: clientEmail.trim(),
       phone,
       location,
-      designMode: 'auto',
-      setting,
-      craftMode: designCraft,
-      craftBalance: craftModeToBalance(designCraft),
-      craft: 'stone',
-      projectType: designProjects[0]?.job ?? 'patio',
-      selectedJobs: [...designProjects.map((project) => project.job), ...designAccents],
-      projectSqft: designEstimate.sqft,
-      projects: designProjects,
-      timberAccents: designAccents,
-      privacyScreenLf,
-      timberStepCount,
-      timberSizes,
-      needsCustomReview: notesNeedCustomReview(notes) || designProjects.some((project) => project.job === 'house_veneer' && project.band === 'custom'),
-      clientRequestedChanges: false,
-      stoneStyle: designProjects[0]?.stone ?? leadStone,
-      pavingType: designProjects[0]?.stone ?? leadStone,
-      kitchenLayout,
-      countertopType,
-      mantelType: mantel,
-      hearthType: hearth,
-      timberType,
-      colorProfile: colorProfileForPalette(palette),
-      stoneProfile: leadStone,
-      timberTone,
-      palette,
-      comfortBudget,
-      budget: budgetTierForRange(designEstimate.high),
-      crossCraftAddOn,
-      photo,
-      transformedImageBase64: transformedImage ?? '',
-      estimate: designEstimate,
-      verification: verification ?? undefined,
-      notes,
-      coverage: designProjects.find((project) => project.job === 'indoor_fireplace')?.band,
-      ceiling,
-      indoorStyle: setting === 'indoor' ? stoneStyle : undefined,
-      hearthKind: setting === 'indoor' ? hearthKind : undefined,
-      firebox: setting === 'indoor' ? firebox : undefined,
-      existingFire: setting === 'indoor' ? existingFire : undefined,
-      mantelStyle: setting === 'indoor' ? mantelStyle : undefined,
       status: 'pending_mason',
       submittedAt: Date.now(),
     };
@@ -695,7 +729,7 @@ export const StoneAndTimberApp: React.FC = () => {
         await quoteWorkflow('revise', {
           token: revisionToken,
           notes,
-          design: { projects: designProjects, timberAccents: designAccents, palette, comfortBudget, setting, notes },
+          design: { projects: base.projects, timberAccents: base.timberAccents, palette: base.palette, comfortBudget: base.comfortBudget, setting: base.setting, notes: base.notes },
         });
         setRevisionSent(true);
         setSubmitBusy(false);
@@ -704,10 +738,10 @@ export const StoneAndTimberApp: React.FC = () => {
       const result = await submitLeadToServer({
         lead: newLead,
         clientEmail: clientEmail.trim(),
-        estimateLowCents: designEstimate.low * 100,
-        estimateHighCents: designEstimate.high * 100,
-        beforeImageBase64: photo,
-        conceptImageBase64: transformedImage ?? '',
+        estimateLowCents: base.estimate.low * 100,
+        estimateHighCents: base.estimate.high * 100,
+        beforeImageBase64: base.photo ?? photo,
+        conceptImageBase64: base.transformedImageBase64 ?? '',
       });
       const saved: Lead = { ...newLead, id: result.id, serverId: result.id, accessToken: result.accessToken };
       const updated = await addLead(saved);
@@ -872,6 +906,10 @@ export const StoneAndTimberApp: React.FC = () => {
         </header>
         <main className="max-w-xl mx-auto px-4 pt-6 space-y-5">
           <ConceptReveal
+            designs={[]}
+            activeDesignId={null}
+            onSelectDesign={() => undefined}
+            softNudge={false}
             photo="/stones/basalt-flagstone.jpg"
             transformedImage="/stones/rundle-flagstone.jpg"
             imageAspectRatio={1}
@@ -1030,23 +1068,27 @@ export const StoneAndTimberApp: React.FC = () => {
           {step === 'generating' && <GeneratingLoader messageIndex={loaderMsgIndex} messages={loaderMessages} />}
           {step === 'concept' && (
             <ConceptReveal
-              photo={photo}
-              transformedImage={transformedImage}
+              photo={viewDesign?.snapshot.photo ?? photo}
+              transformedImage={viewDesign?.image ?? transformedImage}
+              designs={designs}
+              activeDesignId={viewDesign?.id ?? null}
+              onSelectDesign={(id) => { setActiveDesignId(id); setSliderPos(50); setShareNote(null); }}
+              softNudge={designTotal >= SOFT_NUDGE_AFTER}
               imageAspectRatio={imageAspectRatio}
               sliderPos={sliderPos}
               setSliderPos={setSliderPos}
               craftMode={designCraft}
               setting={setting}
-              projects={designProjects}
-              timberAccents={designAccents}
-              timberSizes={timberSizes}
-              timberType={timberType}
-              customReview={notesNeedCustomReview(notes) || designProjects.some((project) => project.job === 'house_veneer' && project.band === 'custom')}
-              palette={palette}
-              comfortBudget={comfortBudget}
-              estimate={designEstimate}
+              projects={viewDesign?.snapshot.projects ?? designProjects}
+              timberAccents={viewDesign?.snapshot.timberAccents ?? designAccents}
+              timberSizes={viewDesign?.snapshot.timberSizes ?? timberSizes}
+              timberType={viewDesign?.snapshot.timberType ?? timberType}
+              customReview={viewDesign ? Boolean(viewDesign.snapshot.needsCustomReview) : notesNeedCustomReview(notes) || designProjects.some((project) => project.job === 'house_veneer' && project.band === 'custom')}
+              palette={(viewDesign?.snapshot.palette as PaletteId | undefined) ?? palette}
+              comfortBudget={(viewDesign?.snapshot.comfortBudget as ComfortBudget | undefined) ?? comfortBudget}
+              estimate={viewDesign?.estimate ?? designEstimate}
               shareNote={shareNote}
-              onShare={() => { void shareConcept(transformedImage ?? '', setShareNote); }}
+              onShare={() => { void shareConcept(viewDesign?.image ?? transformedImage ?? '', setShareNote); }}
               onSubmit={handleSubmit}
               canSubmit={isContactReady(clientName, clientEmail)}
               submitBusy={submitBusy}
@@ -1167,6 +1209,10 @@ async function shareConcept(imageUrl: string, setNote: (note: string | null) => 
 }
 
 interface ConceptRevealProps {
+  designs: DesignEntry[];
+  activeDesignId: string | null;
+  onSelectDesign: (id: string) => void;
+  softNudge: boolean;
   photo: string | null;
   transformedImage: string | null;
   imageAspectRatio: number | null;
@@ -1196,7 +1242,7 @@ interface ConceptRevealProps {
 }
 
 const ConceptReveal: React.FC<ConceptRevealProps> = ({
-  photo, transformedImage, imageAspectRatio, sliderPos, setSliderPos,
+  designs, activeDesignId, onSelectDesign, softNudge, photo, transformedImage, imageAspectRatio, sliderPos, setSliderPos,
   craftMode, setting = 'outdoor', projects, timberAccents, timberSizes, timberType, customReview = false, palette, comfortBudget, estimate, shareNote, onShare, onSubmit,
   canSubmit, submitBusy, submitError, atDesignLimit = false, clientName, setClientName, clientEmail, setClientEmail,
 }) => {
@@ -1216,6 +1262,17 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
           <h3 className="text-sm font-semibold text-stone-200 flex items-center gap-1.5"><Sparkles size={16} className="text-amber-500" /> Before / after</h3>
           <p className="text-[11px] text-stone-400">Drag the center handle to compare</p>
         </div>
+        {designs.length > 1 && (
+          <div className="grid grid-cols-3 gap-1.5" role="tablist" aria-label="Your designs today">
+            {designs.map((item, index) => (
+              <button key={item.id} type="button" role="tab" aria-selected={item.id === activeDesignId} onClick={() => onSelectDesign(item.id)}
+                className={`min-h-11 rounded-xl border px-1 py-2 text-[11px] font-medium ${item.id === activeDesignId ? 'border-amber-500 bg-amber-600/15 text-amber-300' : 'border-white/10 text-stone-400'}`}>
+                <span className="block">Design {index + 1}</span>
+                <span className="block text-[10px] opacity-80">{formatRange(item.estimate.low, item.estimate.high)}</span>
+              </button>
+            ))}
+          </div>
+        )}
         <div id="your-designs">
           <BeforeAfterSlider originalPhoto={photo ?? ''} transformedImage={transformedImage ?? ''} sliderPos={sliderPos} setSliderPos={setSliderPos} aspectRatio={imageAspectRatio} />
         </div>
@@ -1257,8 +1314,10 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
           <span className="text-[10px] bg-amber-500/15 text-amber-200 font-bold uppercase tracking-wider px-2.5 py-1 rounded-full">Estimate</span>
         </div>
         <h3 className="font-serif text-2xl font-bold text-amber-300">{formatRange(estimate.low, estimate.high)}</h3>
-        <p className="text-sm text-stone-200 leading-relaxed">{impliedDepositCopy(estimate.low, estimate.high)}</p>
+        <p className="text-base font-semibold text-stone-100">{impliedDepositAmount(estimate.low, estimate.high)}</p>
+        <p className="text-sm text-stone-200 leading-relaxed -mt-2">{PROJECT_DEPOSIT_LINE}</p>
         <p className="text-xs text-stone-400 leading-relaxed">{BUILDER_CONFIRMS_PRICE}</p>
+        {projects.some((project) => project.job === 'outdoor_kitchen') && <p className="text-xs text-stone-300 leading-relaxed">{KITCHEN_INSERTS_NOTE}</p>}
         {customReview && <HigherCostNote />}
         {overBudget && <p className="text-[11px] text-amber-200 leading-relaxed">This estimate is above your {comfortBudgetLabel(comfortBudget)} budget. Everything you chose is still in your design.</p>}
         {setting === 'indoor' ? (
@@ -1297,6 +1356,8 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
             <p className="text-[11px] text-stone-400 mt-1 leading-relaxed">We will send your concept, the photo of your space, and your brief to a local mason for review.</p>
           </div>
         </div>
+        {softNudge && !atDesignLimit && <p className="rounded-xl border border-amber-500/30 bg-amber-950/40 p-3 text-sm text-amber-100 leading-relaxed">{SOFT_NUDGE_COPY}</p>}
+        {designs.length > 1 && <p className="text-[11px] text-stone-400">Sending Design {Math.max(1, designs.findIndex((item) => item.id === activeDesignId) + 1)}. Flip between your designs above and send the one you like best.</p>}
         {atDesignLimit && (
           <div className="rounded-xl border border-amber-500/30 bg-amber-950/40 p-3 space-y-3">
             <p className="text-sm text-amber-100 leading-relaxed">{DAILY_DESIGN_LIMIT_COPY}</p>
@@ -1399,10 +1460,10 @@ const SubmittedStatusCard: React.FC<{ lead: Lead; onAccept: () => void; onNewPro
                   <span className="text-sm font-bold text-emerald-300">{formatCadFromCents(fees.clientTotalCents)}</span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-sm text-stone-300">Project deposit — credited in full toward your build</span>
+                  <span className="text-sm text-stone-300">Project deposit</span>
                   <span className="text-sm font-semibold text-amber-300">{formatCadFromCents(fees.depositCents)}</span>
                 </div>
-                <p className="text-[11px] text-stone-500">Reserves your design and your local builder. Balance paid directly to your builder {formatCadFromCents(fees.dueCents)}.</p>
+                <p className="text-[11px] text-stone-500">{PROJECT_DEPOSIT_LINE} Balance paid directly to your builder {formatCadFromCents(fees.dueCents)}.</p>
               </>
             );
           })()}
