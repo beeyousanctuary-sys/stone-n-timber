@@ -54,6 +54,12 @@ export function promptInputFromBody(body: Record<string, unknown>): ConceptPromp
     fireplace: "outdoor stone fireplace",
     indoor_fireplace: "fireplace reface",
     indoor_hearth: "stone hearth",
+    house_veneer: "house stone veneer",
+  };
+  const veneerPhrase: Record<string, string> = {
+    wainscot: "bottom trim wainscot band",
+    accent: "accent wall or entry",
+    chimney: "chimney or columns",
   };
   const jobs = asStringArray(body.selectedJobs);
   const accents = asStringArray(body.timberAccents);
@@ -69,8 +75,10 @@ export function promptInputFromBody(body: Record<string, unknown>): ConceptPromp
     const row = item as Record<string, unknown>;
     const job = String(row.job ?? row.label ?? "patio");
     const stoneLabel = String(row.stone ?? row.stoneLabel ?? "BC Basalt Flagstone");
+    const area = veneerPhrase[String(row.veneerArea ?? "")];
+    const baseLabel = labels[job] ?? String(row.label ?? job);
     return {
-      label: labels[job] ?? String(row.label ?? job),
+      label: job === "house_veneer" && area ? `${baseLabel}, ${area}` : baseLabel,
       sqft: Number(row.sqft) || 0,
       stoneLabel,
       colour: String(row.colour ?? row.color ?? ""),
@@ -172,6 +180,9 @@ function correctionFor(problems: string[]): string {
   }
   if (problems.some((problem) => /colour|color/i.test(problem))) {
     lines.push("CORRECTIVE COLOUR: The stone colour is wrong. Repaint every listed piece to its COLOUR LOCK. For a warm buff or mica sandstone palette, use warm golden buff, tan and brown tones with mica sparkle. No dark grey, charcoal, or black stone.");
+  }
+  if (problems.some((problem) => /veneer|façade|facade|whole house/i.test(problem))) {
+    lines.push("CORRECTIVE VENEER: Remove stone from the rest of the house. Keep thin veneer only on the named section. Leave the windows, doors, roof, and the other siding as in the original photo.");
   }
   lines.push("Keep each piece at the stated square footage. A pathway stays about 4 feet wide with lawn on both long sides. A pergola has an open slatted roof. A gazebo has a solid roof. Put either one on the new stone. Leave the house, fence, trees, chairs, and camera as photographed.");
   return lines.join("\n");

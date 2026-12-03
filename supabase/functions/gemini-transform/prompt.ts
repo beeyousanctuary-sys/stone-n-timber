@@ -129,6 +129,15 @@ function hasPiece(pieces: { label: string }[], pattern: RegExp): boolean {
 
 function placement(label: string, pieces: { label: string }[]): string {
   const key = label.toLowerCase();
+  if (key.includes("veneer")) {
+    if (key.includes("chimney") || key.includes("column")) {
+      return "Apply thin stone veneer ONLY to the chimney, or to the columns and posts already in the photo. Do not cover the house walls, windows, doors, roof, or the rest of the siding. Do not clad the whole façade.";
+    }
+    if (key.includes("wainscot") || key.includes("trim") || key.includes("bottom")) {
+      return "Apply thin stone veneer ONLY as a low band along the base of the house, about waist height or lower. Do not cover the windows, doors, roof, or the siding above that band. Do not clad the whole wall or façade.";
+    }
+    return "Apply thin stone veneer ONLY to one accent section or the entry, a single portion of the wall. Do not cover the whole house wall or façade. Leave the windows, doors, roof, and the siding elsewhere unchanged.";
+  }
   if (key.includes("pathway") || key.includes("path")) {
     return "Lay a walkway about 4 feet wide, and no wider than 4 feet, with lawn or planting on both long sides so it stays separate from the patio. It MUST start at the house, the deck, the back door, the back steps, or a visible gate (the near edge of the photo, where the camera is standing) and lead to the patio and the fire pit. It never dead-ends at a fence, a property line, a blank wall, a lawn, or nothing. Do not run it straight to the neighbour's fence. A fence is a destination only when a gate is already visible there. Do not widen it into a patio, and do not add extra paving where it meets a patio.";
   }
@@ -165,8 +174,13 @@ function layoutRules(input: ConceptPromptInput, pieces: { label: string }[]): st
     "The camera is at the house, deck, or entry. That near edge is where people enter the yard. The wood fence across the back is the neighbour's boundary, not a destination.",
     "Arrange the pieces so someone can walk through the yard naturally. Keep existing trees and features. Do not block a door or a gate.",
     notesFirst,
-    "The patio sits adjacent to the house or the main exit, in the foreground, not against the back fence and not floating in the middle of the lawn.",
+    hasPiece(pieces, /patio/i)
+      ? "The patio sits adjacent to the house or the main exit, in the foreground, not against the back fence and not floating in the middle of the lawn."
+      : "Do not add a patio unless one is listed.",
   ];
+  if (hasPiece(pieces, /veneer/i)) {
+    lines.push("Stone veneer covers only the named section of the house. Never clad the whole wall or façade. Leave the windows, doors, roof, and the siding outside that section unchanged. Do not pave the yard for the veneer.");
+  }
   if (hasPiece(pieces, /path/i)) {
     lines.push("A pathway must connect meaningful points. It is about 4 feet wide with lawn on both long sides. It starts at the house door, the deck, the back steps, or a visible gate and leads to the patio and the fire pit. It never dead-ends at a fence, a property line, a blank wall, a lawn, or nothing. Do not aim it at the back fence.");
   }
@@ -181,6 +195,9 @@ function layoutRules(input: ConceptPromptInput, pieces: { label: string }[]): st
 }
 
 function layoutRepeat(pieces: { label: string }[]): string {
+  if (hasPiece(pieces, /veneer/i) && !hasPiece(pieces, /path/i) && !hasPiece(pieces, /patio/i)) {
+    return "FINAL LAYOUT CHECK: Veneer stays on the named section of the house only. The rest of the wall, the windows, doors, roof, and siding match the original photo. Do not clad the whole façade.";
+  }
   if (!hasPiece(pieces, /path/i)) {
     return "FINAL LAYOUT CHECK: The patio stays against the house or the main exit. Do not push the work to the back fence.";
   }
@@ -279,9 +296,12 @@ export function buildConceptPrompt(input: ConceptPromptInput): string {
   const scopeLines = pieces.map((piece) => {
     const sqft = Math.max(1, Math.round(piece.sqft || 0));
     const fireOnPatio = /fire/i.test(piece.label) && !/fireplace/i.test(piece.label) && hasPiece(pieces, /patio/i);
+    const veneer = /veneer/i.test(piece.label);
     const description = fireOnPatio
       ? `- ${piece.label}: one masonry fire pit in ${piece.stoneLabel}, set on the patio. Do not pave a separate pad around it. ${placement(piece.label, pieces)}`
-      : `- ${piece.label}: about ${sqft} square feet in ${piece.stoneLabel}. ${footprintSentence(sqft, piece.label)} ${placement(piece.label, pieces)}`;
+      : veneer
+        ? `- ${piece.label}: about ${sqft} square feet of thin stone veneer in ${piece.stoneLabel}. This is cladding on the house, not a patio. ${placement(piece.label, pieces)}`
+        : `- ${piece.label}: about ${sqft} square feet in ${piece.stoneLabel}. ${footprintSentence(sqft, piece.label)} ${placement(piece.label, pieces)}`;
     const lock = piece.family === "dark" && !warm
       ? `If that colour is dark charcoal or nearly black, keep it dark charcoal, almost black. Do not lighten it to a medium grey or a pale grey.`
       : warm
@@ -369,6 +389,9 @@ Fail if a pathway does not connect two features or an entry, such as a door, ste
 The path must start at the house, deck, or entry (the near edge of the original photo) and lead to the patio and the fire pit.
 The path must be a narrow strip about 4 feet wide with lawn or planting on both long sides, not merged into the patio.`
     : "There is no pathway. Set pathEndsAtFence to false.";
+  const veneerCheck = hasPiece(pieces, /veneer/i)
+    ? "Stone veneer must cover only the named section: a low base band, one entry or accent section, or the chimney or columns. Fail if the whole house wall or façade is clad. Windows, doors, the roof, and the siding outside that section must still match the original photo."
+    : "";
   const structureCheck = [
     input.timberAccents.includes("pergola")
       ? "A pergola must be present on the new stone with an open slatted roof and sky between the rafters. Fail if it is missing or has a solid roof."
@@ -389,8 +412,9 @@ Required timber pieces that must be visible: ${required}. A pergola or gazebo st
 Notes: ${input.notes.trim() || "none"}.
 
 Pass only if the new stone matches those areas, the dominant hardscape colour matches the palette family, the path does not end at a fence, and every required timber piece is visible.
-Fail if the yard was paved wall to wall, if the house, fence, trees, sky, or chairs were changed, if extra plants, paths, or structures were added, if a stone apron or pad was added around a fire pit that already sits on a patio, if a stone base was added for a timber bench, if a required timber piece is missing, if a pergola or gazebo stands on bare soil, or if the stone colour is clearly wrong.
+Fail if the yard was paved wall to wall, if the whole house façade was clad in stone, if the house, fence, trees, sky, or chairs were changed, if extra plants, paths, or structures were added, if a stone apron or pad was added around a fire pit that already sits on a patio, if a stone base was added for a timber bench, if a required timber piece is missing, if a pergola or gazebo stands on bare soil, or if the stone colour is clearly wrong.
 ${pathCheck}
+${veneerCheck}
 ${structureCheck}
 
 Return JSON only:

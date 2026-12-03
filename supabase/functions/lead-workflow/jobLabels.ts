@@ -12,6 +12,7 @@ export const JOB_LABEL: Record<string, string> = {
   fireplace: "Outdoor fireplace",
   indoor_fireplace: "Fireplace reface",
   indoor_hearth: "Hearth",
+  house_veneer: "House stone veneer",
   pergola: "Pergola",
   gazebo: "Gazebo",
   privacy_screen: "Privacy screen",

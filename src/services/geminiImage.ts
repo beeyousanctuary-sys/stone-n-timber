@@ -80,7 +80,9 @@ export function toConceptPromptInput(params: TransformParams): ConceptPromptInpu
     extra.push(`Kitchen layout: ${params.kitchenLayout}. Counter: ${params.countertopType}.`);
   }
   const projects = (params.projects ?? []).map((project) => ({
-    label: projectTypeLabel(project.job).toLowerCase(),
+    label: project.job === 'house_veneer'
+      ? `house stone veneer, ${project.veneerArea === 'accent' ? 'accent wall or entry' : project.veneerArea === 'chimney' ? 'chimney or columns' : 'bottom trim wainscot band'}`
+      : projectTypeLabel(project.job).toLowerCase(),
     sqft: project.sqft,
     stoneLabel: project.stone,
     colour: stoneRate(project.stone).colour,
