@@ -20,6 +20,7 @@ import {
   type TimberItemId, type TimberSizeBand, type TimberSizeChoice,
 } from '@/lib/timberSizes';
 import { HIGHER_COST_NOTE, NOTES_HELPER, NOTES_LABEL, notesNeedCustomReview } from '@/lib/customReview';
+import { VENEER_AREAS, VENEER_PHOTO_NOTE } from '@/lib/houseVeneer';
 
 export interface HomeownerFormProps {
   setting: ProjectSetting;
@@ -145,6 +146,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
 
       <Section title="Upload your space" icon={<Upload size={14} className="text-amber-500" />}>
         <p className="text-[11px] text-stone-400 leading-relaxed -mt-1">{indoor ? INDOOR_PHOTO_GUIDANCE : 'Photograph the exact area to be built. Hold steady, in daylight, landscape if you can. Include a door, the fence, or a chair so the size is clear.'}</p>
+        {projects.some((project) => project.job === 'house_veneer') && <p className="text-[11px] text-amber-200 leading-relaxed">{VENEER_PHOTO_NOTE}</p>}
         <input ref={fileInputRef} type="file" accept="image/*" className="hidden"
           onChange={(e) => { const file = e.target.files?.[0]; if (file) handlePhotoSelect(file); }} />
         {!photo ? (
@@ -346,10 +348,11 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
 
       <Section title={NOTES_LABEL} icon={<Hammer size={14} className="text-amber-500" />}>
         <p className="text-[11px] text-stone-400 leading-relaxed -mt-1">{NOTES_HELPER}</p>
+        {projects.some((project) => project.job === 'house_veneer') && <p className="text-[11px] text-amber-200 leading-relaxed">{VENEER_PHOTO_NOTE}</p>}
         <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3}
           className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none resize-y"
           placeholder="Optional" />
-        {notesNeedCustomReview(notes) && <HigherCostNote />}
+        {(notesNeedCustomReview(notes) || projects.some((project) => project.job === 'house_veneer' && project.band === 'custom')) && <HigherCostNote />}
       </Section>
 
       <Section title="Where to reach you" icon={<MapPin size={14} className="text-amber-500" />}>
@@ -416,12 +419,22 @@ const ProjectSizeCard: React.FC<{
   const chooseBand = (band: SizeBand) => {
     const next = scopeFromBand(project.job, band, project.stone);
     const sqft = indoorFace && band === 'l' ? ceilingSqft(ceiling) : next.sqft;
-    updateProject(project.job, { ...next, sqft, stone: project.stone, stoneLocked: project.stoneLocked });
+    updateProject(project.job, { ...next, sqft, stone: project.stone, stoneLocked: project.stoneLocked, veneerArea: project.veneerArea ?? next.veneerArea });
   };
   const styleStones = indoorFace ? stonesForIndoorStyle(stoneStyle) : [];
   return (
     <div className="rounded-2xl border border-white/10 bg-[#1C1F25] p-3 space-y-2">
       <p className="text-xs font-semibold text-stone-200">{STONE_JOBS.find((job) => job.id === project.job)?.label}</p>
+      {project.job === 'house_veneer' && (
+        <div className="grid grid-cols-1 gap-1.5">
+          {VENEER_AREAS.map((area) => (
+            <button key={area.id} type="button" onClick={() => updateProject(project.job, { veneerArea: area.id })}
+              className={`min-h-11 rounded-xl border px-2 py-2 text-left text-[11px] ${ (project.veneerArea ?? 'wainscot') === area.id ? 'border-amber-500 text-amber-300' : 'border-white/10 text-stone-400'}`}>
+              {area.label}
+            </button>
+          ))}
+        </div>
+      )}
       <SizeBandPicker options={options} selected={project.band} onSelect={chooseBand} />
       <p className="text-[10px] text-stone-500 leading-relaxed">{options.find((option) => option.band === project.band)?.detail}</p>
       {indoorFace && project.band === 'l' && setCeiling && (
@@ -466,7 +479,7 @@ const ProjectSizeCard: React.FC<{
       {project.band === 'custom' && (
         <CustomSize project={project} updateProject={updateProject} />
       )}
-      {showStones && (
+      {(showStones || project.job === 'house_veneer') && (
         <div className="grid grid-cols-2 gap-2 pt-1">
           {stonesForJob(project.job).map((stone) => (
             <button key={stone.id} type="button" onClick={() => updateProject(project.job, { stone: stone.id, stoneLocked: true })}
@@ -500,6 +513,9 @@ const CustomSize: React.FC<{ project: ProjectScope; updateProject: (job: StoneJo
     return <NumberField label="Island length (ft)" value={project.lengthFt ?? 8} min={4} max={30} onChange={(lengthFt) => updateProject(project.job, { lengthFt, sqft: sqftForKitchen(lengthFt), band: 'custom' })} />;
   }
   if (project.job === 'indoor_hearth') return null;
+  if (project.job === 'house_veneer') {
+    return <p className="text-[11px] text-amber-200 leading-relaxed">Custom — discuss with your tradesperson. The range uses a medium area until that visit.</p>;
+  }
   if (project.job === 'indoor_fireplace') {
     return <NumberField label="Stone face (sq ft)" value={project.sqft} min={30} max={200} onChange={(sqft) => updateProject(project.job, { sqft, band: 'custom' })} />;
   }

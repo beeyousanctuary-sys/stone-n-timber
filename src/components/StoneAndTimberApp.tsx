@@ -657,7 +657,7 @@ export const StoneAndTimberApp: React.FC = () => {
       privacyScreenLf,
       timberStepCount,
       timberSizes,
-      needsCustomReview: notesNeedCustomReview(notes),
+      needsCustomReview: notesNeedCustomReview(notes) || designProjects.some((project) => project.job === 'house_veneer' && project.band === 'custom'),
       clientRequestedChanges: false,
       stoneStyle: designProjects[0]?.stone ?? leadStone,
       pavingType: designProjects[0]?.stone ?? leadStone,
@@ -1041,7 +1041,7 @@ export const StoneAndTimberApp: React.FC = () => {
               timberAccents={designAccents}
               timberSizes={timberSizes}
               timberType={timberType}
-              customReview={notesNeedCustomReview(notes)}
+              customReview={notesNeedCustomReview(notes) || designProjects.some((project) => project.job === 'house_veneer' && project.band === 'custom')}
               palette={palette}
               comfortBudget={comfortBudget}
               estimate={designEstimate}

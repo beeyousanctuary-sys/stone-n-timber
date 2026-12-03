@@ -1171,4 +1171,93 @@ if (!carpenterSource.includes('Timber items') || !pagesSource.includes('DIRECT_P
   throw new Error('the quote pages must list timber for the carpenter and keep the partner terms');
 }
 
+const veneerEstimate = calculateEstimate({
+  ...{
+    craft: 'stone' as const,
+    projectType: 'house_veneer' as const,
+    selectedJobs: ['house_veneer' as const],
+    stone: 'Basalt Thin Veneer' as const,
+    pavingType: 'Basalt Thin Veneer' as const,
+    kitchenLayout: '8ft Straight Stone Island with Built-in Grill' as const,
+    countertopType: 'Flamed Black Granite' as const,
+    mantel: 'Full Stone / No Mantel' as const,
+    hearth: 'None / Flush Floor' as const,
+    timberType: 'Live-Edge Western Red Cedar' as const,
+    budget: 'tier2' as const,
+    crossCraftAddOn: 'none' as const,
+    projectSqft: 100,
+    privacyScreenLf: 16,
+    timberStepCount: 4,
+    timberAccents: [],
+  },
+  projects: [{ job: 'house_veneer', band: 'm', stone: 'Basalt Thin Veneer', sqft: 100, veneerArea: 'wainscot' }],
+});
+assertEqual('house veneer medium low', veneerEstimate.low, 4_800);
+assertEqual('house veneer medium high', veneerEstimate.high, 7_800);
+assertEqual('house veneer is stone work', veneerEstimate.stoneLow, veneerEstimate.low);
+if (veneerEstimate.timberHigh !== 0) throw new Error('house veneer must not add a timber price');
+const smallVeneer = calculateEstimate({
+  craft: 'stone',
+  projectType: 'house_veneer',
+  selectedJobs: ['house_veneer'],
+  stone: 'Cultured Stone Veneer',
+  pavingType: 'Cultured Stone Veneer',
+  kitchenLayout: '8ft Straight Stone Island with Built-in Grill',
+  countertopType: 'Flamed Black Granite',
+  mantel: 'Full Stone / No Mantel',
+  hearth: 'None / Flush Floor',
+  timberType: 'Live-Edge Western Red Cedar',
+  budget: 'tier2',
+  crossCraftAddOn: 'none',
+  projectSqft: 40,
+  projects: [{ job: 'house_veneer', band: 's', stone: 'Cultured Stone Veneer', sqft: 40, veneerArea: 'accent' }],
+  timberAccents: [],
+  privacyScreenLf: 16,
+  timberStepCount: 4,
+});
+assertEqual('cultured veneer small low', smallVeneer.low, 1_450);
+assertEqual('cultured veneer small high', smallVeneer.high, 2_300);
+const veneerPrefs = materialPrefsForLead({
+  jobs: ['house_veneer'],
+  projects: [{ job: 'house_veneer', sqft: 100, stone: 'Basalt Thin Veneer', veneerArea: 'chimney', band: 'custom' }],
+});
+if (!veneerPrefs['House stone veneer']?.includes('Chimney or columns/posts') || !veneerPrefs['House stone veneer']?.includes('Custom — discuss with your tradesperson')) {
+  throw new Error(`veneer brief missing area: ${veneerPrefs['House stone veneer']}`);
+}
+const veneerPrompt = buildConceptPrompt({
+  craftMode: 'stone',
+  projects: [{ label: 'house stone veneer, bottom trim wainscot band', sqft: 40, stoneLabel: 'Basalt Thin Veneer', colour: 'dark charcoal, nearly black-grey' }],
+  timberAccents: [],
+  timberType: 'Live-Edge Western Red Cedar',
+  timberTone: 'Natural Cedar',
+  privacyScreenLf: 16,
+  timberStepCount: 4,
+  estimateLow: 1_900,
+  estimateHigh: 3_100,
+  notes: '',
+});
+if (!/low band along the base/i.test(veneerPrompt) || !/whole wall or façade/i.test(veneerPrompt) || !/windows, doors, roof/i.test(veneerPrompt)) {
+  throw new Error('the veneer prompt must limit stone to the named section of the house');
+}
+const veneerCheck = buildScopeCritiquePrompt({
+  craftMode: 'harmony',
+  projects: [{ label: 'house stone veneer, chimney or columns', sqft: 100, stoneLabel: 'Basalt Thin Veneer', colour: 'dark charcoal' }],
+  timberAccents: ['pergola'],
+  timberType: 'Live-Edge Western Red Cedar',
+  timberTone: 'Natural Cedar',
+  privacyScreenLf: 16,
+  timberStepCount: 4,
+  estimateLow: 12_000,
+  estimateHigh: 20_000,
+  notes: '',
+});
+if (!/whole house wall or façade/i.test(veneerCheck)) throw new Error('the render check must reject a fully clad façade');
+const formSource = readFileSync(join(repoRoot, 'src/components/HomeownerForm.tsx'), 'utf8');
+if (!formSource.includes('VENEER_PHOTO_NOTE') || !formSource.includes("project.band === 'custom'")) {
+  throw new Error('the veneer photo note and the custom-size review flag must be on the form');
+}
+if (!appSource.includes("project.job === 'house_veneer' && project.band === 'custom'")) {
+  throw new Error('a custom veneer size must set the review flag on the lead');
+}
+
 console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; estate high ${estate.high}; scope prompt OK`);

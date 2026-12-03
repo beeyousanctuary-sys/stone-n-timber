@@ -14,6 +14,7 @@ export const JOB_LABEL: Record<string, string> = {
   fireplace: "Outdoor fireplace",
   indoor_fireplace: "Fireplace reface",
   indoor_hearth: "Hearth",
+  house_veneer: "House stone veneer",
   pergola: "Pergola",
   gazebo: "Gazebo",
   privacy_screen: "Privacy screen",
@@ -51,6 +52,8 @@ export interface PrefProject {
   job?: string;
   sqft?: number;
   stone?: string;
+  band?: string;
+  veneerArea?: string;
 }
 
 const ACCENT_LEAD: Record<string, string> = {
@@ -270,6 +273,15 @@ export function materialPrefsForLead(source: PrefSource): Record<string, string>
       const bits = [];
       if (project.sqft) bits.push(`${Math.round(Number(project.sqft))} sq ft`);
       if (!blank(project.stone)) bits.push(text(project.stone));
+      if (job === "house_veneer") {
+        const area = project.veneerArea === "accent"
+          ? "Accent wall or entry section"
+          : project.veneerArea === "chimney"
+            ? "Chimney or columns/posts"
+            : "Bottom trim / wainscot band";
+        bits.push(area);
+        if (project.band === "custom") bits.push("Custom — discuss with your tradesperson");
+      }
       if (bits.length > 0) lines[labelOf(job)] = bits.join(", ");
     }
   } else if (!blank(source.projectSqft) && Number(source.projectSqft) > 0) {

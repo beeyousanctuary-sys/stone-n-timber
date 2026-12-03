@@ -44,7 +44,8 @@ export type StoneJob =
   | 'outdoor_kitchen'
   | 'fireplace'
   | 'indoor_fireplace'
-  | 'indoor_hearth';
+  | 'indoor_hearth'
+  | 'house_veneer';
 
 export type TimberAccent =
   | 'pergola'
@@ -148,6 +149,7 @@ export const STONE_JOBS: StoneJobInfo[] = [
   { id: 'fireplace', label: 'Outdoor fireplace', sizeLabel: 'Stone face', sizeHint: 'An outdoor fireplace in the yard. The firebox is included. 60 sq ft is one fireplace, not a whole wall.', defaultSqft: 60 },
   { id: 'indoor_fireplace', label: 'Fireplace reface', sizeLabel: 'Stone surround', sizeHint: 'The stone on the existing fireplace only. Small is the insert surround. Large is a floor-to-ceiling wall.', defaultSqft: 65, place: 'indoor' },
   { id: 'indoor_hearth', label: 'Hearth', sizeLabel: 'Hearth slab', sizeHint: 'A stone slab at the floor. It does not include the firebox.', defaultSqft: 18, place: 'indoor' },
+  { id: 'house_veneer', label: 'House stone veneer', sizeLabel: 'Veneer area', sizeHint: 'Thin stone on one part of the house: a base band, an entry, or a chimney. Not the whole wall.', defaultSqft: 100 },
 ];
 
 export interface TimberAccentInfo {
@@ -327,6 +329,12 @@ export const SIZE_OPTIONS: Record<StoneJob, SizeOption[]> = {
     { band: 'l', label: 'Large', detail: 'A wide slab past the surround', sqft: 28 },
     { band: 'custom', label: 'Custom', detail: 'A hearth slab sized to the fireplace', sqft: 18 },
   ],
+  house_veneer: [
+    { band: 's', label: 'Small', detail: 'About 40 sq ft of veneer', sqft: 40 },
+    { band: 'm', label: 'Medium', detail: 'About 100 sq ft of veneer', sqft: 100 },
+    { band: 'l', label: 'Large', detail: 'About 200 sq ft of veneer', sqft: 200 },
+    { band: 'custom', label: 'Custom', detail: 'Custom — discuss with your tradesperson', sqft: 100 },
+  ],
 };
 
 export interface ProjectScope {
@@ -340,6 +348,8 @@ export interface ProjectScope {
   lengthFt?: number;
   heightFt?: number;
   linearFt?: number;
+  /** Which part of the house gets thin veneer. */
+  veneerArea?: 'wainscot' | 'accent' | 'chimney';
 }
 
 export function defaultStoneFor(job: StoneJob): StoneType {
@@ -357,6 +367,7 @@ export function scopeFromBand(job: StoneJob, band: SizeBand, stone?: StoneType):
     lengthFt: option.lengthFt,
     heightFt: option.heightFt,
     linearFt: option.linearFt,
+    veneerArea: job === 'house_veneer' ? 'wainscot' : undefined,
   };
 }
 
@@ -526,6 +537,7 @@ const JOB_STONE_USE: Record<StoneJob, StoneUse> = {
   garden_beds: 'wall',
   fireplace: 'veneer',
   outdoor_kitchen: 'veneer',
+  house_veneer: 'veneer',
   stone_steps: 'tread',
   indoor_fireplace: 'indoor_veneer',
   indoor_hearth: 'hearth',
@@ -974,6 +986,21 @@ function scopeLines(scope: ProjectScope, input: EstimateInput): RangeLine[] {
         trade: 'stone',
       });
     }
+  } else if (scope.job === 'house_veneer') {
+    const [low, high] = areaBand(sqft, rate.low, rate.high, false);
+    const area = scope.veneerArea === 'accent'
+      ? 'Accent wall or entry section'
+      : scope.veneerArea === 'chimney'
+        ? 'Chimney or columns/posts'
+        : 'Bottom trim / wainscot band';
+    const custom = scope.band === 'custom' ? ' Custom — discuss with your tradesperson.' : '';
+    lines.push({
+      label: `${rate.id} house stone veneer`,
+      detail: `${sqft} sq ft, ${area}.${custom}`,
+      low,
+      high,
+      trade: 'stone',
+    });
   } else if (scope.job === 'indoor_hearth') {
     const [rawLow, rawHigh] = INDOOR_HEARTH_BAND[scope.band] ?? INDOOR_HEARTH_BAND.m;
     const [low, high] = band(rawLow, rawHigh);
@@ -1409,7 +1436,7 @@ function stepProjectDown(project: ProjectScope): ProjectScope | null {
   const next = smaller[0];
   if (!next) return null;
   const stepped = scopeFromBand(project.job, next.band, project.stone);
-  return { ...stepped, stone: project.stone, stoneLocked: project.stoneLocked };
+  return { ...stepped, stone: project.stone, stoneLocked: project.stoneLocked, veneerArea: project.veneerArea };
 }
 
 function accentHighCost(accent: TimberAccent, input: EstimateInput): number {
