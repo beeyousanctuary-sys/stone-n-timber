@@ -3,6 +3,7 @@
 // that has not been redeployed yet.
 
 import { paletteIsWarm, paletteLook, resolveStoneColour } from "./stoneColour.ts";
+import { notesSpecifyStepPlacement } from "./stepPlacement.ts";
 
 export type PromptCraftMode = "stone" | "harmony" | "timber";
 export type PromptDesignMode = "auto" | "custom";
@@ -110,7 +111,7 @@ function accentLines(input: ConceptPromptInput): string {
       const count = size?.count || input.timberStepCount;
       const named = size?.count ? `cedar steps, approximately ${count} steps` : `${count} steps`;
       lines.push(
-        `A short run of ${named} in ${wood}, clearly visible, connecting to the stone. Do not build a grand staircase.`,
+        `A short run of ${named} in ${wood}, only at a real grade change or a logical entry, connecting to the stone. Never place them on top of or in the middle of the patio. If no sensible spot is visible and the notes do not say where they go, omit them from the picture. Do not build a grand staircase.`,
       );
     } else if (accent === "timber_bench") {
       const named = size?.lengthFt ? `cedar bench, approximately ${size.lengthFt} feet long` : "bench";
@@ -128,7 +129,7 @@ function hasPiece(pieces: { label: string }[], pattern: RegExp): boolean {
   return pieces.some((piece) => pattern.test(piece.label));
 }
 
-function placement(label: string, pieces: { label: string }[]): string {
+function placement(label: string, pieces: { label: string }[], notes = ""): string {
   const key = label.toLowerCase();
   if (key.includes("veneer")) {
     if (key.includes("chimney") || key.includes("column")) {
@@ -146,7 +147,10 @@ function placement(label: string, pieces: { label: string }[]): string {
     return "Build one low stone wall along the slope or the fence. Keep it under about 4 feet tall. Do not terrace the whole yard.";
   }
   if (key.includes("step")) {
-    return "Show 2 to 3 clearly visible stone steps (treads and risers, about 4 feet wide) going down from the house door, deck, or the nearest level change to the patio or yard. If the yard is flat, still place a short flight at the back door or along the patio edge so the steps are obvious in the frame. The steps must never be left out or hidden. Do not wrap a patio around them unless the notes ask for one.";
+    if (notesSpecifyStepPlacement(notes)) {
+      return "Follow the homeowner notes for where to place this flight (treads and risers, about 4 feet wide). The flight should meet the edge of the patio or the landing, not sit on the paving. NEVER stack steps on top of the patio or in the middle of the patio surface.";
+    }
+    return "Place stone steps ONLY at a real grade change or a logical entry: from a house door, deck, or stoop down to the patio or yard. The flight should meet the edge of the patio or the landing, not sit on the paving. NEVER stack steps on top of the patio or in the middle of the patio surface. If the yard is flat and there is no door, deck, or other sensible change in level, omit the steps from the picture rather than inventing a flight that does not fit.";
   }
   if (key.includes("fireplace")) {
     return "Build one outdoor fireplace against the house or the fence. Do not clad an entire wall unless the square footage needs it.";
@@ -180,7 +184,11 @@ function layoutRules(input: ConceptPromptInput, pieces: { label: string }[]): st
       : "Do not add a patio unless one is listed.",
   ];
   if (hasPiece(pieces, /step/i)) {
-    lines.push("STEPS ARE REQUIRED: 2 to 3 stone steps must be visible between the house door or deck and the patio or yard, even on flat ground. If the image has no steps, it is wrong.");
+    if (notesSpecifyStepPlacement(input.notes)) {
+      lines.push("STEPS: Follow the homeowner notes for where to place the steps. Still never stack them on top of or in the middle of the patio.");
+    } else {
+      lines.push("STEPS: Draw 2 to 3 stone steps only where there is a real grade change or a logical entry (door, deck, or stoop down to the patio or yard). Never place them on top of or in the middle of the patio. If no sensible spot is visible in the photo, omit the steps from the picture. They remain in the estimate.");
+    }
   }
   if (hasPiece(pieces, /veneer/i)) {
     lines.push("Stone veneer covers only the named section of the house. Never clad the whole wall or façade. Leave the windows, doors, roof, and the siding outside that section unchanged. Do not pave the yard for the veneer.");
@@ -335,12 +343,12 @@ export function buildConceptPrompt(input: ConceptPromptInput): string {
     const fireOnPatio = /fire/i.test(piece.label) && !/fireplace/i.test(piece.label) && hasPiece(pieces, /patio/i);
     const veneer = /veneer/i.test(piece.label);
     const description = fireOnPatio
-      ? `- ${piece.label}: one masonry fire pit in ${piece.stoneLabel}, set on the patio. Do not pave a separate pad around it. ${placement(piece.label, pieces)}`
+      ? `- ${piece.label}: one masonry fire pit in ${piece.stoneLabel}, set on the patio. Do not pave a separate pad around it. ${placement(piece.label, pieces, input.notes)}`
       : veneer
-        ? `- ${piece.label}: about ${sqft} square feet of thin stone veneer in ${piece.stoneLabel}. This is cladding on the house, not a patio. ${placement(piece.label, pieces)}`
+        ? `- ${piece.label}: about ${sqft} square feet of thin stone veneer in ${piece.stoneLabel}. This is cladding on the house, not a patio. ${placement(piece.label, pieces, input.notes)}`
         : /step/i.test(piece.label)
-          ? `- ${piece.label}: a short flight of steps (about ${sqft} square feet of treads and risers is estimated) in ${piece.stoneLabel}. Show at least 2 to 3 steps clearly. ${placement(piece.label, pieces)}`
-          : `- ${piece.label}: about ${sqft} square feet in ${piece.stoneLabel}. ${footprintSentence(sqft, piece.label)} ${placement(piece.label, pieces)}`;
+          ? `- ${piece.label}: a short flight of steps (about ${sqft} square feet of treads and risers is estimated) in ${piece.stoneLabel}. ${notesSpecifyStepPlacement(input.notes) ? "Show at least 2 to 3 steps clearly in the place the notes describe." : "Show 2 to 3 steps only if a sensible entry or grade change is visible."} ${placement(piece.label, pieces, input.notes)}`
+          : `- ${piece.label}: about ${sqft} square feet in ${piece.stoneLabel}. ${footprintSentence(sqft, piece.label)} ${placement(piece.label, pieces, input.notes)}`;
     const lock = look?.override
       ? `COLOUR LOCK: The ${piece.label} must show ${piece.colour} Every stone in this piece follows that palette, not a single catalogue stone colour.`
       : piece.family === "dark" && !warm
@@ -476,9 +484,17 @@ The path must be a narrow strip about 4 feet wide with lawn or planting on both 
       : "",
   ].filter(Boolean).join("\n");
 
-  const featureRule = featureCheck.length > 0
-    ? `REQUIRED FEATURES — each must be clearly visible in the edit: ${featureCheck.join("; ")}. List every one that is not visible in missingAccents (for example "stone steps") and set passed to false. Steps are the most often forgotten: look for 2 to 3 distinct treads and risers between the house door or deck and the patio or yard.`
+  const stepRequested = hasPiece(pieces, /step/i) || input.timberAccents.includes("timber_steps");
+  const stepPlacementNamed = notesSpecifyStepPlacement(input.notes);
+  const featuresWithoutSteps = featureCheck.filter((item) => !/step/i.test(item));
+  const featureRule = featuresWithoutSteps.length > 0
+    ? `REQUIRED FEATURES — each must be clearly visible in the edit: ${featuresWithoutSteps.join("; ")}. List every one that is not visible in missingAccents and set passed to false.`
     : "";
+  const stepsRule = stepRequested
+    ? (stepPlacementNamed
+      ? "STEPS: The homeowner named where the steps should go. They must appear there, with 2 to 3 visible treads and risers, and must not sit on top of or in the middle of the patio. If they are missing or stacked on the patio, set passed to false, set stepsOnPatio if they are on the patio, and mention them in missingAccents. Set stepsOmitted to false."
+      : "STEPS: Steps may be omitted when the photo has no real grade change and no logical entry (door, deck, or stoop down to the patio or yard). If they are omitted for that reason, set stepsOmitted to true and do not fail for missing steps. If steps are drawn, they must sit at that entry or grade change, never on top of or in the middle of the patio. If they are stacked on the patio, set stepsOnPatio to true, stepsOmitted to false, and passed to false.")
+    : "STEPS were not requested. Set stepsOmitted to false and stepsOnPatio to false.";
   return `You are checking a backyard design concept. The first image is the original photo. The second image is the edit.
 The concept was supposed to add: ${areas}.
 Stone colour must match: ${colours}. ${colourRule}
@@ -491,8 +507,9 @@ Fail if the yard was paved wall to wall, if the whole house façade was clad in 
 ${pathCheck}
 ${veneerCheck}
 ${featureRule}
+${stepsRule}
 ${structureCheck}
 
 Return JSON only:
-{"passed":false,"pathEndsAtFence":false,"colourMatches":true,"critique":"one sentence","missingAccents":[]}`;
+{"passed":false,"pathEndsAtFence":false,"colourMatches":true,"stepsOmitted":false,"stepsOnPatio":false,"critique":"one sentence","missingAccents":[]}`;
 }

@@ -2,6 +2,7 @@ import { requireSupabase, isSupabaseConfigured } from '@/lib/supabase';
 import type { Lead, LeadStatus, MasonBid, JobType, CraftMode, BudgetTier, DesignMode, TimberAccent, Estimate, ProjectScope, PaletteId, ComfortBudget } from '@/lib/pricing';
 import type { TimberItemId, TimberSizeChoice } from '@/lib/timberSizes';
 import { isTimberAccent, normalizeKitchenLayout } from '@/lib/pricing';
+import { STEPS_OMITTED_TRADES_NOTE } from '../../supabase/functions/gemini-transform/stepPlacement';
 
 interface LeadRow {
   id: string;
@@ -69,6 +70,7 @@ function asLead(row: LeadRow, beforeUrl: string, conceptUrl: string): Lead {
     timberStepCount: timberAccents.includes('timber_steps') ? Number(brief.timberStepCount ?? 4) : 0,
     timberSizes: brief.timberSizes && typeof brief.timberSizes === 'object' ? brief.timberSizes as Partial<Record<TimberItemId, TimberSizeChoice>> : undefined,
     needsCustomReview: row.needs_custom_review === true || brief.needsCustomReview === true,
+    stepsOmitted: brief.stepsOmitted === true || prefs.Steps === STEPS_OMITTED_TRADES_NOTE,
     clientRequestedChanges: row.client_requested_changes === true || brief.clientRequestedChanges === true,
     stoneStyle: (prefs.stoneStyle as Lead['stoneStyle']) ?? 'BC Basalt Flagstone',
     pavingType: (prefs.pavingType as Lead['pavingType']) ?? 'BC Basalt Flagstone',

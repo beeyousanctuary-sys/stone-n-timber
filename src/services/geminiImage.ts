@@ -30,6 +30,7 @@ export interface TransformResult {
   transformedImageBase64: string;
   engineeredPrompt: string;
   verification: VerificationResult;
+  stepsOmitted?: boolean;
 }
 
 export interface TransformParams {
@@ -179,5 +180,6 @@ export async function transformRoomImage(params: TransformParams): Promise<Trans
     transformedImageBase64: data.transformedImageBase64,
     engineeredPrompt: data.engineeredPrompt ?? contextualPrompt,
     verification,
+    stepsOmitted: data.stepsOmitted === true || data.verification?.stepsOmitted === true,
   };
 }

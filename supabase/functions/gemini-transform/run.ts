@@ -3,6 +3,7 @@ import {
   buildScopeCritiquePrompt,
   type ConceptPromptInput,
 } from "./prompt.ts";
+import { notesSpecifyStepPlacement, requestIncludesSteps } from "./stepPlacement.ts";
 
 const IMAGE_MODEL = "gemini-3.1-flash-image";
 const CRITIC_MODEL = "gemini-3.6-flash";
@@ -43,6 +44,7 @@ export interface TransformVerification {
   laborTotal: number;
   prepTotal: number;
   grandTotal: number;
+  stepsOmitted?: boolean;
 }
 
 export interface TransformResponse {
@@ -51,6 +53,7 @@ export interface TransformResponse {
     transformedImageBase64?: string;
     engineeredPrompt?: string;
     verification?: TransformVerification;
+    stepsOmitted?: boolean;
     error?: string;
   };
 }
@@ -188,6 +191,8 @@ interface Critique {
   critique: string;
   problems: string[];
   readable: boolean;
+  stepsOmitted?: boolean;
+  stepsOnPatio?: boolean;
 }
 
 function correctionFor(problems: string[]): string {
@@ -205,8 +210,10 @@ function correctionFor(problems: string[]): string {
   if (problems.some((problem) => /colour|color/i.test(problem))) {
     lines.push("CORRECTIVE COLOUR: The stone colour is wrong. Repaint every listed piece to its COLOUR LOCK. For the warm buff palette use warm golden buff and tan with mica sparkle and no charcoal. For the mixed coastal palette show buff or tan flagstone, rounded river-rock and charcoal pieces mixed together in the same surface. For heritage grey use soft light grey-beige andesite.");
   }
-  if (problems.some((problem) => /step/i.test(problem))) {
-    lines.push("CORRECTIVE STEPS: The stone steps were missing. Draw 2 to 3 clearly visible stone steps, with treads and risers, going down from the house door or deck to the patio or yard, even on flat ground. They must be obvious in the frame.");
+  if (problems.some((problem) => /step/i.test(problem) && /patio/i.test(problem))) {
+    lines.push("CORRECTIVE STEPS: The steps were stacked on top of the patio. Remove them from the patio surface. Place them only at a real grade change or a logical entry — from a house door, deck, or stoop down to the patio or yard. Never leave them on top of or in the middle of the patio. If no sensible spot is visible and the notes do not say where they go, leave the steps out of the picture.");
+  } else if (problems.some((problem) => /step/i.test(problem))) {
+    lines.push("CORRECTIVE STEPS: Place 2 to 3 clearly visible steps only at a real grade change or a logical entry, with treads and risers, going down from the house door, deck, or stoop to the patio or yard. Never stack them on top of or in the middle of the patio.");
   }
   if (problems.some((problem) => /veneer|façade|facade|whole house/i.test(problem))) {
     lines.push("CORRECTIVE VENEER: Remove stone from the rest of the house. Keep thin veneer only on the named section. Leave the windows, doors, roof, and the other siding as in the original photo.");
@@ -215,7 +222,7 @@ function correctionFor(problems: string[]): string {
   return lines.join("\n");
 }
 
-function readCritique(text: string): Critique {
+function readCritique(text: string, allowOmitSteps = false): Critique {
   const jsonMatch = text.match(/\{[\s\S]*\}/);
   if (!jsonMatch) {
     return { passed: false, critique: "The design check could not be read.", problems: ["The design check could not be read."], readable: false };
@@ -229,6 +236,8 @@ function readCritique(text: string): Critique {
       missingAccents?: unknown;
       pathEndsAtFence?: boolean;
       colourMatches?: boolean;
+      stepsOmitted?: boolean;
+      stepsOnPatio?: boolean;
     };
     const problems = Array.isArray(parsed.problems) ? parsed.problems.map((item) => String(item)).filter(Boolean) : [];
     const missing = Array.isArray(parsed.missing) ? parsed.missing.map((item) => `Missing: ${item}`) : [];
@@ -240,13 +249,32 @@ function readCritique(text: string): Critique {
     const named = [...missing, ...accents, ...problems];
     if (pathEndsAtFence) named.push("The path ends at a fence or boundary with no gate.");
     if (!colourMatches) named.push("The stone colour does not match the selected stone.");
-    const passed = parsed.passed === true && !pathEndsAtFence && colourMatches && named.length === 0;
+    const stepsOnPatio = parsed.stepsOnPatio === true
+      || /steps? (sit|sits|are|were|stacked|placed|put) (right )?(on top of|on|in the middle of) (the )?(patio|paving)/i.test(critiqueText);
+    let stepsOmitted = parsed.stepsOmitted === true;
+    if (stepsOnPatio) {
+      named.push("Steps sit on top of the patio.");
+      stepsOmitted = false;
+    }
+    const stepMissing = (item: string) => /step/i.test(item);
+    if (allowOmitSteps && !stepsOnPatio && stepsOmitted) {
+      for (let i = named.length - 1; i >= 0; i -= 1) {
+        if (stepMissing(named[i])) named.splice(i, 1);
+      }
+    }
+    if (!allowOmitSteps && stepsOmitted) {
+      if (!named.some(stepMissing)) named.push("Missing: stone steps");
+      stepsOmitted = false;
+    }
+    const passed = parsed.passed === true && !pathEndsAtFence && colourMatches && !stepsOnPatio && named.length === 0;
     const critique = critiqueText
       || (passed ? "Scoped to the requested area." : "The edit missed the layout or the stone colour.");
     return {
       passed,
       critique,
       problems: named.length > 0 ? named : (passed ? [] : [critique]),
+      stepsOmitted,
+      stepsOnPatio,
       readable: true,
     };
   } catch {
@@ -291,6 +319,7 @@ export async function runTransform(
   const promptInput = promptInputFromBody(body);
   const hasScope = (promptInput.projects?.length ?? 0) > 0 || Number(body.projectSqft) > 0;
   const engineeredPrompt = hasScope ? buildConceptPrompt(promptInput) : (contextualPrompt || buildConceptPrompt(promptInput));
+  const allowOmitSteps = requestIncludesSteps(promptInput.projects, promptInput.timberAccents) && !notesSpecifyStepPlacement(promptInput.notes);
   const generateUrl = `https://generativelanguage.googleapis.com/v1beta/models/${IMAGE_MODEL}:generateContent?key=${apiKey}`;
   const analysisUrl = `https://generativelanguage.googleapis.com/v1beta/models/${CRITIC_MODEL}:generateContent?key=${apiKey}`;
 
@@ -388,14 +417,14 @@ export async function runTransform(
       response = await criticCall(false);
     }
     if (!response || !response.ok) {
-      return { passed: true, critique: "Scope check skipped", problems: [], readable: false };
+      return { passed: true, critique: "Scope check skipped", problems: [], readable: false, stepsOmitted: false, stepsOnPatio: false };
     }
-    const critique = readCritique(textOf(await response.json()));
+    const critique = readCritique(textOf(await response.json()), allowOmitSteps);
     if (critique.readable) return critique;
     const again = await criticCall(false);
-    if (!again || !again.ok) return { passed: true, critique: "Scope check skipped", problems: [], readable: false };
-    const second = readCritique(textOf(await again.json()));
-    return second.readable ? second : { passed: true, critique: "Scope check skipped", problems: [], readable: false };
+    if (!again || !again.ok) return { passed: true, critique: "Scope check skipped", problems: [], readable: false, stepsOmitted: false, stepsOnPatio: false };
+    const second = readCritique(textOf(await again.json()), allowOmitSteps);
+    return second.readable ? second : { passed: true, critique: "Scope check skipped", problems: [], readable: false, stepsOmitted: false, stepsOnPatio: false };
   };
 
   if (hasScope) {
@@ -414,7 +443,10 @@ export async function runTransform(
     verification.critique = verdict.passed
       ? (verdict.critique || "Scoped to the requested area.")
       : verdict.problems.join(" ");
+    verification.stepsOmitted = allowOmitSteps && verdict.stepsOmitted === true;
   }
+
+  const stepsOmitted = verification.stepsOmitted === true;
 
   return {
     status: 200,
@@ -422,6 +454,7 @@ export async function runTransform(
       transformedImageBase64: `data:${generated.mime};base64,${generated.data}`,
       engineeredPrompt,
       verification,
+      stepsOmitted,
     },
   };
 }
