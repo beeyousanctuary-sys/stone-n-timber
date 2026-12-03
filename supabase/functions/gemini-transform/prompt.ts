@@ -218,18 +218,37 @@ function piecesOf(input: ConceptPromptInput): PromptPiece[] {
   }];
 }
 
-/** Steps that "match the flagstone" take the colour of the paving they sit beside. */
+/** Steps that "match the flagstone" take the colour of the paving they sit beside. A palette with override replaces the catalogue stone colour. */
 function resolvedPieces(input: ConceptPromptInput): (PromptPiece & { family: string })[] {
   const base = piecesOf(input);
   const paving = base.find((piece) => /patio|path/i.test(piece.label) && !/step/i.test(piece.label));
+  const look = paletteLook(input.palette);
   return base.map((piece) => {
     if (piece.stoneLabel === "Match the flagstone" && paving) {
       const resolved = resolveStoneColour(paving.stoneLabel, paving.colour);
-      return { ...piece, stoneLabel: `${paving.stoneLabel} (same flagstone as the ${paving.label})`, colour: resolved.prompt, family: resolved.family };
+      const colour = look?.override ? look.colour : resolved.prompt;
+      const display = look?.override
+        ? `${paletteMaterialName(input.palette, paving.stoneLabel)} (same stone as the ${paving.label})`
+        : `${paving.stoneLabel} (same flagstone as the ${paving.label})`;
+      return { ...piece, stoneLabel: display, colour, family: look?.override ? familyFromPalette(input.palette, resolved.family) : resolved.family };
     }
     const resolved = resolveStoneColour(piece.stoneLabel, piece.colour);
+    if (look?.override) {
+      return { ...piece, stoneLabel: paletteMaterialName(input.palette, piece.stoneLabel), colour: look.colour, family: familyFromPalette(input.palette, resolved.family) };
+    }
     return { ...piece, colour: resolved.prompt, family: resolved.family };
   });
+}
+
+function paletteMaterialName(palette: string | undefined, stoneLabel: string): string {
+  return (palette ?? "").trim().toLowerCase() === "coastal" ? "mixed coastal stone" : stoneLabel;
+}
+
+function familyFromPalette(palette: string | undefined, fallback: string): string {
+  const id = (palette ?? "").trim().toLowerCase();
+  if (id === "coastal") return "mixed";
+  if (id === "heritage") return "cool";
+  return fallback;
 }
 
 function buildIndoorConceptPrompt(input: ConceptPromptInput): string {
@@ -254,10 +273,12 @@ function buildIndoorConceptPrompt(input: ConceptPromptInput): string {
       : input.indoorStyle === "fullbed"
         ? "The stone is thicker full-bed stone, not a thin veneer."
         : "The stone is thin stacked ledgestone.";
+  const look = paletteLook(input.palette);
   const stoneLines = surrounds.map((piece) => {
     const sqft = Math.max(1, Math.round(piece.sqft || 0));
-    const colour = resolveStoneColour(piece.stoneLabel, piece.colour).prompt;
-    return `- Reface the fireplace at the same size and position, about ${sqft} square feet, in ${piece.stoneLabel}. ${coverageText} ${styleText} Colour: ${colour}.`;
+    const colour = look?.override ? look.colour : resolveStoneColour(piece.stoneLabel, piece.colour).prompt;
+    const material = look?.override && (input.palette ?? "").trim().toLowerCase() === "coastal" ? "mixed coastal stone" : piece.stoneLabel;
+    return `- Reface the fireplace at the same size and position, about ${sqft} square feet, in ${material}. ${coverageText} ${styleText} Colour: ${colour}.`;
   });
   if (input.hearthKind === "flush") stoneLines.push("- Set a flush hearth slab level with the floor. Do not build a bench.");
   if (input.hearthKind === "raised") stoneLines.push("- Build a raised stone hearth bench in front of the fireplace.");
@@ -321,15 +342,15 @@ export function buildConceptPrompt(input: ConceptPromptInput): string {
           ? `- ${piece.label}: a short flight of steps (about ${sqft} square feet of treads and risers is estimated) in ${piece.stoneLabel}. Show at least 2 to 3 steps clearly. ${placement(piece.label, pieces)}`
           : `- ${piece.label}: about ${sqft} square feet in ${piece.stoneLabel}. ${footprintSentence(sqft, piece.label)} ${placement(piece.label, pieces)}`;
     const lock = look?.override
-      ? look.colour
+      ? `COLOUR LOCK: The ${piece.label} must show ${piece.colour} Every stone in this piece follows that palette, not a single catalogue stone colour.`
       : piece.family === "dark" && !warm
-      ? `If that colour is dark charcoal or nearly black, keep it dark charcoal, almost black. Do not lighten it to a medium grey or a pale grey.`
+      ? `COLOUR LOCK: The ${piece.label} is ${piece.stoneLabel}. Every stone in this piece is ${piece.colour}. If that colour is dark charcoal or nearly black, keep it dark charcoal, almost black. Do not lighten it to a medium grey or a pale grey.`
       : warm
-        ? `No dark grey, charcoal, or black stone on this piece.`
-        : `Do not substitute a different colour family.`;
+        ? `COLOUR LOCK: The ${piece.label} is ${piece.stoneLabel}. Every stone in this piece is ${piece.colour}. No dark grey, charcoal, or black stone on this piece.`
+        : `COLOUR LOCK: The ${piece.label} is ${piece.stoneLabel}. Every stone in this piece is ${piece.colour}. Do not substitute a different colour family.`;
     return [
       description,
-      `  COLOUR LOCK: The ${piece.label} is ${piece.stoneLabel}. Every stone in this piece is ${piece.colour}. ${lock}`,
+      `  ${lock}`,
     ].join("\n");
   });
   const familyColourLine = warm

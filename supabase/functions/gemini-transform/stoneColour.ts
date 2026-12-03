@@ -136,11 +136,31 @@ export const PALETTE_LOOKS: Record<string, PaletteLook> = {
     override: true,
   },
   coastal: {
-    colour: "Mixed coastal palette, visibly MIXED stone: warm golden buff and tan flagstone pieces, rounded grey, tan and rust river-rock cobbles, and charcoal pieces, all together in the same surface, roughly a third each. It must never look like one single colour.",
-    check: "The stone must visibly mix three tones in the same surface: warm buff or tan, rounded river-rock, and charcoal. A single-colour surface (all buff, all grey or all black) is a failure.",
+    colour: "Mixed coastal palette, visibly MIXED stone: a blended mix of buff sandstone, grey/blue river-rock tones and charcoal basalt flagstone, roughly a third each in the same surface. It must never look like one single colour.",
+    check: "The stone must visibly mix three tones in the same surface: buff sandstone, grey/blue river-rock, and charcoal basalt. A single-colour surface (all buff, all grey or all black) is a failure.",
     override: true,
   },
 };
+
+/** Client-facing and prompt material line for a selected palette. */
+export function paletteMaterialCopy(palette: string | undefined, stoneLabel: string): { heading: string; note: string; thumbnail?: string } {
+  const look = paletteLook(palette);
+  if ((palette ?? "").trim().toLowerCase() === "coastal" && look) {
+    return {
+      heading: "Mixed coastal stone",
+      note: "A blended mix of buff sandstone, grey/blue river-rock tones and charcoal basalt flagstone.",
+      thumbnail: "/stones/river-rock.jpg",
+    };
+  }
+  if (look?.override && (palette ?? "").trim().toLowerCase() === "heritage") {
+    return {
+      heading: stoneLabel,
+      note: "Soft light grey-beige island andesite, calm and even, like cut heritage stone.",
+      thumbnail: "/stones/haddington-ashlar.jpg",
+    };
+  }
+  return { heading: stoneLabel, note: "" };
+}
 
 export function paletteLook(palette: string | undefined): PaletteLook | undefined {
   return PALETTE_LOOKS[(palette ?? "").trim().toLowerCase()];

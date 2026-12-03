@@ -23,6 +23,7 @@ import type {
 } from '@/lib/pricing';
 import type { TimberItemId, TimberSizeChoice } from '@/lib/timberSizes';
 import { projectTypeLabel, stoneRate } from '@/lib/pricing';
+import { DESIGN_REQUEST_TIMEOUT_MS, DESIGN_TIMEOUT_COPY } from '@/lib/designLimit';
 import { buildConceptPrompt, type ConceptPromptInput } from '../../supabase/functions/gemini-transform/prompt';
 
 export interface TransformResult {
@@ -131,11 +132,21 @@ export async function transformRoomImage(params: TransformParams): Promise<Trans
     ...project,
     colour: stoneRate(project.stone).colour,
   }));
-  const response = await fetch(apiUrl, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({ ...params, projects, palette: params.palette, contextualPrompt }),
-  });
+  let response: Response;
+  try {
+    response = await fetch(apiUrl, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ ...params, projects, palette: params.palette, contextualPrompt }),
+      signal: AbortSignal.timeout(DESIGN_REQUEST_TIMEOUT_MS),
+    });
+  } catch (err) {
+    const name = err && typeof err === 'object' && 'name' in err ? String((err as { name: unknown }).name) : '';
+    if (name === 'TimeoutError' || name === 'AbortError') {
+      throw new Error(DESIGN_TIMEOUT_COPY);
+    }
+    throw new Error('The design could not be prepared. Please try again.');
+  }
 
   if (!response.ok) {
     let detail = '';
@@ -145,7 +156,7 @@ export async function transformRoomImage(params: TransformParams): Promise<Trans
     } catch {
       detail = await response.text().catch(() => '');
     }
-    throw new Error(detail || `The design could not be prepared (${response.status}).`);
+    throw new Error(detail || (response.status === 429 ? "You've explored a lot of designs today. Send your favourite for a free builder quote, or come back tomorrow for more." : `The design could not be prepared (${response.status}). Please try again.`));
   }
 
   const data = await response.json();

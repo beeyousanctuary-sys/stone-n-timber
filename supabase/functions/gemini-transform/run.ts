@@ -7,6 +7,30 @@ import {
 const IMAGE_MODEL = "gemini-3.1-flash-image";
 const CRITIC_MODEL = "gemini-3.6-flash";
 const CHECK_RETRIES = 2;
+/** Leave enough room for the client 120s cap and the edge-function wall clock. */
+export const TRANSFORM_DEADLINE_MS = 110_000;
+const IMAGE_FETCH_MS = 45_000;
+const CRITIC_FETCH_MS = 20_000;
+
+async function timedFetch(
+  fetchImpl: typeof fetch,
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetchImpl(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function isAbortError(err: unknown): boolean {
+  const name = err && typeof err === "object" && "name" in err ? String((err as { name: unknown }).name) : "";
+  return name === "AbortError" || name === "TimeoutError";
+}
 
 export interface TransformVerification {
   passed: boolean;
@@ -236,14 +260,14 @@ export async function generateStill(
   fetchImpl: typeof fetch = fetch,
 ): Promise<GeneratedImage | null> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${IMAGE_MODEL}:generateContent?key=${apiKey}`;
-  const response = await fetchImpl(url, {
+  const response = await timedFetch(fetchImpl, url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       contents: [{ parts: [{ text: prompt }] }],
       generationConfig: { temperature: 0.4, responseModalities: ["TEXT", "IMAGE"] },
     }),
-  });
+  }, IMAGE_FETCH_MS);
   if (!response.ok) return null;
   return extractImage(await response.json());
 }
@@ -283,14 +307,26 @@ export async function runTransform(
     },
   });
 
+  const started = Date.now();
+  const remaining = () => TRANSFORM_DEADLINE_MS - (Date.now() - started);
+
   const generate = async (promptText: string, temperature: number): Promise<GeneratedImage | null> => {
-    const response = await fetchImpl(generateUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(buildGenBody(promptText, temperature)),
-    });
-    if (!response.ok) return null;
-    return extractImage(await response.json());
+    if (remaining() < 8_000) return null;
+    try {
+      const response = await timedFetch(fetchImpl, generateUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(buildGenBody(promptText, temperature)),
+      }, Math.min(IMAGE_FETCH_MS, Math.max(8_000, remaining() - 5_000)));
+      if (!response.ok) {
+        console.log(JSON.stringify({ event: "gemini-image-http", status: response.status }));
+        return null;
+      }
+      return extractImage(await response.json());
+    } catch (err) {
+      console.log(JSON.stringify({ event: "gemini-image-error", timedOut: isAbortError(err) }));
+      return null;
+    }
   };
 
   let generated = await generate(engineeredPrompt, 0.4);
@@ -301,7 +337,7 @@ export async function runTransform(
     generated = await generate(`${engineeredPrompt}\n\n${retryHint}`, 0.3);
   }
   if (!generated) {
-    return { status: 502, body: { error: "The design could not be prepared. Please try again." } };
+    return { status: 502, body: { error: "The design took too long or could not be prepared. Please try again." } };
   }
 
   const verification: TransformVerification = {
@@ -334,29 +370,30 @@ export async function runTransform(
         ...(jsonMode ? { responseMimeType: "application/json" } : {}),
       },
     });
-    let response = await fetchImpl(analysisUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(requestBody(true)),
-    });
-    if (!response.ok) {
-      response = await fetchImpl(analysisUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(requestBody(false)),
-      });
+    const criticCall = async (jsonMode: boolean): Promise<Response | null> => {
+      if (remaining() < 5_000) return null;
+      try {
+        return await timedFetch(fetchImpl, analysisUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(requestBody(jsonMode)),
+        }, Math.min(CRITIC_FETCH_MS, Math.max(5_000, remaining() - 3_000)));
+      } catch (err) {
+        console.log(JSON.stringify({ event: "gemini-critic-error", timedOut: isAbortError(err) }));
+        return null;
+      }
+    };
+    let response = await criticCall(true);
+    if (!response || !response.ok) {
+      response = await criticCall(false);
     }
-    if (!response.ok) {
+    if (!response || !response.ok) {
       return { passed: true, critique: "Scope check skipped", problems: [], readable: false };
     }
     const critique = readCritique(textOf(await response.json()));
     if (critique.readable) return critique;
-    const again = await fetchImpl(analysisUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(requestBody(false)),
-    });
-    if (!again.ok) return { passed: true, critique: "Scope check skipped", problems: [], readable: false };
+    const again = await criticCall(false);
+    if (!again || !again.ok) return { passed: true, critique: "Scope check skipped", problems: [], readable: false };
     const second = readCritique(textOf(await again.json()));
     return second.readable ? second : { passed: true, critique: "Scope check skipped", problems: [], readable: false };
   };
@@ -364,6 +401,7 @@ export async function runTransform(
   if (hasScope) {
     let verdict = await critiqueImage(generated);
     for (let attempt = 0; attempt < CHECK_RETRIES && !verdict.passed && verdict.readable; attempt += 1) {
+      if (remaining() < 15_000) break;
       const corrected = await generate(`${engineeredPrompt}\n\n${correctionFor(verdict.problems)}`, 0.2);
       verification.retries = attempt + 1;
       if (!corrected) break;

@@ -1,7 +1,7 @@
 import { requireSupabase, isSupabaseConfigured } from '@/lib/supabase';
 import type { Lead, LeadStatus, MasonBid, JobType, CraftMode, BudgetTier, DesignMode, TimberAccent, Estimate, ProjectScope, PaletteId, ComfortBudget } from '@/lib/pricing';
 import type { TimberItemId, TimberSizeChoice } from '@/lib/timberSizes';
-import { isTimberAccent } from '@/lib/pricing';
+import { isTimberAccent, normalizeKitchenLayout } from '@/lib/pricing';
 
 interface LeadRow {
   id: string;
@@ -72,7 +72,7 @@ function asLead(row: LeadRow, beforeUrl: string, conceptUrl: string): Lead {
     clientRequestedChanges: row.client_requested_changes === true || brief.clientRequestedChanges === true,
     stoneStyle: (prefs.stoneStyle as Lead['stoneStyle']) ?? 'BC Basalt Flagstone',
     pavingType: (prefs.pavingType as Lead['pavingType']) ?? 'BC Basalt Flagstone',
-    kitchenLayout: (prefs.kitchenLayout as Lead['kitchenLayout']) ?? '8ft Straight Stone Island with Built-in Grill',
+    kitchenLayout: normalizeKitchenLayout(typeof prefs.kitchenLayout === 'string' ? prefs.kitchenLayout : undefined),
     countertopType: (prefs.countertopType as Lead['countertopType']) ?? 'Flamed Black Granite',
     mantelType: (prefs.mantelType as Lead['mantelType']) ?? 'Rough-Sawn Douglas Fir (6x8)',
     hearthType: (prefs.hearthType as Lead['hearthType']) ?? 'Flamed Black Basalt Slab',

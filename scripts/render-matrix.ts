@@ -97,7 +97,7 @@ function estimateFor(item: MatrixCase): Estimate {
     selectedJobs: [...item.projects.map((project) => project.job), ...item.accents],
     stone: primary?.stone ?? 'BC Basalt Flagstone',
     pavingType: primary?.stone ?? 'BC Basalt Flagstone',
-    kitchenLayout: '8ft Straight Stone Island with Built-in Grill',
+    kitchenLayout: '8 ft straight stone island with grill opening',
     countertopType: 'Flamed Black Granite',
     mantel: item.mantel,
     hearth: item.hearth,
@@ -189,7 +189,7 @@ function requestBody(item: MatrixCase, photo: string, estimate: Estimate): Recor
     hearthKind: item.hearthKind,
     mantelStyle: item.mantelStyle,
     existingFire: item.setting === 'indoor' ? true : undefined,
-    kitchenLayout: '8ft Straight Stone Island with Built-in Grill',
+    kitchenLayout: '8 ft straight stone island with grill opening',
     countertopType: 'Flamed Black Granite',
   };
 }

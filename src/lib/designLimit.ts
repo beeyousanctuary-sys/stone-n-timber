@@ -16,3 +16,9 @@ export const IP_BACKSTOP_COPY = "You've explored a lot of designs today. Send yo
 export function isIpBackstop(message: string): boolean {
   return /explored a lot of designs today/i.test(message);
 }
+
+/** Shown when a design request hits the 120-second client timeout. */
+export const DESIGN_TIMEOUT_COPY = "This is taking longer than expected. Please try again.";
+
+/** Client-side cap so a design request never spins forever. */
+export const DESIGN_REQUEST_TIMEOUT_MS = 120_000;

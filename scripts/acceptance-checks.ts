@@ -1,13 +1,13 @@
 import { computeCommission, STONE_TIMBER_FEE } from '../src/lib/commissionMath.ts';
-import { calculateEstimate, fitToBudget, shrinkToBudget, changesVersus, scopeFromBand, OFFERED_CRAFT_MODES, stonesForJob, stoneForPalette, stoneRate, pavingVolumeFactor, projectTypeLabel, ceilingSqft, projectsForSetting, accentsForSetting, TIMBER_OPTIONS, type EstimateInput, type StoneJob, type StoneType, type TimberAccent } from '../src/lib/pricing.ts';
+import { calculateEstimate, fitToBudget, shrinkToBudget, changesVersus, scopeFromBand, OFFERED_CRAFT_MODES, stonesForJob, stoneForPalette, stoneRate, pavingVolumeFactor, projectTypeLabel, ceilingSqft, projectsForSetting, accentsForSetting, TIMBER_OPTIONS, KITCHEN_LAYOUT_OPTIONS, normalizeKitchenLayout, type EstimateInput, type StoneJob, type StoneType, type TimberAccent } from '../src/lib/pricing.ts';
 import { BUILDER_CONFIRMS_PRICE, CONCEPT_RENDER_NOTE, notesNeedCustomReview } from '../src/lib/customReview.ts';
 import { timberSizeFromBand, timberSizeSummary, type TimberItemId, type TimberSizeBand, type TimberSizeChoice } from '../src/lib/timberSizes.ts';
 import { PUBLISHED_SITE_ORIGIN } from '../src/lib/publishedSite.ts';
 import { buildConceptPrompt, buildScopeCritiquePrompt } from '../supabase/functions/gemini-transform/prompt.ts';
-import { STONE_COLOURS } from '../supabase/functions/gemini-transform/stoneColour.ts';
+import { PALETTE_LOOKS, STONE_COLOURS, paletteMaterialCopy } from '../supabase/functions/gemini-transform/stoneColour.ts';
 import { reviewPhoto } from '../src/lib/photoCheck.ts';
 import { designShareUrl } from '../src/lib/shareDesign.ts';
-import { DAILY_DESIGN_LIMIT_COPY, isDailyDesignLimit } from '../src/lib/designLimit.ts';
+import { DAILY_DESIGN_LIMIT_COPY, DESIGN_REQUEST_TIMEOUT_MS, DESIGN_TIMEOUT_COPY, IP_BACKSTOP_COPY, isDailyDesignLimit, isIpBackstop } from '../src/lib/designLimit.ts';
 import { briefForLead, JOB_LABEL, materialPrefsForLead } from '../supabase/functions/submit-lead/leadPrefs.ts';
 import { JOB_LABEL as workflowJobLabels, labelForJob } from '../supabase/functions/lead-workflow/jobLabels.ts';
 import { clientCanSeeQuote as edgeCanSeeQuote } from '../supabase/functions/lead-workflow/clientQuote.ts';
@@ -52,7 +52,7 @@ function priceJob(job: StoneJob, sqft: number, stone: StoneType, accents: Timber
     selectedJobs: [job, ...accents],
     stone,
     pavingType: stone,
-    kitchenLayout: '8ft Straight Stone Island with Built-in Grill',
+    kitchenLayout: '8 ft straight stone island with grill opening',
     countertopType: 'Flamed Black Granite',
     mantel: 'Full Stone / No Mantel',
     hearth: 'None / Flush Floor',
@@ -347,7 +347,7 @@ const overPlan: EstimateInput = {
   selectedJobs: ['patio', 'firepit', 'gazebo'],
   stone: 'BC Basalt Flagstone',
   pavingType: 'BC Basalt Flagstone',
-  kitchenLayout: '8ft Straight Stone Island with Built-in Grill',
+  kitchenLayout: '8 ft straight stone island with grill opening',
   countertopType: 'Flamed Black Granite',
   mantel: 'Full Stone / No Mantel',
   hearth: 'None / Flush Floor',
@@ -454,7 +454,7 @@ const prefs = materialPrefsForLead({
   palette: 'dark',
   comfortBudget: 'to50',
   projectSqft: 330,
-  kitchenLayout: '8ft Straight Stone Island with Built-in Grill',
+  kitchenLayout: '8 ft straight stone island with grill opening',
   countertopType: 'Flamed Black Granite',
   mantelType: 'Live-Edge Western Red Cedar',
   hearthType: 'Flamed Black Basalt Slab',
@@ -512,7 +512,7 @@ const indoorPlan: EstimateInput = {
   selectedJobs: ['indoor_fireplace', 'indoor_hearth', 'timber_mantel'],
   stone: 'Basalt Thin Veneer',
   pavingType: 'Basalt Thin Veneer',
-  kitchenLayout: '8ft Straight Stone Island with Built-in Grill',
+  kitchenLayout: '8 ft straight stone island with grill opening',
   countertopType: 'Flamed Black Granite',
   mantel: 'Full Stone / No Mantel',
   hearth: 'None / Flush Floor',
@@ -566,7 +566,7 @@ const brief = briefForLead({
   timberTone: 'Natural Cedar',
   privacyScreenLf: 16,
   timberStepCount: 4,
-  kitchenLayout: '8ft Straight Stone Island with Built-in Grill',
+  kitchenLayout: '8 ft straight stone island with grill opening',
   mantelType: 'Live-Edge Western Red Cedar',
   palette: 'dark',
   comfortBudget: 'to50',
@@ -611,7 +611,7 @@ const indoorOnly = calculateEstimate({
   selectedJobs: ['indoor_fireplace', 'timber_mantel'],
   stone: 'Basalt Thin Veneer',
   pavingType: 'Basalt Thin Veneer',
-  kitchenLayout: '8ft Straight Stone Island with Built-in Grill',
+  kitchenLayout: '8 ft straight stone island with grill opening',
   countertopType: 'Flamed Black Granite',
   mantel: 'Full Stone / No Mantel',
   hearth: 'None / Flush Floor',
@@ -835,7 +835,7 @@ function sizedTimber(accent: TimberItemId, band: TimberSizeBand, custom?: Partia
     selectedJobs: ['patio', accent],
     stone: 'BC Basalt Flagstone',
     pavingType: 'BC Basalt Flagstone',
-    kitchenLayout: '8ft Straight Stone Island with Built-in Grill',
+    kitchenLayout: '8 ft straight stone island with grill opening',
     countertopType: 'Flamed Black Granite',
     mantel: 'Full Stone / No Mantel',
     hearth: 'None / Flush Floor',
@@ -1181,7 +1181,7 @@ const veneerEstimate = calculateEstimate({
     selectedJobs: ['house_veneer' as const],
     stone: 'Basalt Thin Veneer' as const,
     pavingType: 'Basalt Thin Veneer' as const,
-    kitchenLayout: '8ft Straight Stone Island with Built-in Grill' as const,
+    kitchenLayout: '8 ft straight stone island with grill opening' as const,
     countertopType: 'Flamed Black Granite' as const,
     mantel: 'Full Stone / No Mantel' as const,
     hearth: 'None / Flush Floor' as const,
@@ -1205,7 +1205,7 @@ const smallVeneer = calculateEstimate({
   selectedJobs: ['house_veneer'],
   stone: 'Cultured Stone Veneer',
   pavingType: 'Cultured Stone Veneer',
-  kitchenLayout: '8ft Straight Stone Island with Built-in Grill',
+  kitchenLayout: '8 ft straight stone island with grill opening',
   countertopType: 'Flamed Black Granite',
   mantel: 'Full Stone / No Mantel',
   hearth: 'None / Flush Floor',
@@ -1280,15 +1280,49 @@ if (!appSource.includes("project.job === 'house_veneer' && project.band === 'cus
   const coastalPrompt = buildConceptPrompt({
     ...base,
     palette: 'coastal',
-    projects: [{ label: 'stone patio', sqft: 250, stoneLabel: 'Mica Sandstone Flagstone', colour: '' }],
+    projects: [{ label: 'stone patio', sqft: 250, stoneLabel: 'Mica Sandstone Flagstone', colour: 'Gold and brown mica flagstone (the Cowboy Coffee, Gold Rush, and Sockeye family).' }],
   });
-  if (!/MIXED/.test(coastalPrompt) || !/river-rock/i.test(coastalPrompt) || !/charcoal/i.test(coastalPrompt) || /No dark grey, charcoal, or black stone on this piece/.test(coastalPrompt)) {
-    throw new Error('mixed coastal must render as buff, river rock and charcoal together');
+  if (!/MIXED/.test(coastalPrompt) || !/buff sandstone/i.test(coastalPrompt) || !/river-rock/i.test(coastalPrompt) || !/charcoal basalt/i.test(coastalPrompt) || /Cowboy Coffee|Gold Rush|Sockeye|Every stone in this piece is warm golden buff/.test(coastalPrompt) || /No dark grey, charcoal, or black stone on this piece/.test(coastalPrompt)) {
+    throw new Error('mixed coastal must render as a blended mix of buff sandstone, river-rock and charcoal basalt, not mica sandstone');
   }
-  const paletteLines = ['dark', 'cool', 'heritage', 'warm', 'coastal'].map((palette) => buildConceptPrompt({
-    ...base, palette, projects: [{ label: 'stone patio', sqft: 250, stoneLabel: 'BC Basalt Flagstone', colour: '' }],
-  }).split('\n').find((line) => line.startsWith('COLOUR:')) ?? '');
+  const coastalCopy = paletteMaterialCopy('coastal', 'Mica Sandstone Flagstone');
+  if (coastalCopy.heading !== 'Mixed coastal stone' || !/buff sandstone, grey\/blue river-rock tones and charcoal basalt flagstone/.test(coastalCopy.note) || /Cowboy Coffee/.test(coastalCopy.note)) {
+    throw new Error('mixed coastal must show its own material description, not the mica sandstone catalogue note');
+  }
+  const requiredPaletteText: Record<string, RegExp[]> = {
+    dark: [/Dark charcoal palette/, /near-black charcoal basalt/],
+    warm: [/Warm buff palette/, /golden buff/, /mica sparkle/],
+    cool: [/Cool grey palette/, /blue-grey and silvery slate/],
+    heritage: [/Heritage grey palette/, /island andesite/],
+    coastal: [/Mixed coastal palette/, /buff sandstone/, /river-rock/, /charcoal basalt/],
+  };
+  const paletteLines = (['dark', 'cool', 'heritage', 'warm', 'coastal'] as const).map((palette) => {
+    const prompt = buildConceptPrompt({
+      ...base, palette, projects: [{ label: 'stone patio', sqft: 250, stoneLabel: 'Mica Sandstone Flagstone', colour: 'Gold and brown mica flagstone (the Cowboy Coffee, Gold Rush, and Sockeye family).' }],
+    });
+    for (const pattern of requiredPaletteText[palette]) {
+      if (!pattern.test(prompt)) throw new Error(`${palette} prompt is missing ${pattern}`);
+    }
+    if (palette !== 'warm' && /Cowboy Coffee|Gold Rush|Sockeye/.test(prompt)) {
+      throw new Error(`${palette} prompt should not use the mica sandstone catalogue note`);
+    }
+    const look = PALETTE_LOOKS[palette];
+    if (!look || !prompt.includes(look.colour)) throw new Error(`${palette} must use its own palette colour text`);
+    return prompt.split('\n').find((line) => line.startsWith('COLOUR:')) ?? '';
+  });
   if (new Set(paletteLines).size !== 5) throw new Error('each palette needs its own colour line');
+  if (KITCHEN_LAYOUT_OPTIONS.some((item) => /built-in grill|built in grill/i.test(item.label)) || !KITCHEN_LAYOUT_OPTIONS.some((item) => item.label === '6 ft straight stone island with grill opening') || !KITCHEN_LAYOUT_OPTIONS.some((item) => item.label === '8 ft straight stone island with grill opening') || !KITCHEN_LAYOUT_OPTIONS.some((item) => item.label === 'L-shaped stone kitchen with bar seating')) {
+    throw new Error('kitchen options must be stone/timber only, with a grill opening and no implied appliances');
+  }
+  if (normalizeKitchenLayout('6ft Straight Stone Island with Built-in Grill') !== '6 ft straight stone island with grill opening' || normalizeKitchenLayout('L-Shaped Kitchen with Bar Seating & Stone Veneer') !== 'L-shaped stone kitchen with bar seating') {
+    throw new Error('older kitchen labels must still map to the new wording');
+  }
+  if (DESIGN_REQUEST_TIMEOUT_MS !== 120_000 || !/try again/i.test(DESIGN_TIMEOUT_COPY) || !isIpBackstop(IP_BACKSTOP_COPY)) {
+    throw new Error('design generation must time out around 120s with a try-again message, and show the soft backstop copy');
+  }
+  if (!appSource.includes("Review today's designs") || !appSource.includes('Create another design') || !appSource.includes('onCreateAnother')) {
+    throw new Error('the review toggle must be reachable after two designs without a full page reload');
+  }
   const stepsPrompt = buildConceptPrompt({
     ...base,
     palette: 'dark',

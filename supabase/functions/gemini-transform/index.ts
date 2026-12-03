@@ -42,6 +42,7 @@ async function overDailyIpLimit(ip: string): Promise<boolean> {
       method: "POST",
       headers: { Authorization: `Bearer ${serviceKey}`, apikey: serviceKey, "Content-Type": "application/json" },
       body: JSON.stringify({ p_ip_hash: await hashIp(ip), p_limit: DAILY_IP_LIMIT }),
+      signal: AbortSignal.timeout(5_000),
     });
     if (!res.ok) return false;
     return (await res.json()) === false;
