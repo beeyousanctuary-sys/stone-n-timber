@@ -96,9 +96,9 @@ export type StoneType =
 export type PavingType = StoneType;
 
 export type KitchenLayout =
-  | '6ft Straight Stone Island with Built-in Grill'
-  | '8ft Straight Stone Island with Built-in Grill'
-  | 'L-Shaped Kitchen with Bar Seating & Stone Veneer';
+  | '6 ft straight stone island with grill opening'
+  | '8 ft straight stone island with grill opening'
+  | 'L-shaped stone kitchen with bar seating';
 export type CountertopType = 'Flamed Black Granite' | 'Poured Concrete Counter';
 export type MantelType =
   | 'Rough-Sawn Douglas Fir (6x8)'
@@ -591,11 +591,25 @@ export const TIMBER_PROJECT_TYPES: { id: TimberProjectType; label: string; icon:
   { id: 'portico', label: 'Timber Portico', icon: 'portico' },
 ];
 
+export const DEFAULT_KITCHEN_LAYOUT: KitchenLayout = '8 ft straight stone island with grill opening';
+
 export const KITCHEN_LAYOUT_OPTIONS: { label: KitchenLayout }[] = [
-  { label: '6ft Straight Stone Island with Built-in Grill' },
-  { label: '8ft Straight Stone Island with Built-in Grill' },
-  { label: 'L-Shaped Kitchen with Bar Seating & Stone Veneer' },
+  { label: '6 ft straight stone island with grill opening' },
+  { label: '8 ft straight stone island with grill opening' },
+  { label: 'L-shaped stone kitchen with bar seating' },
 ];
+
+/** Accepts the current labels and older "built-in grill" wording from saved leads. */
+export function normalizeKitchenLayout(value: string | undefined | null): KitchenLayout {
+  const text = (value ?? '').toLowerCase();
+  if (text.includes('l-shaped') || text.includes('l shaped') || text.includes('bar seating')) {
+    return 'L-shaped stone kitchen with bar seating';
+  }
+  if (text.includes('6 ft') || text.includes('6ft') || text.startsWith('6')) {
+    return '6 ft straight stone island with grill opening';
+  }
+  return DEFAULT_KITCHEN_LAYOUT;
+}
 
 export const COUNTERTOP_OPTIONS: { label: CountertopType }[] = [
   { label: 'Flamed Black Granite' },
@@ -679,7 +693,7 @@ const GARDEN_FACTOR = GARDEN_BED_FACTOR;
 
 const NO_MANTEL: MantelType = 'Full Stone / No Mantel';
 const NO_HEARTH: HearthType = 'None / Flush Floor';
-const L_KITCHEN: KitchenLayout = 'L-Shaped Kitchen with Bar Seating & Stone Veneer';
+const L_KITCHEN: KitchenLayout = 'L-shaped stone kitchen with bar seating';
 
 function round50(value: number): number {
   return Math.round(value / 50) * 50;
@@ -933,7 +947,7 @@ function scopeLines(scope: ProjectScope, input: EstimateInput): RangeLine[] {
   } else if (scope.job === 'outdoor_kitchen') {
     const [kitLow, kitHigh] = band(KITCHEN_LOW, KITCHEN_HIGH);
     const [veneerLow, veneerHigh] = areaBand(sqft, rate.low, rate.high, false);
-    const wide = (scope.lengthFt ?? 0) >= 12 || input.kitchenLayout === L_KITCHEN;
+    const wide = (scope.lengthFt ?? 0) >= 12 || normalizeKitchenLayout(input.kitchenLayout) === L_KITCHEN;
     lines.push({
       label: 'Island frame, base, and counter',
       detail: `${wide ? 'L-shaped kitchen with bar seating' : (scope.lengthFt ? `${scope.lengthFt} ft island` : input.kitchenLayout)}. ${KITCHEN_INSERTS_NOTE}`,
@@ -1302,7 +1316,7 @@ export function autoSelectMaterials(mode: CraftMode, _tier: BudgetTier, detected
     projectType,
     stone: 'BC Basalt Flagstone',
     pavingType: 'BC Basalt Flagstone',
-    kitchenLayout: '8ft Straight Stone Island with Built-in Grill',
+    kitchenLayout: '8 ft straight stone island with grill opening',
     countertopType: 'Flamed Black Granite',
     mantel: 'Live-Edge Western Red Cedar',
     hearth: 'Flamed Black Basalt Slab',

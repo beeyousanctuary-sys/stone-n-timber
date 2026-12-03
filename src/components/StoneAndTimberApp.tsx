@@ -136,6 +136,7 @@ import { formatCadFromCents } from '@/lib/commissionMath';
 import { reviewPhoto, sharpnessScore } from '@/lib/photoCheck';
 import { DAILY_DESIGN_LIMIT_COPY, isDailyDesignLimit, SOFT_NUDGE_AFTER, SOFT_NUDGE_COPY } from '@/lib/designLimit';
 import { bumpDesignTotal, designTotalFor, isToday, loadTodaysDesigns, saveTodaysDesigns, DESIGNS_PER_DAY, type DesignEntry } from '@/lib/designGallery';
+import { paletteMaterialCopy } from '../../supabase/functions/gemini-transform/stoneColour';
 
 const LOCATION_OPTIONS = [
   'Victoria / Oak Bay',
@@ -226,7 +227,7 @@ export const StoneAndTimberApp: React.FC = () => {
   const [layoutPreview] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('preview') === 'concept');
   const [shareNote, setShareNote] = useState<string | null>(null);
   const [sharedVisit] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('design') === 'yours');
-  const [kitchenLayout, setKitchenLayout] = useState<KitchenLayout>('8ft Straight Stone Island with Built-in Grill');
+  const [kitchenLayout, setKitchenLayout] = useState<KitchenLayout>('8 ft straight stone island with grill opening');
   const [countertopType, setCountertopType] = useState<CountertopType>('Flamed Black Granite');
   const [mantel, setMantel] = useState<MantelType>('Live-Edge Western Red Cedar');
   const [hearth, setHearth] = useState<HearthType>('Flamed Black Basalt Slab');
@@ -688,10 +689,12 @@ export const StoneAndTimberApp: React.FC = () => {
         estimate: designEstimate,
         snapshot: makeLead(photo, result.transformedImageBase64, result.verification, designEstimate),
       };
-      const nextDesigns = [...designs.filter((item) => isToday(item.createdAt)), entry].slice(-DESIGNS_PER_DAY);
-      setDesigns(nextDesigns);
+      setDesigns((current) => {
+        const nextDesigns = [...current.filter((item) => isToday(item.createdAt)), entry].slice(-DESIGNS_PER_DAY);
+        void saveTodaysDesigns(nextDesigns);
+        return nextDesigns;
+      });
       setActiveDesignId(entry.id);
-      void saveTodaysDesigns(nextDesigns);
       setDesignTotal(bumpDesignTotal(clientEmail));
       setStep('concept');
     } catch (err) {
@@ -791,7 +794,7 @@ export const StoneAndTimberApp: React.FC = () => {
     setCeiling('9');
     setPrivacyScreenLf(16);
     setTimberStepCount(4);
-    setKitchenLayout('8ft Straight Stone Island with Built-in Grill');
+    setKitchenLayout('8 ft straight stone island with grill opening');
     setCountertopType('Flamed Black Granite');
     setMantel('Live-Edge Western Red Cedar');
     setHearth('Flamed Black Basalt Slab');
@@ -989,6 +992,13 @@ export const StoneAndTimberApp: React.FC = () => {
       {activePortal === 'homeowner' && path !== '/trades' && (
         <main className="max-w-xl mx-auto px-4 pt-6 space-y-5">
           {step === 'form' && (
+            <>
+            {designs.length > 0 && (
+              <button type="button" onClick={() => { setStep('concept'); setShareNote(null); }}
+                className="w-full min-h-11 rounded-2xl border border-amber-500/30 bg-amber-950/30 text-amber-200 text-sm font-medium">
+                Review today's designs ({designs.length})
+              </button>
+            )}
             <HomeownerForm
               setting={setting}
               setSetting={chooseSetting}
@@ -1064,6 +1074,7 @@ export const StoneAndTimberApp: React.FC = () => {
               genError={genError}
               sharedVisit={sharedVisit}
             />
+            </>
           )}
           {step === 'generating' && <GeneratingLoader messageIndex={loaderMsgIndex} messages={loaderMessages} />}
           {step === 'concept' && (
@@ -1098,6 +1109,7 @@ export const StoneAndTimberApp: React.FC = () => {
               setClientName={setClientName}
               clientEmail={clientEmail}
               setClientEmail={setClientEmail}
+              onCreateAnother={() => { setStep('form'); setGenError(null); setShareNote(null); }}
             />
           )}
           {step === 'submitted' && submittedLead && (
@@ -1239,12 +1251,14 @@ interface ConceptRevealProps {
   setClientName: (name: string) => void;
   clientEmail: string;
   setClientEmail: (email: string) => void;
+  onCreateAnother?: () => void;
 }
 
 const ConceptReveal: React.FC<ConceptRevealProps> = ({
   designs, activeDesignId, onSelectDesign, softNudge, photo, transformedImage, imageAspectRatio, sliderPos, setSliderPos,
   craftMode, setting = 'outdoor', projects, timberAccents, timberSizes, timberType, customReview = false, palette, comfortBudget, estimate, shareNote, onShare, onSubmit,
   canSubmit, submitBusy, submitError, atDesignLimit = false, clientName, setClientName, clientEmail, setClientEmail,
+  onCreateAnother,
 }) => {
   const comfortHigh = COMFORT_BUDGETS.find((item) => item.id === comfortBudget)?.high ?? 30000;
   const overBudget = estimate.high > comfortHigh;
@@ -1284,12 +1298,16 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
         <h4 className="text-[11px] text-stone-400 uppercase tracking-wider">Stone for this design · {paletteLabel(palette)}</h4>
         {projects.map((project) => {
           const rate = stoneRate(project.stone);
+          const look = paletteMaterialCopy(palette, project.stone);
+          const heading = look.note ? look.heading : rate.id;
+          const note = look.note || rate.note;
+          const thumbnail = look.thumbnail || rate.thumbnail;
           return (
             <div key={project.job} className="flex items-center gap-3">
-              <img src={rate.thumbnail} alt="" className="h-12 w-12 rounded-lg object-cover" />
+              <img src={thumbnail} alt="" className="h-12 w-12 rounded-lg object-cover" />
               <div>
                 <p className="text-sm text-stone-100">{projectTypeLabel(project.job)}{project.job === 'indoor_hearth' ? '' : ` · ${project.sqft} sq ft`}</p>
-                <p className="text-[11px] text-stone-400 leading-relaxed">{rate.id}. {rate.note}</p>
+                <p className="text-[11px] text-stone-400 leading-relaxed">{heading}. {note}</p>
               </div>
             </div>
           );
@@ -1381,7 +1399,13 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
         {!canSubmit && <p className="text-center text-[11px] text-stone-500">Enter your name and a valid email to send this brief.</p>}
       </div>
 
-      <button onClick={() => window.location.reload()}
+      {onCreateAnother && (
+        <button type="button" onClick={onCreateAnother}
+          className="w-full py-3 rounded-2xl bg-[#21252D] border border-amber-500/20 text-amber-200 font-medium text-sm hover:text-white transition flex items-center justify-center gap-2">
+          Create another design
+        </button>
+      )}
+      <button type="button" onClick={() => onCreateAnother ? onCreateAnother() : window.location.reload()}
         className="w-full py-3 rounded-2xl bg-[#21252D] border border-white/10 text-stone-400 font-medium text-sm hover:text-white transition flex items-center justify-center gap-2">
         Start over
       </button>
