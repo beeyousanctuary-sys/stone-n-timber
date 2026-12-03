@@ -10,7 +10,7 @@ const NEXT: Record<string, readonly string[]> = {
   pending_mason: ['assigned', 'quoted', 'approved'],
   assigned: ['quoted', 'approved'],
   quoted: ['approved', 'quoted'],
-  approved: ['approved', 'booked', 'assigned'],
+  approved: ['approved', 'booked', 'assigned', 'quoted'],
   approved_by_mason: ['approved'],
   booked: [],
 };
@@ -37,7 +37,18 @@ export function masonCanQuote(status: string): boolean {
   return status === 'new' || status === 'pending_mason' || status === 'assigned' || status === 'quoted' || status === 'approved' || status === 'approved_by_mason';
 }
 
-export const DEPOSIT_ESTIMATE_NOTE = "Your mason's price is an estimate. The final price is confirmed after the on-site walkthrough and signed contract. Your design & reservation deposit is credited in full toward that final price.";
+export const PROJECT_DEPOSIT_NAME = 'Project deposit — credited in full toward your build';
+export const PROJECT_DEPOSIT_LINE = 'Reserves your design and your local builder.';
+export const TRADES_TEAM_HEADING = 'Your local curated trades team';
+export const TRADES_TEAM_NOTE = 'Your tradespeople will call you soon. If not, you can reach them here.';
+export const DIRECT_PAY_NOTE = "The client pays you your quoted price directly. The client's reservation deposit is handled by Stone & Timber.";
+export const MASONRY_WAITING = 'Masonry bid received — waiting on carpenter';
+export const CARPENTER_WAITING = 'Carpenter bid received — waiting on mason';
+export const BIDS_PREPARING = 'Your bids are being prepared';
+export const BIDS_IN_REVIEW = 'Your bids are in for a final review';
+export const MASON_REVIEW = 'Your mason has sent a quote, final review in progress';
+
+export const DEPOSIT_ESTIMATE_NOTE = "Your local mason's price is an estimate. The final price is confirmed after the on-site walkthrough and signed contract. Your project deposit is credited in full toward your build.";
 
 export const PREPARING_QUOTE = 'Your local mason is preparing your quote';
 
@@ -46,11 +57,11 @@ export function impliedDepositCopy(lowDollars: number, highDollars: number): str
   const high = depositForQuote(Math.round(highDollars * 100)).depositCents;
   const fmt = (cents: number) => `$${Math.round(cents / 100).toLocaleString('en-CA')}`;
   const range = low === high ? fmt(low) : `${fmt(low)} – ${fmt(high)}`;
-  return `Design & reservation deposit ${range}, credited in full toward your project.`;
+  return `Project deposit ${range} — credited in full toward your build. Reserves your design and your local builder.`;
 }
 
-export function depositComesOff(depositLabel: string): string {
-  return `${depositLabel} today comes off your local mason's final price.`;
+export function balanceHeading(count: number): string {
+  return count > 1 ? 'Balance paid directly to your builders' : 'Balance paid directly to your builder';
 }
 
 export const MASON_ESTIMATE_NOTE = 'This is an estimate for the client; the final price is set after your site walkthrough.';
@@ -95,7 +106,7 @@ export interface DepositQuote {
   dueCents: number;
 }
 
-/** Design & reservation deposit: 6% of the confirmed quote, in integer cents. Partner 6% is recorded, not charged here. */
+/** Project deposit: 6% of the confirmed quote, in integer cents. Partner 6% is recorded, not charged here. A mason referral records partner 3% and does not change this deposit. */
 export function depositForQuote(quoteCents: number): DepositQuote {
   const fees = computeCommission(quoteCents);
   return {
@@ -108,6 +119,60 @@ export function depositForQuote(quoteCents: number): DepositQuote {
 
 export function centsFromDollars(dollars: number): number {
   return dollarsToCents(dollars);
+}
+
+export interface TradeBalance {
+  role: 'mason' | 'carpenter';
+  label: string;
+  cents: number;
+}
+
+export interface ClientPackage {
+  quoteCents: number;
+  totalCents: number;
+  depositCents: number;
+  partnerFeeCents: number;
+  balances: TradeBalance[];
+  stripeCents: number;
+}
+
+/** One project deposit on the sum of the trade quotes. The Stripe charge is depositCents. */
+export function clientPackage(
+  balances: TradeBalance[],
+  clientBps = 600,
+  partnerBps = 600,
+): ClientPackage {
+  const quoteCents = balances.reduce((sum, row) => sum + Math.max(0, Math.round(row.cents)), 0);
+  const fees = computeCommission(quoteCents, clientBps, partnerBps);
+  return {
+    quoteCents,
+    totalCents: fees.clientTotalCents,
+    depositCents: fees.depositCents,
+    partnerFeeCents: fees.partnerFeeCents,
+    balances,
+    stripeCents: fees.depositCents,
+  };
+}
+
+export function clientBidHeadline(input: {
+  hasTimber: boolean;
+  masonCoversTimber: boolean | null;
+  masonQuoted: boolean;
+  carpenterQuoted: boolean;
+  status: string;
+}): { showPrices: boolean; headline: string } {
+  const visible = clientCanSeeQuote(input.status);
+  const splitOpen = input.hasTimber && input.masonCoversTimber !== true;
+  if (!splitOpen) {
+    if (visible) return { showPrices: true, headline: '' };
+    if (input.status === 'quoted' || input.masonQuoted) return { showPrices: false, headline: MASON_REVIEW };
+    return { showPrices: false, headline: PREPARING_QUOTE };
+  }
+  if (visible) return { showPrices: true, headline: '' };
+  if (input.masonQuoted && input.carpenterQuoted) return { showPrices: false, headline: BIDS_IN_REVIEW };
+  if (input.masonQuoted) return { showPrices: false, headline: MASONRY_WAITING };
+  if (input.carpenterQuoted) return { showPrices: false, headline: CARPENTER_WAITING };
+  return { showPrices: false, headline: BIDS_PREPARING };
 }
 
 export const DEPOSIT_UNAVAILABLE = "Deposit payments opening soon, we'll contact you";
@@ -242,7 +307,7 @@ export function projectView(input: {
     conceptUrl: input.conceptUrl,
     stoneLabel: money(input.stoneCents),
     timberLabel: input.timberCents > 0 ? money(input.timberCents) : '',
-    priceLabel: money(total),
+    priceLabel: deposit ? money(total + deposit.depositCents) : money(total),
     depositLabel: deposit ? money(deposit.depositCents) : '',
     notes: input.notes,
     startDate: input.startDate,

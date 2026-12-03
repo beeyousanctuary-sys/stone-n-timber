@@ -32,7 +32,7 @@ export function money(cents: number): string {
   return `$${(cents / 100).toLocaleString("en-CA", { maximumFractionDigits: 0 })}`;
 }
 
-/** Design & reservation deposit: 6% of the quote, in integer cents. */
+/** Project deposit: 6% of the quote, in integer cents. The rate is unchanged. */
 export function depositCentsFromQuote(quoteCents: number): number {
   if (!Number.isInteger(quoteCents) || quoteCents < 0) return 0;
   return Math.round((quoteCents * 600) / 10_000);
@@ -96,31 +96,94 @@ export function preparingLetter(input: { email: string; projectUrl: string }): C
   };
 }
 
-export function priceReadyLetter(input: { email: string; projectUrl: string; depositCents: number }): ClientLetter {
+export function priceReadyLetter(input: {
+  email: string;
+  projectUrl: string;
+  depositCents: number;
+  totalCents?: number;
+  balances?: { label: string; cents: number }[];
+}): ClientLetter {
   const amount = money(input.depositCents);
   const link = escapeHtml(input.projectUrl);
+  const totals = packageLines(input.totalCents, input.depositCents, input.balances);
   return {
     clientEmail: input.email,
-    subject: `Your price is ready: ${amount} design & reservation deposit`,
+    subject: `Your price is ready: ${amount} project deposit`,
     html: `<h2>Your price is ready</h2>
-      <p>Your local mason sent a price. The design &amp; reservation deposit is <strong>${escapeHtml(amount)}</strong>, credited in full toward that price.</p>
+      ${totals}
+      <p>Project deposit — credited in full toward your build: <strong>${escapeHtml(amount)}</strong>.</p>
+      <p>Reserves your design and your local builder.</p>
       <p>Your local mason's price is an estimate. The final price is confirmed after the on-site walkthrough and signed contract.</p>
       <p><a href="${link}">Open your project</a></p>
       <p>Questions? Email stoneandtimbermarketplace@gmail.com</p>`,
   };
 }
 
-export function reminderLetter(input: { email: string; projectUrl: string; depositCents: number }): ClientLetter {
+export function reminderLetter(input: {
+  email: string;
+  projectUrl: string;
+  depositCents: number;
+  totalCents?: number;
+  balanceCents?: number;
+}): ClientLetter {
   const amount = money(input.depositCents);
   const link = escapeHtml(input.projectUrl);
+  const totals = input.totalCents
+    ? `<p>Project total <strong>${escapeHtml(money(input.totalCents))}</strong>. Balance paid directly to your builder <strong>${escapeHtml(money(input.balanceCents ?? input.totalCents - input.depositCents))}</strong>.</p>`
+    : "";
   return {
     clientEmail: input.email,
-    subject: `Reminder: ${amount} design & reservation deposit`,
+    subject: `Reminder: ${amount} project deposit`,
     html: `<h2>Your price is still waiting</h2>
-      <p>Your local mason's price is ready. The design &amp; reservation deposit of <strong>${escapeHtml(amount)}</strong> is credited in full toward your project.</p>
+      ${totals}
+      <p>Project deposit — credited in full toward your build: <strong>${escapeHtml(amount)}</strong>.</p>
+      <p>Reserves your design and your local builder.</p>
       <p><a href="${link}">Open your project</a></p>
       <p>Questions? Email stoneandtimbermarketplace@gmail.com</p>`,
   };
+}
+
+export function bookedLetter(input: {
+  email: string;
+  projectUrl: string;
+  totalCents: number;
+  depositCents: number;
+  balances: { label: string; cents: number }[];
+  summary: string;
+  startDate: string;
+  trades: { role: string; company: string; email: string; phone: string }[];
+}): ClientLetter {
+  const link = escapeHtml(input.projectUrl);
+  const team = input.trades.map((trade) => `<h4>${escapeHtml(trade.role)}</h4>
+      <p>${escapeHtml(trade.company)}<br/>${escapeHtml(trade.email)}<br/>${escapeHtml(trade.phone)}</p>`).join("");
+  return {
+    clientEmail: input.email,
+    subject: "Your project deposit is received",
+    html: `<h2>Your project deposit is received</h2>
+      <p>Project deposit — credited in full toward your build: <strong>${escapeHtml(money(input.depositCents))}</strong>.</p>
+      <p>Reserves your design and your local builder.</p>
+      ${packageLines(input.totalCents, input.depositCents, input.balances)}
+      ${input.summary ? `<p>${escapeHtml(input.summary)}</p>` : ""}
+      ${input.startDate ? `<p>Earliest start ${escapeHtml(input.startDate)}</p>` : ""}
+      <p>Your local mason's price is an estimate. The final price is confirmed after the on-site walkthrough and signed contract. Your project deposit is credited in full toward your build.</p>
+      <h3>Your local curated trades team</h3>
+      <p>Your tradespeople will call you soon. If not, you can reach them here.</p>
+      ${team}
+      ${link ? `<p><a href="${link}">Open your project</a></p>` : ""}
+      <p>Questions? Email stoneandtimbermarketplace@gmail.com</p>`,
+  };
+}
+
+function packageLines(totalCents: number | undefined, depositCents: number, balances?: { label: string; cents: number }[]): string {
+  if (!totalCents) return "";
+  const heading = balances && balances.length > 1
+    ? "Balance paid directly to your builders"
+    : "Balance paid directly to your builder";
+  const lines = (balances ?? []).map((row) => `<p>${escapeHtml(row.label)} <strong>${escapeHtml(money(row.cents))}</strong></p>`).join("");
+  const single = !balances || balances.length <= 1
+    ? `<p>${heading} <strong>${escapeHtml(money(totalCents - depositCents))}</strong></p>`
+    : `<p>${heading}</p>${lines}`;
+  return `<p>Project total <strong>${escapeHtml(money(totalCents))}</strong></p>${single}`;
 }
 
 export async function deliverClientMail(letter: ClientLetter): Promise<{ sent: boolean; mode: MailPlan["mode"]; error?: string }> {

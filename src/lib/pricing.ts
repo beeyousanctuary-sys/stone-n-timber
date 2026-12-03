@@ -1236,7 +1236,7 @@ export const INDOOR_PREP_NOTE =
   'The old face may need to come off, or we may add cement board. That is in the demo and prep line.';
 
 export const ESTIMATE_DISCLAIMER_INDOOR =
-  'This is an estimate to plan the design. The final quote is confirmed after a site visit. It does not include GST. A 6% design and reservation deposit is added when the bid is confirmed, and it is credited in full toward the project.';
+  'This is an estimate to plan the design. The final quote is confirmed after a site visit. It does not include GST. When your builder confirms a price, the project total is that price plus the project deposit, credited in full toward your build. The balance is paid directly to your builder.';
 
 export const INDOOR_PHOTO_GUIDANCE =
   'Stand back so the whole fireplace wall is in frame, straight on, lights on.';
@@ -1245,7 +1245,7 @@ export const PREVIEW_PLACEMENT_NOTE =
   'This preview shows the layout and style. Your local mason will fine-tune placement with you on the site walkthrough, keeping roughly the same size and square footage, before any work starts.';
 
 export const ESTIMATE_DISCLAIMER =
-  'This is an estimate to plan the design. The final quote is confirmed after a site visit. It does not include GST, permits, or engineering for walls over 4 ft. A 6% design and reservation deposit is added when the bid is confirmed, and it is credited in full toward the project.';
+  'This is an estimate to plan the design. The final quote is confirmed after a site visit. It does not include GST, permits, or engineering for walls over 4 ft. When your builder confirms a price, the project total is that price plus the project deposit, credited in full toward your build. The balance is paid directly to your builder.';
 
 export interface AutoSelection {
   craft: Craft;

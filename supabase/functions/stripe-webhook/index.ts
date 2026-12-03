@@ -1,9 +1,5 @@
-import { deliverClientMail } from "./clientMail.ts";
+import { bookedLetter, deliverClientMail } from "./clientMail.ts";
 import { adminConnectMail, adminRecipients } from "./depositNotice.ts";
-
-function escapeHtml(value: string): string {
-  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-}
 
 async function sendMail(to: string[], subject: string, html: string) {
   const key = Deno.env.get("RESEND_API_KEY");
@@ -98,21 +94,40 @@ Deno.serve(async (req: Request) => {
   const updated = Array.isArray(updatedRows) ? updatedRows[0] : lead;
   const origin = publishedOrigin();
   const projectLink = origin ? `${origin}/project/${updated.project_token}` : "";
-  const company = String(updated.tradesperson_company || updated.tradesperson_name || "Your mason");
-  const masonEmail = String(updated.tradesperson_email || updated.mason_email || "");
-  const masonPhone = String(updated.tradesperson_phone || "");
-  const masonAddress = String(updated.tradesperson_address || "");
-  await deliverClientMail({
-    clientEmail: String(updated.email),
-    subject: "Your project is booked",
-    html: `<h2>Your design &amp; reservation deposit is received</h2>
-      <p>It is credited in full toward your project.</p>
-      <p><strong>${escapeHtml(company)}</strong><br/>
-      ${escapeHtml(masonEmail)}<br/>
-      ${escapeHtml(masonPhone)}<br/>
-      ${escapeHtml(masonAddress)}</p>
-      ${projectLink ? `<p><a href="${projectLink}">Open your project</a></p>` : ""}`,
-  });
+  const quote = Number(updated.quote_total_cents ?? 0);
+  const deposit = Number(updated.deposit_cents ?? 0);
+  const separate = updated.mason_covers_timber === false && updated.carpenter_quoted_at;
+  const balances = separate
+    ? [
+      { label: "Mason", cents: Number(updated.quote_stone_cents ?? 0) },
+      { label: "Carpenter", cents: Number(updated.carpenter_quote_cents ?? 0) },
+    ]
+    : [{ label: "Mason", cents: quote }];
+  const trades = [{
+    role: "Mason",
+    company: String(updated.tradesperson_company || updated.tradesperson_name || ""),
+    email: String(updated.tradesperson_email || updated.mason_email || ""),
+    phone: String(updated.tradesperson_phone || ""),
+  }];
+  if (separate) {
+    trades.push({
+      role: "Carpenter",
+      company: String(updated.carpenter_company || ""),
+      email: String(updated.carpenter_contact_email || ""),
+      phone: String(updated.carpenter_phone || ""),
+    });
+  }
+  const jobs = Array.isArray(updated.jobs) ? updated.jobs.map((job: unknown) => String(job).replaceAll("_", " ")).join(", ") : "";
+  await deliverClientMail(bookedLetter({
+    email: String(updated.email),
+    projectUrl: projectLink,
+    totalCents: quote + deposit,
+    depositCents: deposit,
+    balances,
+    summary: jobs,
+    startDate: String(updated.quote_start_date ?? ""),
+    trades,
+  }));
   const admins = adminRecipients(
     Deno.env.get("ADMIN_EMAILS") ?? "",
     Deno.env.get("LEAD_NOTIFY_EMAIL") || "rockstarmasonryltd@gmail.com",
@@ -120,6 +135,7 @@ Deno.serve(async (req: Request) => {
   const notice = adminConnectMail({
     origin,
     token: String(updated.mason_connect_token ?? ""),
+    carpenterToken: separate ? String(updated.carpenter_connect_token ?? "") : "",
     clientName: String(updated.name ?? "the client"),
   });
   await sendMail(admins, notice.subject, notice.html);

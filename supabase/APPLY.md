@@ -73,6 +73,50 @@ Redeploy `submit-lead`, `lead-workflow`, and `stripe-webhook`. Republish the cli
 
 Redeploy both `submit-lead` and `gemini-transform`. Indoor fireplaces are a separate project from the backyard, with their own prompt, and the lead email now lists stone work and timber work. Those subtotals live on the stored brief and in the material preferences. No new migration.
 
+## Split masonry and timber bids, and the project deposit wording
+
+Apply this in the SQL editor. It only adds columns and indexes. It does not drop anything, and it does not change the 6% client deposit or the 6% partner fee (3% partner fee when the mason referred the client). There is still no stored referral flag, so Checkout keeps charging 6% of the trade quotes. That charge is the same number the client sees as the project deposit: project total minus the quotes.
+
+```sql
+alter table public.leads add column if not exists carpenter_quote_token uuid default gen_random_uuid();
+alter table public.leads add column if not exists carpenter_connect_token uuid default gen_random_uuid();
+alter table public.leads add column if not exists mason_covers_timber boolean;
+alter table public.leads add column if not exists carpenter_quote_cents integer;
+alter table public.leads add column if not exists carpenter_company text;
+alter table public.leads add column if not exists carpenter_contact_email text;
+alter table public.leads add column if not exists carpenter_phone text;
+alter table public.leads add column if not exists carpenter_address text;
+alter table public.leads add column if not exists carpenter_notes text;
+alter table public.leads add column if not exists carpenter_start_date date;
+alter table public.leads add column if not exists carpenter_quoted_at timestamptz;
+alter table public.leads add column if not exists carpenter_terms_accepted_at timestamptz;
+
+update public.leads set carpenter_quote_token = gen_random_uuid() where carpenter_quote_token is null;
+update public.leads set carpenter_connect_token = gen_random_uuid() where carpenter_connect_token is null;
+
+create unique index if not exists leads_carpenter_quote_token_uidx on public.leads (carpenter_quote_token);
+create unique index if not exists leads_carpenter_connect_token_uidx on public.leads (carpenter_connect_token);
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint
+    where conname = 'leads_carpenter_quote_cents_nonneg'
+      and conrelid = 'public.leads'::regclass
+  ) then
+    alter table public.leads
+      add constraint leads_carpenter_quote_cents_nonneg
+      check (carpenter_quote_cents is null or carpenter_quote_cents >= 0);
+  end if;
+end $$;
+```
+
+The full file is `supabase/migrations/20261203193000_split_trade_bids.sql`. Row level security on `leads` stays enabled and forced. No new policies and no grants to `anon` or `authenticated`.
+
+Redeploy `lead-workflow`, `stripe-webhook`, `submit-lead`, and `deposit-reminder`. Republish the client. `gemini-transform` is unchanged.
+
+Stone-only jobs stay one mason quote. On a harmonized job, the mason says whether they can build the timber. If not, copy the carpenter quote link from the admin page. Bids can arrive in either order. The client sees no prices until you approve the package, and the project deposit is charged once on the full package. After it is paid, forward each connected link to that tradesperson. Those links are not the client project link.
+
 ## Redeploy after the pathway layout and the design check
 
 Redeploy `gemini-transform` only. The function now draws a pathway as its own walk, checks that every scoped piece is present, and redraws up to twice when the check names what is wrong. No new migration. `submit-lead`, `lead-workflow`, and `stripe-webhook` do not need another deploy.

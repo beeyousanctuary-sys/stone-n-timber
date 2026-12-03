@@ -34,17 +34,42 @@ export function parseMasonContact(body: Record<string, unknown>): { ok: true; co
   };
 }
 
+export interface TradeContact {
+  role: "Mason" | "Carpenter";
+  company: string;
+  email: string;
+  phone: string;
+  address: string;
+}
+
 /** Client project pages stay blank until the deposit is paid. */
 export function tradesForClient(paid: boolean, lead: Record<string, unknown>) {
-  if (!paid) {
-    return { tradesCompany: "", tradesName: "", tradesEmail: "", tradesPhone: "", tradesAddress: "" };
-  }
+  const blank = { tradesCompany: "", tradesName: "", tradesEmail: "", tradesPhone: "", tradesAddress: "", trades: [] as TradeContact[] };
+  if (!paid) return blank;
   const company = String(lead.tradesperson_company || lead.tradesperson_name || "");
+  const mason: TradeContact = {
+    role: "Mason",
+    company,
+    email: String(lead.tradesperson_email || lead.mason_email || ""),
+    phone: String(lead.tradesperson_phone || ""),
+    address: String(lead.tradesperson_address || ""),
+  };
+  const trades = [mason];
+  if (lead.mason_covers_timber === false && lead.carpenter_quoted_at) {
+    trades.push({
+      role: "Carpenter",
+      company: String(lead.carpenter_company || ""),
+      email: String(lead.carpenter_contact_email || ""),
+      phone: String(lead.carpenter_phone || ""),
+      address: String(lead.carpenter_address || ""),
+    });
+  }
   return {
     tradesCompany: company,
     tradesName: company,
-    tradesEmail: String(lead.tradesperson_email || lead.mason_email || ""),
-    tradesPhone: String(lead.tradesperson_phone || ""),
-    tradesAddress: String(lead.tradesperson_address || ""),
+    tradesEmail: mason.email,
+    tradesPhone: mason.phone,
+    tradesAddress: mason.address,
+    trades,
   };
 }
