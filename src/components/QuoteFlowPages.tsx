@@ -560,7 +560,16 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
   const quoteReady = clientCanSeeQuote(lead.status ?? '');
   return (
     <Shell>
-      <p className="text-[11px] uppercase tracking-wider text-amber-300">Your project</p>
+      {lead.paid ? (
+        <h2 className="font-serif text-2xl font-bold text-emerald-200 leading-snug">Deposit received. Your spot is secured. You&apos;ll get an email shortly with your builder&apos;s contact details.</h2>
+      ) : quoteReady ? (
+        <div className="space-y-2">
+          <h2 className="font-serif text-2xl font-bold text-stone-100">Reserve your spot</h2>
+          <p className="text-sm text-stone-300 leading-relaxed">Stone &amp; Timber Marketplace. Your deposit is credited toward your final project price.</p>
+        </div>
+      ) : (
+        <p className="text-[11px] uppercase tracking-wider text-amber-300">Your project</p>
+      )}
       <Photos lead={lead} />
       {lead.conceptUrl && <p className="text-[11px] text-stone-500 leading-relaxed">{PREVIEW_PLACEMENT_NOTE}</p>}
       {lead.conceptUrl && <p className="text-[11px] text-stone-500 leading-relaxed">This image is a basic concept render for inspiration. Dimensions, materials, colours and details are approximate and will be refined with your builder. It is not a design drawing or a quote.</p>}
@@ -618,6 +627,15 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
       )}
       {quoteReady && <a href={`/?revise=${token}`} className="w-full min-h-12 rounded-2xl bg-[#21252D] border border-white/10 text-stone-100 font-semibold text-sm flex items-center justify-center">Adjust my design within this price</a>}
       {quoteReady && !lead.paid && <button type="button" onClick={() => void pay()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm">{lead.depositLabel ? `Pay ${lead.depositLabel} project deposit` : 'Pay the project deposit'}</button>}
+      {quoteReady && !lead.paid && (
+        <p className="text-[11px] text-stone-500 leading-relaxed">If you or your builder need to step back, your deposit is credited toward any project you design with us within 12 months. If you would prefer a refund, contact us and we will review it.</p>
+      )}
+      {quoteReady && !lead.paid && (
+        <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-2">
+          <h3 className="text-sm font-semibold text-stone-200">What happens next</h3>
+          <p className="text-xs text-stone-400 leading-relaxed">Once your deposit is paid, your spot is secured. We&apos;ll connect you and your builder directly to arrange your site visit. Your builder confirms the final price at the walkthrough.</p>
+        </div>
+      )}
       {message && <p className="text-sm text-stone-300 leading-relaxed">{message}</p>}
     </Shell>
   );
