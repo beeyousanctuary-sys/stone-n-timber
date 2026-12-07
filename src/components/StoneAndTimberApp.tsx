@@ -118,6 +118,7 @@ import {
 import { BUILDER_CONFIRMS_PRICE, CONCEPT_RENDER_NOTE, HIGHER_COST_NOTE, notesNeedCustomReview } from '@/lib/customReview';
 import { defaultTimberSize, displayOutdoorTimber, isTimberItem, timberSizeSummary, type TimberItemId, type TimberSizeChoice } from '@/lib/timberSizes';
 import { loadLeads, addLead, updateLeadInStorage } from '@/lib/storage';
+import { featureLimitState } from '@/lib/featureLimits';
 import { transformRoomImage } from '@/services/geminiImage';
 import { BrandLogo, STMonogram } from '@/components/BrandLogo';
 import { HomeownerForm } from '@/components/HomeownerForm';
@@ -476,6 +477,7 @@ export const StoneAndTimberApp: React.FC = () => {
     setHoldSelections(false);
     setProjects((prev) => {
       if (prev.some((project) => project.job === job)) return prev.filter((project) => project.job !== job);
+      if (featureLimitState(prev.length, craftMode === 'harmony' ? pricedAccents.length : 0).blockStone) return prev;
       const scope = scopeFromBand(job, 'm');
       return [...prev, { ...scope, stone: stoneForPalette(job, palette, comfortBudget) }];
     });
@@ -495,7 +497,11 @@ export const StoneAndTimberApp: React.FC = () => {
 
   const toggleAccent = (accent: TimberAccent) => {
     setHoldSelections(false);
-    setTimberAccents((prev) => prev.includes(accent) ? prev.filter((item) => item !== accent) : [...prev, accent]);
+    setTimberAccents((prev) => {
+      if (prev.includes(accent)) return prev.filter((item) => item !== accent);
+      if (featureLimitState(projects.length, accentsForSetting(prev, setting).length).blockTimber) return prev;
+      return [...prev, accent];
+    });
     if (isTimberItem(accent)) {
       setTimberSizes((prev) => prev[accent] ? prev : { ...prev, [accent]: defaultTimberSize(accent) });
       const size = defaultTimberSize(accent);
