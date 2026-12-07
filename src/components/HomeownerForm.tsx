@@ -21,6 +21,9 @@ import {
 } from '@/lib/timberSizes';
 import { HIGHER_COST_NOTE, SPECIAL_MATERIAL_NOTE, NOTES_HELPER, NOTES_LABEL, notesNeedCustomReview } from '@/lib/customReview';
 import { VENEER_AREAS, VENEER_PHOTO_NOTE, VENEER_SEPARATE_QUOTE_NOTE } from '@/lib/houseVeneer';
+import {
+  featureCountLabel, featureLimitState, stoneCapHint, timberCapHint, FEATURE_LIMIT_MESSAGE, RENDER_TIP_EMAIL,
+} from '@/lib/featureLimits';
 
 export interface HomeownerFormProps {
   setting: ProjectSetting;
@@ -111,6 +114,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
   const jobChoices = STONE_JOBS.filter((job) => (job.place ?? 'outdoor') === setting);
   const accentChoices = indoor ? INDOOR_TIMBER_ACCENTS : TIMBER_ACCENTS;
   const budgets = comfortBudgetsFor(setting);
+  const featureLimits = featureLimitState(projects.length, craftMode === 'harmony' ? timberAccents.length : 0);
   const done = [Boolean(photo), projects.length > 0, true, canGenerate];
 
   return (
@@ -186,7 +190,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
         </div>
       </Section>
 
-      <Section title={indoor ? 'Indoor fireplace' : 'Stone projects'} icon={<Mountain size={14} className="text-amber-500" />}>
+      <Section title={indoor ? 'Indoor fireplace' : 'Stone projects'} icon={<Mountain size={14} className="text-amber-500" />} aside={<FeatureCounter count={featureCountLabel(featureLimits)} />}>
         <div className="grid grid-cols-2 gap-2">
           {(['outdoor', 'indoor'] as const).map((place) => (
             <button key={place} type="button" onClick={() => setSetting(place)}
@@ -200,9 +204,10 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
         <div className="flex flex-wrap gap-2">
           {jobChoices.map((job) => {
             const active = projects.some((project) => project.job === job.id);
+            const blocked = !active && featureLimits.blockStone;
             return (
-              <button key={job.id} type="button" onClick={() => toggleProject(job.id)}
-                className={`min-h-11 py-2.5 px-3 rounded-2xl border text-xs font-medium ${active ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-400'}`}>
+              <button key={job.id} type="button" onClick={() => toggleProject(job.id)} disabled={blocked}
+                className={`min-h-11 py-2.5 px-3 rounded-2xl border text-xs font-medium ${active ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-400'} ${blocked ? 'opacity-40 cursor-not-allowed' : ''}`}>
                 {job.label}{active && <Check size={12} className="inline ml-1" />}
               </button>
             );
@@ -243,18 +248,24 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
           </div>
         )}
         {projects.length === 0 && <p className="text-[11px] text-amber-300">Choose at least one stone project.</p>}
+        {featureLimits.totalReached ? (
+          <FeatureLimitNote text={FEATURE_LIMIT_MESSAGE} />
+        ) : featureLimits.stoneCapReached && (
+          <p className="text-[11px] text-stone-400 leading-relaxed">{stoneCapHint(featureLimits.maxStone)}</p>
+        )}
         {indoor && <p className="text-[11px] text-stone-400 leading-relaxed">{INDOOR_SCOPE_NOTE}</p>}
       </Section>
 
       {craftMode === 'harmony' && (
-        <Section title="Timber accents" icon={<TreePine size={14} className="text-amber-500" />}>
+        <Section title="Timber accents" icon={<TreePine size={14} className="text-amber-500" />} aside={<FeatureCounter count={featureCountLabel(featureLimits)} />}>
           <p className="text-[11px] text-stone-500 leading-relaxed -mt-1">{indoor ? 'A timber mantel on the fireplace. Stone only leaves the surround without a mantel.' : 'A pergola or gazebo sits on the new stone, not on the bare yard.'}</p>
           <div className="flex flex-wrap gap-2">
             {accentChoices.map((accent) => {
               const active = timberAccents.includes(accent.id);
+              const blocked = !active && featureLimits.blockTimber;
               return (
-                <button key={accent.id} type="button" onClick={() => toggleAccent(accent.id)}
-                  className={`min-h-11 py-2.5 px-3 rounded-2xl border text-xs font-medium ${active ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-400'}`}>
+                <button key={accent.id} type="button" onClick={() => toggleAccent(accent.id)} disabled={blocked}
+                  className={`min-h-11 py-2.5 px-3 rounded-2xl border text-xs font-medium ${active ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-400'} ${blocked ? 'opacity-40 cursor-not-allowed' : ''}`}>
                   {accent.label}{active && <Check size={12} className="inline ml-1" />}
                 </button>
               );
@@ -295,6 +306,11 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
           )}
           {timberAccents.length > 0 && <p className="text-[11px] text-stone-400 leading-relaxed">{SPECIAL_MATERIAL_NOTE}</p>}
           {timberAccents.length === 0 && <p className="text-[11px] text-amber-300">{indoor ? 'Choose a timber mantel, or switch to Stone only.' : 'Choose a timber accent, or switch to Stone only.'}</p>}
+          {featureLimits.totalReached && featureLimits.stone < featureLimits.maxStone ? (
+            <FeatureLimitNote text={FEATURE_LIMIT_MESSAGE} />
+          ) : !featureLimits.totalReached && featureLimits.timberCapReached && (
+            <p className="text-[11px] text-stone-400 leading-relaxed">{timberCapHint(featureLimits.maxTimber)}</p>
+          )}
         </Section>
       )}
 
@@ -403,6 +419,10 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
           className={`w-full min-h-12 py-4 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 shadow-lg ${canGenerate ? 'bg-amber-600 text-white hover:bg-amber-500 shadow-amber-600/20' : 'bg-[#21252D] text-stone-500 border border-white/5'}`}>
           See my design <ArrowRight size={16} />
         </button>
+        <p data-testid="render-tip" className="mt-3 text-[11px] text-stone-500 leading-relaxed">
+          Complex designs can be harder for our renderer to get right. If your image doesn&apos;t look right, try one feature at a time. You can still send your brief as it is, and your builder will work out the details with you. Need help or can&apos;t quite get the design you want? Email{' '}
+          <a href={`mailto:${RENDER_TIP_EMAIL}`} className="text-amber-300 underline underline-offset-2">{RENDER_TIP_EMAIL}</a> and we&apos;ll prepare a custom concept for you.
+        </p>
         {!canGenerate && <p className="text-center text-[11px] text-stone-500 mt-2">Add a clear photo, a project, and your name and email.</p>}
       </div>
     </>
@@ -672,11 +692,24 @@ const NumberField: React.FC<{ label: string; value: number; min: number; max: nu
   );
 };
 
-const Section: React.FC<{ title: string; icon: React.ReactNode; children: React.ReactNode }> = ({ title, icon, children }) => (
+const Section: React.FC<{ title: string; icon: React.ReactNode; children: React.ReactNode; aside?: React.ReactNode }> = ({ title, icon, children, aside }) => (
   <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-3">
-    <h3 className="text-sm font-semibold text-stone-200 flex items-center gap-1.5">{icon}{title}</h3>
+    <div className="flex items-center justify-between gap-2">
+      <h3 className="text-sm font-semibold text-stone-200 flex items-center gap-1.5">{icon}{title}</h3>
+      {aside}
+    </div>
     {children}
   </div>
+);
+
+const FeatureCounter: React.FC<{ count: string }> = ({ count }) => (
+  <span aria-live="polite" data-testid="feature-counter" className="shrink-0 rounded-full border border-amber-500/25 bg-amber-500/10 px-2.5 py-1 text-[10px] font-semibold text-amber-300">
+    {count}
+  </span>
+);
+
+const FeatureLimitNote: React.FC<{ text: string }> = ({ text }) => (
+  <p data-testid="feature-limit-message" className="rounded-xl border border-amber-500/30 bg-amber-950/30 px-3 py-2 text-[11px] leading-relaxed text-amber-100">{text}</p>
 );
 
 const Trust: React.FC<{ label: string }> = ({ label }) => (
