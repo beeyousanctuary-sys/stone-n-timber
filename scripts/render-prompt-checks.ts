@@ -1,5 +1,5 @@
 // Render prompt and transform checks. No network: Gemini is replaced by a fake fetch.
-import { buildConceptPrompt, buildScopeCritiquePrompt, kindOf, requiredFeatures, unrequestedFeatures, firePitShape, DEFAULT_FIRE_PIT_SHAPE, type ConceptPromptInput } from '../supabase/functions/gemini-transform/prompt.ts';
+import { buildConceptPrompt, buildScopeCritiquePrompt, kitchenLengthFt, kindOf, requiredFeatures, unrequestedFeatures, firePitShape, DEFAULT_FIRE_PIT_SHAPE, type ConceptPromptInput } from '../supabase/functions/gemini-transform/prompt.ts';
 import { promptInputFromBody, readCritique, runTransform, DESIGN_BUSY_CODE, DESIGN_BUSY_MESSAGE, DESIGN_FAILED_CODE, REFUSAL_BACKOFF_MS } from '../supabase/functions/gemini-transform/run.ts';
 import { PALETTE_LOOKS, STONE_COLOURS, paletteMaterialCopy } from '../supabase/functions/gemini-transform/stoneColour.ts';
 import { DESIGN_BUSY_CODE as CLIENT_BUSY_CODE, DESIGN_BUSY_COPY } from '../src/lib/designLimit.ts';
@@ -115,6 +115,12 @@ const k6 = kitchen('s'); const k8 = kitchen('m'); const kL = kitchen('l');
 if (!/compact straight stone island about 6 feet long, about three patio chairs wide/.test(k6) || !/no L-shape/i.test(k6)) fail('6 ft kitchen wording');
 if (!/straight stone island about 8 feet long, about four patio chairs wide/.test(k8)) fail('8 ft kitchen wording');
 if (!/L-shaped stone kitchen/.test(kL)) fail('12 ft kitchen is L-shaped');
+{
+  // Island length without lengthFt: new four-side sq ft (51/63/108) and older 5.5-per-foot sq ft (33/44/66) both give the right island.
+  const len = (sqft: number, band?: string) => kitchenLengthFt({ label: 'outdoor stone kitchen', sqft, band, stoneLabel: '', colour: '' });
+  const got = [len(51), len(63), len(108), len(33), len(44), len(66), len(63, 'm')].join(',');
+  if (got !== '6,8,12,6,8,12,8') throw new Error(`kitchen length fallback: ${got}`);
+}
 if (!/L-shaped stone kitchen/.test(kitchen('m', 'L-shaped stone kitchen with bar seating'))) fail('an older L-shaped lead still renders L-shaped, as it is priced');
 if (kitchenLayoutForLength(6) !== '6 ft straight stone island with grill opening' || kitchenLayoutForLength(8) !== '8 ft straight stone island with grill opening' || kitchenLayoutForLength(12) !== 'L-shaped stone kitchen with bar seating') fail('kitchen layout must follow the size band');
 

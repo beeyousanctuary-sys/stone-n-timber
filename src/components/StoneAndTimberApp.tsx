@@ -125,7 +125,7 @@ import { HomeownerForm } from '@/components/HomeownerForm';
 import { AdminHome, AdminLeadPage, CarpenterQuotePage, ConnectPage, ProjectPage, QuotePage } from '@/components/QuoteFlowPages';
 import { quoteWorkflow } from '@/services/quoteApi';
 import { designShareUrl, DESIGN_SHARE_TEXT } from '@/lib/shareDesign';
-import { DIRECT_PAY_NOTE, impliedDepositAmount, isAdminEmail, PROJECT_DEPOSIT_LINE } from '@/lib/quoteFlow';
+import { DIRECT_PAY_NOTE, impliedDepositAmount, INITIAL_DEPOSIT_LINE, isAdminEmail, PROJECT_DEPOSIT_LINE } from '@/lib/quoteFlow';
 import { clearAuthReturn, destinationAfterAuth, establishSession, hasAuthCallback, peekAuthReturn } from '@/lib/authCallback';
 import type { Session } from '@supabase/supabase-js';
 import { EmailSignIn } from '@/components/EmailSignIn';
@@ -1345,6 +1345,7 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
         </div>
         <h3 className="font-serif text-2xl font-bold text-amber-300">{formatRange(estimate.low, estimate.high)}</h3>
         <p className="text-base font-semibold text-stone-100">{impliedDepositAmount(estimate.low, estimate.high)}</p>
+        <p className="text-sm text-stone-200 leading-relaxed -mt-2">{INITIAL_DEPOSIT_LINE}</p>
         <p className="text-sm text-stone-200 leading-relaxed -mt-2">{PROJECT_DEPOSIT_LINE}</p>
         <p className="text-xs text-stone-400 leading-relaxed">{BUILDER_CONFIRMS_PRICE}</p>
         {projects.some((project) => project.job === 'outdoor_kitchen') && <p className="text-xs text-stone-300 leading-relaxed">{KITCHEN_INSERTS_NOTE}</p>}

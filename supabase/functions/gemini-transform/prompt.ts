@@ -184,7 +184,15 @@ function wallDimensions(piece: PromptPiece): [number, number] {
 
 export function kitchenLengthFt(piece: PromptPiece): number {
   if (piece.lengthFt) return Math.round(piece.lengthFt);
-  return Math.max(4, Math.round((piece.sqft || 44) / 5.5));
+  if (piece.band === "s") return 6;
+  if (piece.band === "m") return 8;
+  if (piece.band === "l") return 12;
+  // Older leads stored 5.5 sq ft per foot of island; new ones store the four-side stone area.
+  const sqft = piece.sqft || 44;
+  if (sqft === 51) return 6;
+  if (sqft === 63) return 8;
+  if (sqft === 108) return 12;
+  return Math.max(4, Math.round(sqft / 5.5));
 }
 
 function kitchenIsL(piece: PromptPiece, layout: string | undefined): boolean {

@@ -259,8 +259,9 @@ export function materialPrefsForLead(source: PrefSource): Record<string, string>
   const pavingStone = text(source.pavingType);
 
   if (projects.length > 0) {
+    const hasPatio = projects.some((project) => project.job === "patio");
     const total = projects.reduce((sum, project) => (
-      project.job === "indoor_hearth" ? sum : sum + (Number(project.sqft) || 0)
+      project.job === "indoor_hearth" || (project.job === "firepit" && hasPatio) ? sum : sum + (Number(project.sqft) || 0)
     ), 0) || Number(source.projectSqft) || 0;
     if (total > 0) lines["Project size"] = `${Math.round(total)} sq ft`;
     for (const project of projects) {
@@ -273,6 +274,7 @@ export function materialPrefsForLead(source: PrefSource): Record<string, string>
       }
       const bits = [];
       if (project.sqft) bits.push(`${Math.round(Number(project.sqft))} sq ft`);
+      if (job === "firepit" && hasPatio) bits.push("set on the patio");
       if (!blank(project.stone)) bits.push(text(project.stone));
       if (job === "house_veneer") {
         const area = project.veneerArea === "accent"

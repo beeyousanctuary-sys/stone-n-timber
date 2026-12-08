@@ -1,5 +1,5 @@
 import { computeCommission, STONE_TIMBER_FEE } from '../src/lib/commissionMath.ts';
-import { calculateEstimate, fitToBudget, shrinkToBudget, changesVersus, scopeFromBand, OFFERED_CRAFT_MODES, stonesForJob, stoneForPalette, stoneRate, pavingVolumeFactor, projectTypeLabel, ceilingSqft, projectsForSetting, accentsForSetting, TIMBER_OPTIONS, KITCHEN_LAYOUT_OPTIONS, normalizeKitchenLayout, type EstimateInput, type StoneJob, type StoneType, type TimberAccent } from '../src/lib/pricing.ts';
+import { calculateEstimate, fitToBudget, shrinkToBudget, changesVersus, scopeFromBand, kitchenLayoutForLength, STONE_JOBS, OFFERED_CRAFT_MODES, stonesForJob, stoneForPalette, stoneRate, pavingVolumeFactor, projectTypeLabel, ceilingSqft, projectsForSetting, accentsForSetting, TIMBER_OPTIONS, KITCHEN_LAYOUT_OPTIONS, normalizeKitchenLayout, type EstimateInput, type StoneJob, type StoneType, type TimberAccent } from '../src/lib/pricing.ts';
 import { BUILDER_CONFIRMS_PRICE, CONCEPT_DISCLAIMER, CONCEPT_EMAIL, CONCEPT_RENDER_NOTE, ROUGH_CONCEPT_NOTE, notesNeedCustomReview } from '../src/lib/customReview.ts';
 import { timberSizeFromBand, timberSizeSummary, type TimberItemId, type TimberSizeBand, type TimberSizeChoice } from '../src/lib/timberSizes.ts';
 import { PUBLISHED_SITE_ORIGIN } from '../src/lib/publishedSite.ts';
@@ -13,7 +13,7 @@ import { briefForLead, JOB_LABEL, materialPrefsForLead } from '../supabase/funct
 import { JOB_LABEL as workflowJobLabels, labelForJob } from '../supabase/functions/lead-workflow/jobLabels.ts';
 import { clientCanSeeQuote as edgeCanSeeQuote } from '../supabase/functions/lead-workflow/clientQuote.ts';
 import { clientBidHeadline as edgeBidHeadline, clientPackage as edgePackage, scrubTradePayload, timberItems, packageReady } from '../supabase/functions/lead-workflow/bids.ts';
-import { canTransition, clientCanSeeQuote, clientBidHeadline, clientPackage, depositForQuote, checkoutOffer, leadStatusLabel, masonCanQuote, quoteClosedMessage, quoteRequestHeading, authRedirect, absoluteAppLink, isAdminEmail, parseAllowlist, PARTNER_TERMS, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL, validContactEmail, validPhone, impliedDepositCopy, balanceHeading, PREPARING_QUOTE, PROJECT_DEPOSIT_NAME, PROJECT_DEPOSIT_LINE, TRADES_TEAM_HEADING, TRADES_TEAM_NOTE, DIRECT_PAY_NOTE, MASONRY_WAITING, CARPENTER_WAITING, BIDS_PREPARING } from '../src/lib/quoteFlow.ts';
+import { canTransition, clientCanSeeQuote, clientBidHeadline, clientPackage, depositForQuote, checkoutOffer, leadStatusLabel, masonCanQuote, quoteClosedMessage, quoteRequestHeading, authRedirect, absoluteAppLink, isAdminEmail, parseAllowlist, PARTNER_TERMS, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL, validContactEmail, validPhone, impliedDepositCopy, INITIAL_DEPOSIT_LINE, balanceHeading, PREPARING_QUOTE, PROJECT_DEPOSIT_NAME, PROJECT_DEPOSIT_LINE, TRADES_TEAM_HEADING, TRADES_TEAM_NOTE, DIRECT_PAY_NOTE, MASONRY_WAITING, CARPENTER_WAITING, BIDS_PREPARING } from '../src/lib/quoteFlow.ts';
 import { planClientMail, preparingLetter, priceReadyLetter, reminderLetter, bookedLetter, depositCentsFromQuote } from '../supabase/functions/lead-workflow/clientMail.ts';
 import { parseMasonContact, tradesForClient, validContactEmail as edgeEmail, validPhone as edgePhone } from '../supabase/functions/lead-workflow/contact.ts';
 import { adminConnectMail, adminRecipients } from '../supabase/functions/stripe-webhook/depositNotice.ts';
@@ -480,7 +480,7 @@ if (/live-?edge/i.test(prefs['Gazebo'] ?? '')) throw new Error('saved gazebo bri
 if (prefs['Timber'] || prefs['Timber tone']) throw new Error(`timber should sit on the accent line: ${prefText}`);
 if (prefs['Palette'] !== 'Dark charcoal') throw new Error(`palette label: ${prefText}`);
 if (prefs['Budget'] !== '$30k – $50k') throw new Error(`budget label: ${prefText}`);
-if (prefs['Project size'] !== '330 sq ft') throw new Error(`size label: ${prefText}`);
+if (prefs['Project size'] !== '250 sq ft') throw new Error(`size label: ${prefText}`);
 if (prefs['Stone work'] || prefs['Timber work']) throw new Error('trade lines need an estimate');
 
 const traded = materialPrefsForLead({
@@ -715,7 +715,7 @@ if (balanceHeading(1) !== 'Balance paid directly to your builder' || balanceHead
   throw new Error('the balance line drifted');
 }
 const implied = impliedDepositCopy(12_000, 20_000);
-if (!implied.startsWith('Project deposit $720 – $1,200\n') || !implied.includes('Credited in full toward your final build.') || /\bfee\b/i.test(implied)) {
+if (!implied.startsWith('Initial project deposit $720 – $1,200\n') || !implied.includes('Credited in full toward your final build.') || /\bfee\b/i.test(implied)) {
   throw new Error(`the concept screen should show the 6% deposit range: ${implied}`);
 }
 const ready = priceReadyLetter({ email: 'alex@example.com', projectUrl: 'https://example.com/project/abc', depositCents: depositCentsFromQuote(1_200_000) });
@@ -969,7 +969,7 @@ if (!conceptSource.includes('BUILDER_CONFIRMS_PRICE') || !conceptSource.includes
 }
 if (BUILDER_CONFIRMS_PRICE !== 'Your builder confirms the final price after a site visit.') throw new Error('builder price note drifted');
 if (!CONCEPT_RENDER_NOTE.startsWith('This image is a basic concept render')) throw new Error('render note drifted');
-if (CONCEPT_DISCLAIMER !== "This preview shows the general layout and style. It's a basic concept for inspiration, not a design drawing or a quote, and renders aren't always perfect. Your local mason will fine-tune placement and sizing with you at the site walkthrough, keeping roughly the same square footage. Want a personal concept? Email stoneandtimbermarketplace@gmail.com.") {
+if (CONCEPT_DISCLAIMER !== "This preview shows the general layout and style. It's a basic concept for inspiration, not a design drawing or a quote, and renders aren't always perfect. Your local mason will fine-tune placement and sizing with you at the site walkthrough, keeping roughly the same square footage. If the design isn't quite what you're envisioning, send us an email at stoneandtimbermarketplace@gmail.com for a more personalized concept.") {
   throw new Error('concept disclaimer drifted');
 }
 if (CONCEPT_EMAIL !== 'stoneandtimbermarketplace@gmail.com') throw new Error('concept email drifted');
@@ -1409,8 +1409,45 @@ if (!appSource.includes("project.job === 'house_veneer' && project.band === 'cus
   if (!kitchenLine || !kitchenLine.detail.includes('Stone/timber build only — grill, fridge and appliance inserts not included.')) {
     throw new Error('the kitchen estimate line must say inserts are not included');
   }
-  const kitchenFor = (ft: number) => { const e = priceJob('outdoor_kitchen', Math.round(ft * 5.5), 'Cultured Stone Veneer'); return `${ft}ft ${e.low}-${e.high}`; };
-  console.log(`kitchen (stone build only): ${kitchenFor(6)}; ${kitchenFor(8)}; ${kitchenFor(12)}`);
+  // Kitchen: four-side stone area and the cultured-stone totals approved for now.
+  const kitchenResults: string[] = [];
+  for (const [bandName, wantSqft, wantPrice] of [['s', 51, '7700-13900'], ['m', 63, '8700-14900'], ['l', 108, '11200-17400']] as const) {
+    const scope = { ...scopeFromBand('outdoor_kitchen', bandName), stone: 'Cultured Stone Veneer' as StoneType };
+    const e = calculateEstimate({
+      craft: 'stone', projectType: 'outdoor_kitchen', selectedJobs: ['outdoor_kitchen'], stone: 'Cultured Stone Veneer', pavingType: 'Cultured Stone Veneer',
+      kitchenLayout: kitchenLayoutForLength(scope.lengthFt), countertopType: 'Flamed Black Granite', mantel: 'Full Stone / No Mantel', hearth: 'None / Flush Floor',
+      timberType: 'Live-Edge Western Red Cedar', budget: 'tier2', crossCraftAddOn: 'none', projectSqft: scope.sqft, projects: [scope], timberAccents: [], privacyScreenLf: 16, timberStepCount: 4,
+    });
+    const got = `${e.low}-${e.high}`;
+    if (scope.sqft !== wantSqft || got !== wantPrice) throw new Error(`kitchen ${bandName}: ${scope.sqft} sq ft $${got}, expected ${wantSqft} sq ft $${wantPrice}`);
+    kitchenResults.push(`${scope.lengthFt}ft ${scope.sqft} sq ft $${got}`);
+  }
+  console.log(`kitchen (stone build only): ${kitchenResults.join('; ')}`);
 }
 
 console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; estate high ${estate.high}; scope prompt OK`);
+
+// Cleanup: disclaimer tail renders after the email link, results-screen deposit wording, steps hint, small-job sq ft, patio + fire pit size.
+{
+  const disclaimerSource = readFileSync(join(repoRoot, 'src/components/ConceptDisclaimer.tsx'), 'utf8');
+  if (!disclaimerSource.includes('{after}')) throw new Error('the disclaimer must show the words after the email link');
+  const appSource = readFileSync(join(repoRoot, 'src/components/StoneAndTimberApp.tsx'), 'utf8');
+  if (!appSource.includes('{INITIAL_DEPOSIT_LINE}') || INITIAL_DEPOSIT_LINE !== 'To secure your spot and start your build.') throw new Error('the results screen must say "To secure your spot and start your build."');
+  if (!STONE_JOBS.find((job) => job.id === 'stone_steps')?.sizeHint.includes('about five steps is 40 sq ft')) throw new Error('the steps hint must say five steps is 40 sq ft');
+  const smallBeds = { ...scopeFromBand('garden_beds', 's') };
+  const bedsEstimate = calculateEstimate({
+    craft: 'stone', projectType: 'garden_beds', selectedJobs: ['garden_beds'], stone: smallBeds.stone, pavingType: smallBeds.stone,
+    kitchenLayout: '8 ft straight stone island with grill opening', countertopType: 'Flamed Black Granite', mantel: 'Full Stone / No Mantel', hearth: 'None / Flush Floor',
+    timberType: 'Live-Edge Western Red Cedar', budget: 'tier2', crossCraftAddOn: 'none', projectSqft: smallBeds.sqft, projects: [smallBeds], timberAccents: [], privacyScreenLf: 16, timberStepCount: 4,
+  });
+  if (bedsEstimate.sqft !== 18 || bedsEstimate.low !== 1800) throw new Error(`small garden beds should keep 18 sq ft and the $1,800 minimum, got ${bedsEstimate.sqft} sq ft $${bedsEstimate.low}`);
+  const patioM = scopeFromBand('patio', 'm');
+  const pitM = scopeFromBand('firepit', 'm');
+  const combo = calculateEstimate({
+    craft: 'stone', projectType: 'patio', selectedJobs: ['patio', 'firepit'], stone: patioM.stone, pavingType: patioM.stone,
+    kitchenLayout: '8 ft straight stone island with grill opening', countertopType: 'Flamed Black Granite', mantel: 'Full Stone / No Mantel', hearth: 'None / Flush Floor',
+    timberType: 'Live-Edge Western Red Cedar', budget: 'tier2', crossCraftAddOn: 'none', projectSqft: 0, projects: [patioM, pitM], timberAccents: [], privacyScreenLf: 16, timberStepCount: 4,
+  });
+  if (combo.sqft !== 250) throw new Error(`patio + fire pit project size should be 250 sq ft, got ${combo.sqft}`);
+  console.log('cleanup checks: disclaimer tail, initial deposit line, steps hint, 18 sq ft beds, patio + fire pit 250 sq ft OK');
+}
