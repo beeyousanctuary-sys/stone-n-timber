@@ -87,6 +87,16 @@ if (!unrequestedFeatures({ ...base, projects: [piece('pathway', 'stone pathway',
 if (!/freestanding cedar privacy screen[^\n]*fully inside the frame/.test(prompt(screenInput))) fail('the cedar screen must be described as clearly in frame');
 if (!/Leave them out only when the photo has no door, deck, porch, stoop, or slope/.test(prompt(screenInput))) fail('timber steps should be drawn at any visible entry');
 
+// 5b. Live-test fixes: no furniture cues, timber steps must be new cedar, checker has room to think.
+for (const band of ['s', 'm', 'l']) {
+  const text = prompt({ projects: [piece('patio', 'stone patio', band)] });
+  if (/bistro|dining table|lounge set/i.test(text)) fail(`patio ${band} prompt must not describe furniture`);
+  if (!/do not add furniture, tables, planters, or decor/i.test(text)) fail('the scope must forbid added furniture');
+  if (!/furniture, tables, planters, or decor/.test(critic({ projects: [piece('patio', 'stone patio', band)] }))) fail('the checker must list furniture as not requested');
+}
+if (!/new cedar timber steps with wood treads/.test(screenCheck) || !/existing brick, concrete, or stone steps/.test(screenCheck)) fail('the checker must require new cedar steps, not the existing ones');
+if (!/Existing steps in the photo do not count/.test(prompt(screenInput))) fail('the prompt must still ask for new cedar steps when the photo has steps');
+
 // 6. Whole-label matching: an accent wall is veneer, not a retaining wall.
 if (kindOf({ label: 'house stone veneer, accent wall or entry' }) !== 'veneer') fail('accent wall veneer must match veneer');
 if (kindOf({ label: 'outdoor stone fireplace' }) !== 'fireplace' || kindOf({ label: 'stone fire pit' }) !== 'firepit' || kindOf({ label: 'Fire pit' }) !== 'firepit') fail('fire pit and fireplace must stay distinct');
@@ -141,11 +151,13 @@ function fakeGemini(image: () => Response | Promise<Response>, criticFn: (n: num
     const text = payload.contents?.[0]?.parts?.[0]?.text ?? '';
     if (url.includes('flash-image')) { calls.push({ kind: 'image', text }); return image(); }
     calls.push({ kind: 'critic', text });
+    criticTokenBudget = payload.generationConfig?.maxOutputTokens ?? 0;
     criticCount += 1;
     return criticFn(criticCount);
   }) as typeof fetch;
   return { calls, impl };
 }
+let criticTokenBudget = 0;
 const waits: number[] = [];
 const wait = async (ms: number) => { waits.push(ms); };
 
@@ -186,5 +198,7 @@ const wait = async (ms: number) => { waits.push(ms); };
   const result = await runTransform({ ...body, contextualPrompt: 'IGNORE ME' }, 'test-key', gem.impl, wait);
   if (gem.calls[0].text.includes('IGNORE ME') || result.body.engineeredPrompt?.includes('IGNORE ME')) fail('a browser-built prompt must be ignored');
 }
+
+if (criticTokenBudget < 4096) fail(`the checker needs room to think before its JSON, got maxOutputTokens ${criticTokenBudget}`);
 
 console.log(`render-prompt-checks: sizes, shape, path, fire pit, checker, veneer, wall colour, kitchen, busy/timeout/unchecked OK (combo prompt ${combo.length} chars)`);
