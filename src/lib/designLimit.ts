@@ -17,6 +17,10 @@ export function isIpBackstop(message: string): boolean {
   return /explored a lot of designs today/i.test(message);
 }
 
+/** Server error code when the image service is refusing requests (quota, rate limit, overload). */
+export const DESIGN_BUSY_CODE = 'design_busy';
+export const DESIGN_BUSY_COPY = 'Our design studio is busy right now. Please try again in a minute.';
+
 /** Shown when a design request hits the 120-second client timeout. */
 export const DESIGN_TIMEOUT_COPY = "This is taking longer than expected. Please try again.";
 

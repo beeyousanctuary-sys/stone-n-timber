@@ -9,7 +9,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.app.json",
-    "check:acceptance": "node --experimental-strip-types --no-warnings scripts/acceptance-checks.ts"
+    "check:acceptance": "node --experimental-strip-types --no-warnings scripts/acceptance-checks.ts && node --experimental-strip-types --no-warnings scripts/render-prompt-checks.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.4",

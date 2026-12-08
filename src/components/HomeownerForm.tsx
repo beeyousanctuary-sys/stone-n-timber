@@ -13,7 +13,7 @@ import {
   KITCHEN_INSERTS_NOTE, stonesForJob, stonesForIndoorStyle, stoneRate, scopeFromBand, ceilingSqft, sqftForSteps, sqftForWall, sqftForBeds, sqftForKitchen,
   comfortBudgetsFor, INDOOR_SCOPE_NOTE, INDOOR_PHOTO_GUIDANCE,
   INDOOR_STONE_STYLES, HEARTH_KINDS, MANTEL_STYLES, FIREBOX_KINDS, CEILING_HEIGHTS,
-  MANTEL_OPTIONS, HEARTH_OPTIONS, KITCHEN_LAYOUT_OPTIONS, COUNTERTOP_OPTIONS, TIMBER_OPTIONS,
+  MANTEL_OPTIONS, HEARTH_OPTIONS, COUNTERTOP_OPTIONS, TIMBER_OPTIONS,
 } from '@/lib/pricing';
 import {
   defaultTimberSize, isTimberItem, parseTimberMeasure, timberSizeFromBand, TIMBER_FINISH_NOTE, TIMBER_LIMITS, TIMBER_SIZE_OPTIONS,
@@ -50,7 +50,6 @@ export interface HomeownerFormProps {
   hearth: HearthType;
   setHearth: (hearth: HearthType) => void;
   kitchenLayout: KitchenLayout;
-  setKitchenLayout: (layout: KitchenLayout) => void;
   countertopType: CountertopType;
   setCountertopType: (counter: CountertopType) => void;
   timberType: TimberType;
@@ -101,7 +100,7 @@ const STEPS = ['Photo', 'Project', 'Colour', 'Send'];
 export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
   const {
     setting, setSetting, craftMode, setCraftMode, projects, toggleProject, updateProject, palette, setPalette,
-    comfortBudget, setComfortBudget, timberAccents, toggleAccent, timberSizes, setTimberSize, mantel, setMantel, hearth, setHearth, kitchenLayout, setKitchenLayout,
+    comfortBudget, setComfortBudget, timberAccents, toggleAccent, timberSizes, setTimberSize, mantel, setMantel, hearth, setHearth, kitchenLayout,
     countertopType, setCountertopType, timberType, setTimberType, timberTone, setTimberTone,
     location, setLocation, locations, clientName, setClientName, clientEmail, setClientEmail, phone, setPhone,
     photo, setPhoto, photoError, photoWarning, fitNote, onKeepSelections, onFitToBudget, fileInputRef, handlePhotoSelect, handleDrop, notes, setNotes, ceiling, setCeiling, stoneStyle, setStoneStyle, hearthKind, setHearthKind,
@@ -115,7 +114,8 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
   const accentChoices = indoor ? INDOOR_TIMBER_ACCENTS : TIMBER_ACCENTS;
   const budgets = comfortBudgetsFor(setting);
   const featureLimits = featureLimitState(projects.length, craftMode === 'harmony' ? timberAccents.length : 0);
-  const done = [Boolean(photo), projects.length > 0, true, canGenerate];
+  // Later steps only light up once a photo is in, so the bar never runs ahead of the client.
+  const done = [Boolean(photo), Boolean(photo) && projects.length > 0, Boolean(photo) && projects.length > 0, canGenerate];
 
   return (
     <>
@@ -326,9 +326,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
       )}
       {projects.some((project) => project.job === 'outdoor_kitchen') && (
         <Section title="Kitchen details" icon={<Hammer size={14} className="text-amber-500" />}>
-          <select value={kitchenLayout} onChange={(e) => setKitchenLayout(e.target.value as KitchenLayout)} className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm">
-            {KITCHEN_LAYOUT_OPTIONS.map((opt) => <option key={opt.label}>{opt.label}</option>)}
-          </select>
+          <p className="text-xs text-stone-300">Layout: {kitchenLayout}. Change the kitchen size above to change the layout.</p>
           <select value={countertopType} onChange={(e) => setCountertopType(e.target.value as CountertopType)} className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm">
             {COUNTERTOP_OPTIONS.map((opt) => <option key={opt.label}>{opt.label}</option>)}
           </select>
@@ -395,7 +393,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
       </Section>
 
       <div className="grid grid-cols-3 gap-2">
-        <Trust label="Victoria & Vancouver" />
+        <Trust label="Vancouver Island" />
         <Trust label="A local mason" />
         <Trust label="Your photo stays with the brief" />
       </div>

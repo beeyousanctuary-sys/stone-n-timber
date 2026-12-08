@@ -1,8 +1,7 @@
-// Server-built design prompt. The edge function owns this text.
-// The browser sends the same fields and may attach a copy for a function
-// that has not been redeployed yet.
+// Server-built design prompt. The edge function owns this text; the browser
+// only sends the selected pieces, sizes, and palette.
 
-import { paletteIsWarm, paletteLook, resolveStoneColour } from "./stoneColour.ts";
+import { paletteIsWarm, paletteLook, resolveStoneColour, stoneColourForPalette } from "./stoneColour.ts";
 import { notesSpecifyStepPlacement } from "./stepPlacement.ts";
 
 export type PromptCraftMode = "stone" | "harmony" | "timber";
@@ -13,7 +12,14 @@ export interface PromptPiece {
   sqft: number;
   stoneLabel: string;
   colour: string;
+  /** Form job id (patio, pathway, house_veneer…). Preferred over the label for matching. */
+  job?: string;
+  /** Size band picked on the form: s, m, l, or custom. */
+  band?: string;
   stepCount?: number;
+  lengthFt?: number;
+  heightFt?: number;
+  linearFt?: number;
 }
 
 export interface ConceptPromptInput {
@@ -35,6 +41,7 @@ export interface ConceptPromptInput {
   notes: string;
   palette?: string;
   extraMaterials?: string;
+  kitchenLayout?: string;
   coverage?: string;
   ceiling?: string;
   indoorStyle?: string;
@@ -42,6 +49,8 @@ export interface ConceptPromptInput {
   mantelStyle?: string;
   firebox?: string;
   existingFire?: boolean;
+  mantelType?: string;
+  hearthType?: string;
 }
 
 const ACCENT_LABEL: Record<string, string> = {
@@ -53,26 +62,241 @@ const ACCENT_LABEL: Record<string, string> = {
   timber_mantel: "timber mantel",
 };
 
+/** One shared shape rule for every outdoor flagstone surface. */
+export const FLAGSTONE_SHAPE_RULE =
+  "SHAPE: irregular, random puzzle-shaped natural flagstone pieces fitted together with varied joints; never square or rectangular tiles, pavers or a grid.";
+
+/** The fire pit is always masonry. Round unless the homeowner asked for another shape. */
+export type FirePitShape = "round" | "square";
+export const DEFAULT_FIRE_PIT_SHAPE: FirePitShape = "round";
+
+export function firePitShape(notes: string | undefined): FirePitShape {
+  return /\b(square|rectangular)\b[^.]{0,30}\bfire ?pit\b|\bfire ?pit\b[^.]{0,30}\b(square|rectangular)\b/i.test(notes ?? "") ? "square" : DEFAULT_FIRE_PIT_SHAPE;
+}
+
+export function firePitRule(notes: string | undefined): string {
+  const shape = firePitShape(notes);
+  return `FIRE PIT: a stone-built ${shape} fire pit made by a mason: natural stone or flagstone walls about 16 inches tall and about 4 feet across the outside, with a flat stone cap on top. Never a metal, steel or wire bowl, a fire ring kit, a gas table, or a portable pit.`;
+}
+
+export const GENERIC_SCALE_RULE =
+  "SCALE: Estimate real size from things already in this photo: a door is about 7 feet tall and 3 feet wide, a window about 3 to 4 feet wide, a fence board or panel about 6 feet tall, a patio chair about 2 feet wide. Size every new piece against those cues. Do not cover all the ground you can see.";
+
 function dollars(n: number): string {
   const rounded = Math.round(n).toString();
   return `$${rounded.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}`;
 }
 
-function footprintSentence(sqft: number, label: string): string {
-  if (/path/i.test(label)) {
-    const length = Math.max(6, Math.round(Math.max(1, sqft) / 4));
-    return `${sqft} square feet is a separate walk 4 feet wide and ${length} feet long, within 3 to 4 feet wide. Lawn or planting shows on both long sides. It starts at the house, deck, or entry and stops at the patio or the fire pit. It is not a line to the back fence.`;
-  }
-  const side = Math.max(4, Math.round(Math.sqrt(Math.max(sqft, 1))));
-  return `${sqft} square feet is about ${side} by ${side} feet. That is a portion of the yard, not the whole enclosure.`;
+// ---------- Piece kinds: matched on the job id or a whole label, never a loose word ----------
+
+export type PieceKind = "patio" | "path" | "wall" | "steps" | "firepit" | "beds" | "kitchen" | "fireplace" | "veneer" | "other";
+
+const JOB_KIND: Record<string, PieceKind> = {
+  patio: "patio",
+  pathway: "path",
+  retaining_wall: "wall",
+  stone_steps: "steps",
+  firepit: "firepit",
+  garden_beds: "beds",
+  outdoor_kitchen: "kitchen",
+  fireplace: "fireplace",
+  house_veneer: "veneer",
+};
+
+export function kindOf(piece: { label: string; job?: string }): PieceKind {
+  if (piece.job && JOB_KIND[piece.job]) return JOB_KIND[piece.job];
+  const label = piece.label.toLowerCase();
+  if (/\bveneer\b/.test(label)) return "veneer";
+  if (/\bfireplace\b/.test(label)) return "fireplace";
+  if (/\bfire ?pit\b/.test(label)) return "firepit";
+  if (/\bkitchen\b/.test(label)) return "kitchen";
+  if (/\bretaining wall\b/.test(label) || /^(stone |low )?wall$/.test(label)) return "wall";
+  if (/\bpath(way)?\b|\bwalkway\b/.test(label)) return "path";
+  if (/\bsteps?\b|\bstairs?\b/.test(label)) return "steps";
+  if (/\bgarden beds?\b|\bbeds?\b/.test(label)) return "beds";
+  if (/\bpatio\b/.test(label)) return "patio";
+  return "other";
 }
+
+function hasKind(pieces: { label: string; job?: string }[], kind: PieceKind): boolean {
+  return pieces.some((piece) => kindOf(piece) === kind);
+}
+
+const FEATURE_NAME: Record<PieceKind, string> = {
+  patio: "the stone patio",
+  path: "the stone pathway",
+  wall: "the low stone retaining wall",
+  steps: "stone steps (2 to 3 visible treads and risers)",
+  firepit: "the stone fire pit",
+  beds: "the stone garden beds",
+  kitchen: "the outdoor kitchen island",
+  fireplace: "the outdoor fireplace",
+  veneer: "the stone veneer on the named section of the house",
+  other: "the listed stone piece",
+};
+
+const UNREQUESTED_NAME: Record<Exclude<PieceKind, "other">, string> = {
+  patio: "a stone patio or paved area",
+  path: "a stone pathway",
+  wall: "a retaining wall",
+  steps: "stone steps",
+  firepit: "a fire pit",
+  beds: "stone garden beds",
+  kitchen: "an outdoor kitchen",
+  fireplace: "an outdoor fireplace",
+  veneer: "stone veneer on the house",
+};
+
+const OUTDOOR_ACCENTS = ["pergola", "gazebo", "privacy_screen", "timber_steps", "timber_bench"];
+
+// ---------- Sizes: the same dimensions the form and the estimate show ----------
+
+type Band = "small" | "medium" | "large";
+
+const PATIO_DIMENSIONS: Record<number, [number, number]> = { 120: [10, 12], 250: [15, 17], 450: [18, 25] };
+const PATIO_USE: Record<Band, string> = {
+  small: "room for a bistro table and two chairs",
+  medium: "room for a dining table for six",
+  large: "room for a dining table plus a lounge set",
+};
+
+function bandOf(piece: PromptPiece, small: number, medium: number): Band {
+  if (piece.band === "s") return "small";
+  if (piece.band === "m") return "medium";
+  if (piece.band === "l") return "large";
+  const sqft = piece.sqft || 0;
+  return sqft <= small ? "small" : sqft <= medium ? "medium" : "large";
+}
+
+function patioDimensions(sqft: number): [number, number] {
+  const known = PATIO_DIMENSIONS[Math.round(sqft)];
+  if (known) return known;
+  const width = Math.max(4, Math.round(Math.sqrt(Math.max(sqft, 16) * 0.75)));
+  return [width, Math.max(width, Math.round(sqft / width))];
+}
+
+function wallDimensions(piece: PromptPiece): [number, number] {
+  if (piece.lengthFt && piece.heightFt) return [Math.round(piece.lengthFt), Math.round(piece.heightFt)];
+  const known: Record<number, [number, number]> = { 24: [12, 2], 60: [20, 3], 120: [30, 4] };
+  const sqft = Math.round(piece.sqft || 60);
+  return known[sqft] ?? [Math.max(4, Math.round(sqft / 3)), 3];
+}
+
+export function kitchenLengthFt(piece: PromptPiece): number {
+  if (piece.lengthFt) return Math.round(piece.lengthFt);
+  return Math.max(4, Math.round((piece.sqft || 44) / 5.5));
+}
+
+function kitchenIsL(piece: PromptPiece, layout: string | undefined): boolean {
+  return kitchenLengthFt(piece) >= 12 || /l-shaped|l shaped|bar seating/i.test(layout ?? "");
+}
+
+function kitchenShape(piece: PromptPiece, layout: string | undefined): string {
+  const length = kitchenLengthFt(piece);
+  if (kitchenIsL(piece, layout)) {
+    return "an L-shaped stone kitchen: a main run about 12 feet long (about six patio chairs wide) plus a return about 6 feet long, with a grill opening and bar seating along the outside of the L";
+  }
+  if (length <= 6) {
+    return `a compact straight stone island about ${length} feet long, about three patio chairs wide, with one grill opening and a short counter. No return, no L-shape, no bar seating`;
+  }
+  if (length <= 8) {
+    return `a straight stone island about ${length} feet long, about four patio chairs wide, with a grill opening and counter space on both sides of the grill. No L-shape`;
+  }
+  return `a long straight stone island about ${length} feet long, about ${Math.round(length / 2)} patio chairs wide, with a grill opening and long counters. No L-shape`;
+}
+
+function fireplaceDimensions(sqft: number): [number, number] {
+  const height = Math.max(5, Math.round(Math.sqrt(Math.max(sqft, 20) * 1.6)));
+  return [Math.max(3, Math.round(sqft / height)), height];
+}
+
+function firePadAcross(sqft: number): number {
+  return Math.max(5, Math.round(Math.sqrt((Math.max(sqft, 20) * 4) / Math.PI)));
+}
+
+/** Size words for the image prompt and the matching expectation for the checker. */
+function sizeOf(piece: PromptPiece, input: ConceptPromptInput, pieces: PromptPiece[]): { prompt: string; check: string } {
+  const sqft = Math.max(1, Math.round(piece.sqft || 0));
+  switch (kindOf(piece)) {
+    case "patio": {
+      const band = bandOf(piece, 150, 320);
+      const [w, l] = patioDimensions(sqft);
+      return {
+        prompt: `${band.toUpperCase()} patio, about ${w} by ${l} feet (${sqft} sq ft), ${PATIO_USE[band]}. That is about ${Math.round(w / 2)} by ${Math.round(l / 2)} patio chairs, a portion of the yard, not the whole enclosure`,
+        check: `patio about ${w} by ${l} ft (${band}, ${PATIO_USE[band]})`,
+      };
+    }
+    case "path": {
+      const length = Math.max(6, Math.round(sqft / 4));
+      return {
+        prompt: `one walk about 4 feet wide and ${length} feet long (${sqft} sq ft), never wider than 4 feet, with lawn or planting on both long sides`,
+        check: `pathway about 4 ft wide and ${length} ft long`,
+      };
+    }
+    case "wall": {
+      const [length, height] = wallDimensions(piece);
+      return {
+        prompt: `one low wall about ${length} feet long and ${height} feet tall`,
+        check: `retaining wall about ${length} ft long and ${height} ft tall`,
+      };
+    }
+    case "steps": {
+      const count = piece.stepCount || Math.max(2, Math.round(sqft / 8));
+      return {
+        prompt: `a short flight of about ${count} steps, about 4 feet wide`,
+        check: `steps about 4 ft wide`,
+      };
+    }
+    case "firepit": {
+      if (hasKind(pieces, "patio")) {
+        return { prompt: "the pit is about 4 feet across, set on the patio", check: "fire pit about 4 ft across" };
+      }
+      const across = firePadAcross(sqft);
+      return {
+        prompt: `the pit is about 4 feet across, centred on its own round flagstone pad about ${across} feet across (${sqft} sq ft)`,
+        check: `fire pit about 4 ft across on a pad about ${across} ft across`,
+      };
+    }
+    case "beds": {
+      const linear = Math.round(piece.linearFt || sqft / 1.5);
+      return {
+        prompt: `about ${linear} linear feet of stone bed wall, about 18 inches tall`,
+        check: `about ${linear} linear ft of low bed wall`,
+      };
+    }
+    case "kitchen": {
+      return {
+        prompt: kitchenShape(piece, input.kitchenLayout),
+        check: kitchenIsL(piece, input.kitchenLayout) ? "L-shaped kitchen, main run about 12 ft" : `straight island about ${kitchenLengthFt(piece)} ft long, no L-shape`,
+      };
+    }
+    case "fireplace": {
+      const [w, h] = fireplaceDimensions(sqft);
+      return { prompt: `one fireplace about ${w} feet wide and ${h} feet tall`, check: `fireplace about ${w} ft wide and ${h} ft tall` };
+    }
+    case "veneer":
+      return { prompt: `about ${sqft} square feet of thin stone veneer`, check: `about ${sqft} sq ft of veneer` };
+    default:
+      return { prompt: `about ${sqft} square feet`, check: `about ${sqft} sq ft` };
+  }
+}
+
+function isFlagstoneSurface(piece: PromptPiece, pieces: PromptPiece[]): boolean {
+  const kind = kindOf(piece);
+  if (kind === "patio" || kind === "path") return true;
+  if (kind === "firepit") return !hasKind(pieces, "patio");
+  if (kind === "steps") return /flagstone/i.test(piece.stoneLabel);
+  return false;
+}
+
+// ---------- Timber ----------
 
 function outdoorWood(input: ConceptPromptInput): string {
   const species = (input.timberType || "Western red cedar").replace(/live-edge\s+/gi, "").replace(/\s+/g, " ").trim() || "Western red cedar";
   return `${species}, finished ${input.timberTone || "natural cedar"}`;
 }
 
-function sizeOf(input: ConceptPromptInput, accent: string): { widthFt?: number; lengthFt?: number; heightFt?: number; count?: number } | undefined {
+function sizeOfAccent(input: ConceptPromptInput, accent: string): { widthFt?: number; lengthFt?: number; heightFt?: number; count?: number } | undefined {
   return input.timberSizes?.[accent];
 }
 
@@ -81,139 +305,142 @@ function areaPhrase(size: { widthFt?: number; lengthFt?: number } | undefined): 
   return `approximately ${size.widthFt} by ${size.lengthFt} feet`;
 }
 
+const STEP_SPOT = "at the most logical entry or grade change in the photo, such as down from a door, deck, porch, or stoop, or across a slope";
+
 function accentLines(input: ConceptPromptInput): string {
   const wood = outdoorWood(input);
   const lines: string[] = [];
   for (const accent of input.timberAccents) {
-    const size = sizeOf(input, accent);
+    const size = sizeOfAccent(input, accent);
     if (accent === "pergola") {
       const phrase = areaPhrase(size);
       const named = phrase ? `cedar pergola, ${phrase}` : "pergola";
-      lines.push(
-        `A ${named} in ${wood}: posts, beams, and an open slatted roof. Sky must show between the rafters. It is not a gazebo and it has no solid roof. The posts stand on the new stone, not on bare soil. It has to be obvious in the frame. Do not roof the whole yard.`,
-      );
+      lines.push(`A ${named} in ${wood}: posts, beams, and an open slatted roof with sky showing between the rafters. No solid roof. The posts stand on the new stone, not on bare soil.`);
     } else if (accent === "gazebo") {
       const phrase = areaPhrase(size);
       const named = phrase ? `cedar gazebo, ${phrase}` : "gazebo";
-      lines.push(
-        `A modest ${named} in ${wood}: a pavilion with a solid roof you cannot see the sky through. It is not a pergola and it does not have an open slatted roof. It sits on the new stone, not on bare soil. It has to be clearly visible, at a normal backyard size.`,
-      );
+      lines.push(`A modest ${named} in ${wood}: a pavilion with a solid roof you cannot see the sky through, not an open slatted roof like a pergola. It sits on the new stone, not on bare soil, at a normal backyard size.`);
     } else if (accent === "privacy_screen") {
       const phrase = size?.lengthFt
         ? (size.heightFt
           ? `approximately ${size.lengthFt} feet long and ${size.heightFt} feet tall`
           : `approximately ${size.lengthFt} feet long`)
         : `about ${input.privacyScreenLf} feet long and about 6 feet tall`;
-      lines.push(
-        `A cedar privacy screen, ${phrase}, in ${wood}, along one edge of the stone. It has to be clearly visible. Leave the existing fence in place unless the notes say to replace it.`,
-      );
+      lines.push(`A freestanding cedar privacy screen, ${phrase}, in ${wood}: horizontal cedar slats between posts, standing upright beside the new stone and fully inside the frame so it is easy to see. It is new, separate from the existing fence, which stays as it is.`);
     } else if (accent === "timber_steps") {
       const count = size?.count || input.timberStepCount;
-      const named = size?.count ? `cedar steps, approximately ${count} steps` : `${count} steps`;
-      lines.push(
-        `A short run of ${named} in ${wood}, only at a real grade change or a logical entry, connecting to the stone. Never place them on top of or in the middle of the patio. If no sensible spot is visible and the notes do not say where they go, omit them from the picture. Do not build a grand staircase.`,
-      );
+      lines.push(`A short run of cedar steps, approximately ${count} steps, in ${wood}, with visible treads and risers, ${STEP_SPOT}, connecting to the stone. Never on top of or in the middle of the patio. Leave them out only when the photo has no door, deck, porch, stoop, or slope at all. Not a grand staircase.`);
     } else if (accent === "timber_bench") {
       const named = size?.lengthFt ? `cedar bench, approximately ${size.lengthFt} feet long` : "bench";
-      lines.push(
-        `A ${named} in ${wood}, clearly visible, facing the fire pit when there is one, otherwise facing the view. If a patio is listed, set the bench on that patio. If not, set it on the existing ground. Do not block a door or a gate. Do not add a stone plinth, knee wall, paved pad, or any other stone structure under or around the bench. Any footing is hidden and is not new stonework.`,
-      );
+      lines.push(`A ${named} in ${wood}, facing the fire pit when there is one, otherwise facing the view. It sits on the listed patio, or on the existing ground when there is no patio. No stone plinth, knee wall, or paved pad under or around it.`);
     } else {
-      lines.push(`A clearly visible ${ACCENT_LABEL[accent] ?? accent} in ${wood}, built with the stone.`);
+      lines.push(`A ${ACCENT_LABEL[accent] ?? accent} in ${wood}, built with the stone.`);
     }
   }
   return lines.map((line) => `- ${line}`).join("\n");
 }
 
-function hasPiece(pieces: { label: string }[], pattern: RegExp): boolean {
-  return pieces.some((piece) => pattern.test(piece.label));
+// ---------- Layout ----------
+
+/** What a pathway may lead to: only pieces the homeowner actually picked. */
+export function pathDestinations(input: ConceptPromptInput, pieces: PromptPiece[]): string[] {
+  const found: string[] = [];
+  if (hasKind(pieces, "patio")) found.push("the patio");
+  if (hasKind(pieces, "firepit")) found.push("the fire pit");
+  if (hasKind(pieces, "kitchen")) found.push("the outdoor kitchen");
+  if (hasKind(pieces, "fireplace")) found.push("the outdoor fireplace");
+  if (input.timberAccents.includes("gazebo") && !hasKind(pieces, "patio")) found.push("the gazebo");
+  return found;
 }
 
-function placement(label: string, pieces: { label: string }[], notes = ""): string {
-  const key = label.toLowerCase();
-  if (key.includes("veneer")) {
-    if (key.includes("chimney") || key.includes("column")) {
-      return "Apply thin stone veneer ONLY to the chimney, or to the columns and posts already in the photo. Do not cover the house walls, windows, doors, roof, or the rest of the siding. Do not clad the whole façade.";
-    }
-    if (key.includes("wainscot") || key.includes("trim") || key.includes("bottom")) {
-      return "Apply thin stone veneer ONLY as a low band along the base of the house, about waist height or lower. Do not cover the windows, doors, roof, or the siding above that band. Do not clad the whole wall or façade.";
-    }
-    return "Apply thin stone veneer ONLY to one accent section or the entry, a single portion of the wall. Do not cover the whole house wall or façade. Leave the windows, doors, roof, and the siding elsewhere unchanged.";
-  }
-  if (key.includes("pathway") || key.includes("path")) {
-    return "Lay a walkway about 4 feet wide, and no wider than 4 feet, with lawn or planting on both long sides so it stays separate from the patio. It MUST start at the house, the deck, the back door, the back steps, or a visible gate (the near edge of the photo, where the camera is standing) and lead to the patio and the fire pit. It never dead-ends at a fence, a property line, a blank wall, a lawn, or nothing. Do not run it straight to the neighbour's fence. A fence is a destination only when a gate is already visible there. Do not widen it into a patio, and do not add extra paving where it meets a patio.";
-  }
-  if (key.includes("wall")) {
-    return "Build one low stone wall along the slope or the fence. Keep it under about 4 feet tall. Do not terrace the whole yard.";
-  }
-  if (key.includes("step")) {
-    if (notesSpecifyStepPlacement(notes)) {
-      return "Follow the homeowner notes for where to place this flight (treads and risers, about 4 feet wide). The flight should meet the edge of the patio or the landing, not sit on the paving. NEVER stack steps on top of the patio or in the middle of the patio surface.";
-    }
-    return "Place stone steps ONLY at a real grade change or a logical entry: from a house door, deck, or stoop down to the patio or yard. The flight should meet the edge of the patio or the landing, not sit on the paving. NEVER stack steps on top of the patio or in the middle of the patio surface. If the yard is flat and there is no door, deck, or other sensible change in level, omit the steps from the picture rather than inventing a flight that does not fit.";
-  }
-  if (key.includes("fireplace")) {
-    return "Build one outdoor fireplace against the house or the fence. Do not clad an entire wall unless the square footage needs it.";
-  }
-  if (key.includes("fire")) {
-    if (hasPiece(pieces, /patio/i)) {
-      return "Build one stone fire pit on the patio, about 3 metres clear of the house, fences, and trees, and reachable from the path. Do not put it on the pathway. Do not add a separate stone apron or pad. The patio is the base.";
-    }
-    return "There is no patio. Build one stone fire pit and a surround pad of the requested size as its paved base. Leave the ground beyond that pad bare.";
-  }
-  if (key.includes("garden") || key.includes("bed")) {
-    return "Build stone-edged beds along the fence or the house. Do not pave the ground between them.";
-  }
-  if (key.includes("kitchen")) {
-    return "Build one outdoor kitchen against the house wall or the fence. Do not place it in the middle of the yard.";
-  }
-  return "Lay the patio against the house or the main exit, such as the back door or the back steps. Do not float it in the middle of the lawn and do not push it against the neighbour's fence. It is one pad of the named size, not wall-to-wall across the yard.";
+function joinList(items: string[], word = "and"): string {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} ${word} ${items[items.length - 1]}`;
 }
 
-function layoutRules(input: ConceptPromptInput, pieces: { label: string }[]): string {
-  const notesFirst = input.notes.trim()
-    ? "Homeowner notes may change the arrangement only when they still leave a walkable path. They never send a path into a fence, a property line, or a blank wall unless they name a gate that is visible in the photo."
-    : "There are no homeowner notes to override this layout.";
+function pathRule(input: ConceptPromptInput, pieces: PromptPiece[]): string {
+  const destinations = pathDestinations(input, pieces);
+  const start = "It starts at the house door, the deck, the back steps, or a visible gate";
+  return destinations.length > 0
+    ? `PATH: one walk about 4 feet wide with lawn or planting on both long sides. ${start} and ends at ${joinList(destinations)}. It never dead-ends at a fence, a wall, or empty lawn, and it is not widened into a patio.`
+    : `PATH: one walk about 4 feet wide with lawn or planting on both long sides. ${start} and runs naturally across the lawn to a sensible spot already in the photo, such as a side gate, a shed door, or a side yard. Do not add a patio, a fire pit, or any other feature for it to lead to, and do not aim it straight at the back fence.`;
+}
+
+function stepRule(notes: string): string {
+  return notesSpecifyStepPlacement(notes)
+    ? "STEPS: Follow the homeowner notes for where the steps go, with 2 to 3 visible treads and risers. Never stack them on top of or in the middle of the patio."
+    : `STEPS: Draw 2 to 3 stone steps ${STEP_SPOT}, meeting the edge of the paving. Never on top of or in the middle of the patio. Leave them out only when the photo has no door, deck, porch, stoop, or slope at all; they stay in the estimate.`;
+}
+
+function layoutRules(input: ConceptPromptInput, pieces: PromptPiece[]): string {
   const lines = [
-    "HARD LAYOUT CONSTRAINTS — follow these before any other instruction:",
-    "The camera is at the house, deck, or entry. That near edge is where people enter the yard. The wood fence across the back is the neighbour's boundary, not a destination.",
-    "Arrange the pieces so someone can walk through the yard naturally. Keep existing trees and features. Do not block a door or a gate.",
-    notesFirst,
-    hasPiece(pieces, /patio/i)
-      ? "The patio sits adjacent to the house or the main exit, in the foreground, not against the back fence and not floating in the middle of the lawn."
-      : "Do not add a patio unless one is listed.",
+    "HARD LAYOUT RULES — follow these first:",
+    "The camera stands at the house, deck, or entry; people enter the yard from that near edge. The fence across the back is the neighbour's boundary, not a destination.",
+    "Keep existing trees and features. Do not block a door or a gate.",
+    input.notes.trim()
+      ? "Homeowner notes may change the arrangement, but never send a path into a fence or blank wall unless they name a gate visible in the photo."
+      : "",
+    hasKind(pieces, "patio")
+      ? "The patio sits against the house or the main exit in the foreground, not against the back fence and not floating in the lawn."
+      : "Do not add a patio.",
   ];
-  if (hasPiece(pieces, /step/i)) {
-    if (notesSpecifyStepPlacement(input.notes)) {
-      lines.push("STEPS: Follow the homeowner notes for where to place the steps. Still never stack them on top of or in the middle of the patio.");
-    } else {
-      lines.push("STEPS: Draw 2 to 3 stone steps only where there is a real grade change or a logical entry (door, deck, or stoop down to the patio or yard). Never place them on top of or in the middle of the patio. If no sensible spot is visible in the photo, omit the steps from the picture. They remain in the estimate.");
-    }
+  if (hasKind(pieces, "path")) lines.push(pathRule(input, pieces));
+  if (hasKind(pieces, "steps")) lines.push(stepRule(input.notes));
+  if (hasKind(pieces, "veneer")) {
+    lines.push("Stone veneer covers only the named section of the house. Never clad the whole wall or façade, and do not pave the yard for it.");
   }
-  if (hasPiece(pieces, /veneer/i)) {
-    lines.push("Stone veneer covers only the named section of the house. Never clad the whole wall or façade. Leave the windows, doors, roof, and the siding outside that section unchanged. Do not pave the yard for the veneer.");
+  if (hasKind(pieces, "firepit")) {
+    lines.push(hasKind(pieces, "patio")
+      ? "The fire pit sits on the patio, about 10 feet clear of the house, fences, and trees."
+      : "The fire pit sits on its own round pad in the lawn, about 10 feet clear of the house, fences, and trees.");
   }
-  if (hasPiece(pieces, /path/i)) {
-    lines.push("A pathway must connect meaningful points. It is about 4 feet wide with lawn on both long sides. It starts at the house door, the deck, the back steps, or a visible gate and leads to the patio and the fire pit. It never dead-ends at a fence, a property line, a blank wall, a lawn, or nothing. Do not aim it at the back fence.");
-  }
-  if (pieces.some((piece) => /fire/i.test(piece.label) && !/fireplace/i.test(piece.label))) {
-    lines.push("The fire pit sits on the patio, about 3 metres clear of the house, fences, and trees, and someone can reach it from the path without crossing a fence.");
-  }
-  if (input.timberAccents.includes("timber_bench")) {
-    lines.push("Benches face the fire pit or the view, and they do not block a door or a gate.");
-  }
-  lines.push("Keep every piece at the square footage named below. Do not stretch a small path or patio across the whole yard, and do not extend a path to the fence to fill the frame.");
-  return lines.join("\n");
+  if (input.timberAccents.includes("timber_bench")) lines.push("Benches face the fire pit or the view and do not block a door or a gate.");
+  lines.push("Keep every piece at the size given below. Do not stretch any piece across the whole yard or extend it to fill the frame.");
+  return lines.filter(Boolean).join("\n");
 }
 
-function layoutRepeat(pieces: { label: string }[]): string {
-  if (hasPiece(pieces, /veneer/i) && !hasPiece(pieces, /path/i) && !hasPiece(pieces, /patio/i)) {
-    return "FINAL LAYOUT CHECK: Veneer stays on the named section of the house only. The rest of the wall, the windows, doors, roof, and siding match the original photo. Do not clad the whole façade.";
+function placement(piece: PromptPiece, pieces: PromptPiece[], input: ConceptPromptInput): string {
+  const key = piece.label.toLowerCase();
+  switch (kindOf(piece)) {
+    case "veneer":
+      if (key.includes("chimney") || key.includes("column")) {
+        return "Apply thin stone veneer ONLY to the chimney, or to the columns and posts already in the photo. Leave the walls, windows, doors, roof, and other siding unchanged.";
+      }
+      if (key.includes("wainscot") || key.includes("trim") || key.includes("bottom")) {
+        return "Apply thin stone veneer ONLY as a low band along the base of the house, about waist height or lower. Leave the windows, doors, roof, and siding above that band unchanged.";
+      }
+      return "Apply thin stone veneer ONLY to one accent section or the entry, a single portion of the wall. Leave the windows, doors, roof, and the siding elsewhere unchanged.";
+    case "wall":
+      return "Place it along a slope, a garden edge, or the side of the yard, holding back soil. One single wall, not terraces.";
+    case "steps":
+      return "See the STEPS rule above.";
+    case "firepit":
+      return hasKind(pieces, "patio")
+        ? `${firePitRule(input.notes)} The patio is its base; do not pave a separate pad around it.`
+        : `${firePitRule(input.notes)} Leave the ground beyond its pad as lawn.`;
+    case "beds":
+      return "Stone-edged beds along the fence or the house. Do not pave between them.";
+    case "kitchen":
+      return "Against the house wall or the fence, not in the middle of the yard. Appliance openings only, no extra structures.";
+    case "fireplace":
+      return "One outdoor stone fireplace against the house or the fence.";
+    case "path":
+      return "Follow the PATH rule above.";
+    default:
+      return "";
   }
-  if (!hasPiece(pieces, /path/i)) {
-    return "FINAL LAYOUT CHECK: The patio stays against the house or the main exit. Do not push the work to the back fence.";
+}
+
+function layoutRepeat(input: ConceptPromptInput, pieces: PromptPiece[]): string {
+  if (hasKind(pieces, "path")) {
+    const destinations = pathDestinations(input, pieces);
+    return `FINAL CHECK: The path starts at the house, deck, or a gate and ends at ${destinations.length ? joinList(destinations) : "a sensible spot already in the photo"}, not at the back fence.`;
   }
-  return "FINAL LAYOUT CHECK: The path starts at the house, deck, or entry and ends at the patio and the fire pit. If the path ends at a fence, a property line, or a blank wall with no gate, the image is wrong and must be redone. Do not run the path straight to the neighbour's fence.";
+  if (hasKind(pieces, "veneer") && !hasKind(pieces, "patio")) {
+    return "FINAL CHECK: Veneer stays on the named section of the house only. The rest of the house matches the original photo.";
+  }
+  if (hasKind(pieces, "patio")) return "FINAL CHECK: The patio stays against the house or the main exit, at the size given.";
+  return "";
 }
 
 function piecesOf(input: ConceptPromptInput): PromptPiece[] {
@@ -229,18 +456,18 @@ function piecesOf(input: ConceptPromptInput): PromptPiece[] {
 /** Steps that "match the flagstone" take the colour of the paving they sit beside. A palette with override replaces the catalogue stone colour. */
 function resolvedPieces(input: ConceptPromptInput): (PromptPiece & { family: string })[] {
   const base = piecesOf(input);
-  const paving = base.find((piece) => /patio|path/i.test(piece.label) && !/step/i.test(piece.label));
+  const paving = base.find((piece) => kindOf(piece) === "patio" || kindOf(piece) === "path");
   const look = paletteLook(input.palette);
   return base.map((piece) => {
     if (piece.stoneLabel === "Match the flagstone" && paving) {
-      const resolved = resolveStoneColour(paving.stoneLabel, paving.colour);
+      const resolved = stoneColourForPalette(paving.stoneLabel, input.palette, paving.colour);
       const colour = look?.override ? look.colour : resolved.prompt;
       const display = look?.override
         ? `${paletteMaterialName(input.palette, paving.stoneLabel)} (same stone as the ${paving.label})`
         : `${paving.stoneLabel} (same flagstone as the ${paving.label})`;
       return { ...piece, stoneLabel: display, colour, family: look?.override ? familyFromPalette(input.palette, resolved.family) : resolved.family };
     }
-    const resolved = resolveStoneColour(piece.stoneLabel, piece.colour);
+    const resolved = stoneColourForPalette(piece.stoneLabel, input.palette, piece.colour);
     if (look?.override) {
       return { ...piece, stoneLabel: paletteMaterialName(input.palette, piece.stoneLabel), colour: look.colour, family: familyFromPalette(input.palette, resolved.family) };
     }
@@ -335,102 +562,94 @@ export function buildConceptPrompt(input: ConceptPromptInput): string {
   const warm = look?.override ? false : paletteIsWarm(input.palette) || (pieces.some((piece) => piece.family === "warm") && !pieces.some((piece) => piece.family === "dark"));
   const stoneOnly = input.timberAccents.length === 0;
   const accentBlock = stoneOnly
-    ? "TIMBER: Do not add a pergola, gazebo, deck, cedar screen, timber stairs, or timber bench. This project is stone only."
-    : `TIMBER ACCENTS — each of these must be clearly visible. Do not replace the listed stone with timber, and do not add stone that is not listed.\nREQUIRED TIMBER: ${input.timberAccents.map((accent) => ACCENT_LABEL[accent] ?? accent).join(", ")}.\n${accentLines(input)}`;
+    ? "TIMBER: None. Do not add a pergola, gazebo, deck, cedar screen, timber steps, or timber bench."
+    : `TIMBER — each of these must be clearly visible. Do not replace the listed stone with timber.\nREQUIRED TIMBER: ${input.timberAccents.map((accent) => ACCENT_LABEL[accent] ?? accent).join(", ")}.\n${accentLines(input)}`;
 
+  const anyFlagstone = pieces.some((piece) => isFlagstoneSurface(piece, pieces));
   const scopeLines = pieces.map((piece) => {
-    const sqft = Math.max(1, Math.round(piece.sqft || 0));
-    const fireOnPatio = /fire/i.test(piece.label) && !/fireplace/i.test(piece.label) && hasPiece(pieces, /patio/i);
-    const veneer = /veneer/i.test(piece.label);
-    const description = fireOnPatio
-      ? `- ${piece.label}: one masonry fire pit in ${piece.stoneLabel}, set on the patio. Do not pave a separate pad around it. ${placement(piece.label, pieces, input.notes)}`
-      : veneer
-        ? `- ${piece.label}: about ${sqft} square feet of thin stone veneer in ${piece.stoneLabel}. This is cladding on the house, not a patio. ${placement(piece.label, pieces, input.notes)}`
-        : /step/i.test(piece.label)
-          ? `- ${piece.label}: a short flight of steps (about ${sqft} square feet of treads and risers is estimated) in ${piece.stoneLabel}. ${notesSpecifyStepPlacement(input.notes) ? "Show at least 2 to 3 steps clearly in the place the notes describe." : "Show 2 to 3 steps only if a sensible entry or grade change is visible."} ${placement(piece.label, pieces, input.notes)}`
-          : `- ${piece.label}: about ${sqft} square feet in ${piece.stoneLabel}. ${footprintSentence(sqft, piece.label)} ${placement(piece.label, pieces, input.notes)}`;
+    const size = sizeOf(piece, input, pieces).prompt;
+    const where = placement(piece, pieces, input);
+    const shape = isFlagstoneSurface(piece, pieces) ? "Lay it to the SHAPE rule." : "";
     const lock = look?.override
-      ? `COLOUR LOCK: The ${piece.label} must show ${piece.colour} Every stone in this piece follows that palette, not a single catalogue stone colour.`
+      ? `COLOUR LOCK: ${piece.colour} Every stone in this piece follows that palette.`
       : piece.family === "dark" && !warm
-      ? `COLOUR LOCK: The ${piece.label} is ${piece.stoneLabel}. Every stone in this piece is ${piece.colour}. If that colour is dark charcoal or nearly black, keep it dark charcoal, almost black. Do not lighten it to a medium grey or a pale grey.`
-      : warm
-        ? `COLOUR LOCK: The ${piece.label} is ${piece.stoneLabel}. Every stone in this piece is ${piece.colour}. No dark grey, charcoal, or black stone on this piece.`
-        : `COLOUR LOCK: The ${piece.label} is ${piece.stoneLabel}. Every stone in this piece is ${piece.colour}. Do not substitute a different colour family.`;
-    return [
-      description,
-      `  ${lock}`,
-    ].join("\n");
+        ? `COLOUR LOCK: every stone is ${piece.colour}. Keep it dark charcoal, almost black, not a medium or pale grey.`
+        : warm
+          ? `COLOUR LOCK: every stone is ${piece.colour}. No dark grey, charcoal, or black stone on this piece.`
+          : `COLOUR LOCK: every stone is ${piece.colour}. Do not substitute a different colour family.`;
+    const line = [`${size}.`, where, shape].filter(Boolean).join(" ");
+    return `- ${piece.label} in ${piece.stoneLabel}: ${line}\n  ${lock}`;
   });
   const familyColourLine = warm
-    ? "Warm buff palette. The patio, pathway, and fire pit are warm golden buff, tan and brown, with mica sparkle where the stone is mica sandstone. No dark grey, charcoal, or black stone."
+    ? "Warm buff palette: golden buff, tan and brown, with mica sparkle where the stone is mica sandstone. No dark grey, charcoal, or black stone."
     : pieces.some((piece) => piece.family === "dark")
       ? "Hold the named stone colour. A dark charcoal patio stays nearly black, not a lighter grey."
-      : "Hold the named stone colour on every piece. Do not substitute a different colour family.";
+      : "Hold the named stone colour on every piece.";
   const colourLine = look?.override
-    ? `COLOUR: ${look.colour} This applies to every stone piece, including steps, walls and veneer, whichever stone name is listed.`
+    ? `COLOUR: ${look.colour} This applies to every stone piece, whichever stone name is listed.`
     : look
-      ? `COLOUR: ${look.colour} ${familyColourLine}`
+      ? `COLOUR: ${look.colour} ${warm ? "" : familyColourLine}`.trim()
       : `COLOUR: ${familyColourLine}`;
-  const overlapNote = hasPiece(pieces, /patio/i) && hasPiece(pieces, /path/i)
-    ? "The pathway is its own walk. Do not add extra stone along the patio edge, and do not merge the path into a larger patio."
-    : "";
-
   const notes = input.notes.trim()
     ? `HOMEOWNER NOTES — follow these where they fit the pieces above: ${input.notes.trim()}`
-    : "HOMEOWNER NOTES: none.";
+    : "";
 
   return [
     "Edit this exact photograph. Produce a photorealistic design concept of the same camera view. Do not create a new scene, a new house, or a bird's-eye plan.",
     "",
     layoutRules(input, pieces),
     "",
-    "SCALE: Judge size from objects already in the photo. A patio chair is about 2 feet wide. A fence panel is about 6 to 8 feet wide. A door is about 7 feet tall. A concrete slab edge is a hard line you can measure against. When this photo shows a wood fence, chairs, and a concrete edge, use those. Do not assume the stone covers every foot of ground you can see.",
+    GENERIC_SCALE_RULE,
+    anyFlagstone ? FLAGSTONE_SHAPE_RULE : "",
     "",
-    "SCOPE: Build only the pieces listed. Do not add stone beyond those areas.",
+    "SCOPE: Build only the pieces listed here, at the sizes given. Do not add any other patio, path, wall, steps, fire pit, kitchen, fireplace, planting bed, gravel, or structure.",
     colourLine,
     ...scopeLines,
-    overlapNote,
-    "Do not pave, gravel, or add paths or other hardscape on the rest of the yard.",
-    "LAWN: Where the ground outside the new stone is bare dirt, dust, or patchy worn grass, turn it into healthy, neatly mown green lawn and tidy the edges where that lawn meets the stone, concrete, and fence. Keep the lawn subtle and realistic. Do not add gardens, shrubs, flower beds, or any other planting.",
-    "Leave the house, fence, trees, sky, camera angle, and existing objects such as chairs exactly as photographed. Do not remove chairs or other objects unless they sit inside the new footprint. If one is in the way, move it to the edge of the new stone.",
-    "",
-    `BUDGET: This scope is estimated at ${dollars(input.estimateLow)} to ${dollars(input.estimateHigh)} CAD installed. Match that budget. Do not add extra patios, walls, kitchens, fireplaces, or structures beyond what is listed here.`,
+    "LAWN: Where the ground outside the new stone is bare dirt or patchy grass, show healthy, neatly mown lawn with tidy edges. Do not add gardens, shrubs, or other planting.",
+    "Leave the house, fence, trees, sky, camera angle, and existing objects such as chairs exactly as photographed. Move an object only if it sits inside the new footprint, and then only to the edge of the new stone.",
+    `BUDGET: about ${dollars(input.estimateLow)} to ${dollars(input.estimateHigh)} CAD installed. Match that scale of work.`,
     "",
     accentBlock,
     "",
-    layoutRepeat(pieces),
+    layoutRepeat(input, pieces),
     input.extraMaterials?.trim() ? `MATERIALS: ${input.extraMaterials.trim()}` : "",
     notes,
     "",
     stoneOnly
-      ? "Keep the same camera, season, and lighting of the original photo. Stone should show real joints and thickness, in the colour named above. Do not add a pergola, gazebo, screen, or bench. The result must look like a build a mason could quote, not a full-yard renovation."
-      : "Keep the same camera, season, and lighting of the original photo. Stone should show real joints and thickness, in the colour named above. Any timber should show grain, posts, and metal fasteners. A pergola, if listed, has an open slatted roof and stands on the new stone, not on bare soil. A gazebo, if listed, has a solid roof and stands on the new stone, not on bare soil. A timber bench, if listed, sits on the listed patio or the existing ground and does not get a stone base. The result must look like a build a mason could quote, not a full-yard renovation.",
-  ].filter((line) => line !== undefined).join("\n");
+      ? "Keep the same camera, season, and lighting. Stone shows real joints and thickness in the colour named above. The result must look like a build a mason could quote, not a full-yard renovation."
+      : "Keep the same camera, season, and lighting. Stone shows real joints and thickness in the colour named above; timber shows grain, posts, and metal fasteners. The result must look like a build a mason could quote, not a full-yard renovation.",
+  ].filter((line, index, all) => line !== "" || (index > 0 && all[index - 1] !== "")).join("\n").trim();
 }
 
-const FEATURE_WORDS: [RegExp, string][] = [
-  [/step/i, "stone steps (2 to 3 visible treads and risers)"],
-  [/kitchen/i, "the outdoor kitchen island"],
-  [/fireplace/i, "the outdoor fireplace"],
-  [/fire(?!place)/i, "the fire pit"],
-  [/garden|bed/i, "the stone garden beds"],
-  [/wall/i, "the low stone retaining wall"],
-  [/path/i, "the stone pathway"],
-  [/patio/i, "the stone patio"],
-];
-
-/** Every selected stone feature, so the checker can send back a render that left one out. */
+/** Every selected feature, stone and timber, so the checker can send back a render that left one out. */
 export function requiredFeatures(input: ConceptPromptInput): string[] {
   const found: string[] = [];
   for (const piece of piecesOf(input)) {
-    const hit = FEATURE_WORDS.find(([pattern]) => pattern.test(piece.label));
-    if (hit && !found.includes(hit[1])) found.push(hit[1]);
+    const name = FEATURE_NAME[kindOf(piece)];
+    if (!found.includes(name)) found.push(name);
   }
   for (const accent of input.timberAccents) {
     const label = ACCENT_LABEL[accent] ?? accent;
     if (!found.includes(label)) found.push(label);
   }
   return found;
+}
+
+/** Outdoor features the homeowner did not pick, so the checker can catch extras. */
+export function unrequestedFeatures(input: ConceptPromptInput): string[] {
+  const pieces = piecesOf(input);
+  const stone = (Object.keys(UNREQUESTED_NAME) as Exclude<PieceKind, "other">[])
+    .filter((kind) => !hasKind(pieces, kind))
+    .map((kind) => UNREQUESTED_NAME[kind]);
+  const timberName: Record<string, string> = {
+    pergola: "a pergola",
+    gazebo: "a gazebo",
+    privacy_screen: "a cedar privacy screen",
+    timber_steps: "timber steps",
+    timber_bench: "a timber bench",
+  };
+  const timber = OUTDOOR_ACCENTS.filter((accent) => !input.timberAccents.includes(accent)).map((accent) => timberName[accent]);
+  return [...stone, ...timber, "a deck"];
 }
 
 export function buildScopeCritiquePrompt(input: ConceptPromptInput): string {
@@ -449,11 +668,7 @@ Return JSON only:
   }
   const pieces = resolvedPieces(input);
   const look = paletteLook(input.palette);
-  const required = input.timberAccents.length > 0
-    ? input.timberAccents.map((accent) => ACCENT_LABEL[accent] ?? accent).join(", ")
-    : "none";
   const colours = pieces.map((piece) => `${piece.label} / ${piece.stoneLabel}: ${piece.colour}`).join("; ");
-  const areas = pieces.map((piece) => `${piece.label} about ${Math.round(piece.sqft)} sq ft`).join(", ");
   const warm = look?.override ? false : paletteIsWarm(input.palette) || (pieces.some((piece) => piece.family === "warm") && !pieces.some((piece) => piece.family === "dark"));
   const colourRule = look?.override
     ? `${look.check} Set colourMatches to false when it does not.`
@@ -462,54 +677,49 @@ Return JSON only:
     : pieces.some((piece) => piece.family === "dark")
       ? "A dark charcoal stone that looks medium or light grey is a failure. Set colourMatches to false when a dark stone was lightened."
       : "The dominant hardscape colour must match the named family. Set colourMatches to false when it does not.";
-  const pathCheck = hasPiece(pieces, /path/i)
-    ? `Answer this explicitly: does the path end at a fence or boundary without a gate? If yes, set pathEndsAtFence to true and passed to false.
-Fail if a pathway does not connect two features or an entry, such as a door, steps, a gate, the patio, or the fire pit, or if the path dead-ends at a fence, a lawn, or empty ground.
-The path must start at the house, deck, or entry (the near edge of the original photo) and lead to the patio and the fire pit.
-The path must be a narrow strip about 4 feet wide with lawn or planting on both long sides, not merged into the patio.`
-    : "There is no pathway. Set pathEndsAtFence to false.";
-  const veneerCheck = hasPiece(pieces, /veneer/i)
-    ? "Stone veneer must cover only the named section: a low base band, one entry or accent section, or the chimney or columns. Fail if the whole house wall or façade is clad. Windows, doors, the roof, and the siding outside that section must still match the original photo."
-    : "";
-  const featureCheck = requiredFeatures(input);
-  const structureCheck = [
-    input.timberAccents.includes("pergola")
-      ? "A pergola must be present on the new stone with an open slatted roof and sky between the rafters. Fail if it is missing or has a solid roof."
-      : "",
-    input.timberAccents.includes("gazebo")
-      ? "A gazebo must be present on the new stone with a solid roof. Fail if it is missing or open-slatted like a pergola."
-      : "",
-    !input.timberAccents.length
-      ? "No pergola, gazebo, cedar screen, timber stairs, or timber bench should be visible."
-      : "",
-  ].filter(Boolean).join("\n");
 
-  const stepRequested = hasPiece(pieces, /step/i) || input.timberAccents.includes("timber_steps");
+  const stepRequested = hasKind(pieces, "steps") || input.timberAccents.includes("timber_steps");
   const stepPlacementNamed = notesSpecifyStepPlacement(input.notes);
-  const featuresWithoutSteps = featureCheck.filter((item) => !/step/i.test(item));
-  const featureRule = featuresWithoutSteps.length > 0
-    ? `REQUIRED FEATURES — each must be clearly visible in the edit: ${featuresWithoutSteps.join("; ")}. List every one that is not visible in missingAccents and set passed to false.`
-    : "";
-  const stepsRule = stepRequested
-    ? (stepPlacementNamed
-      ? "STEPS: The homeowner named where the steps should go. They must appear there, with 2 to 3 visible treads and risers, and must not sit on top of or in the middle of the patio. If they are missing or stacked on the patio, set passed to false, set stepsOnPatio if they are on the patio, and mention them in missingAccents. Set stepsOmitted to false."
-      : "STEPS: Steps may be omitted when the photo has no real grade change and no logical entry (door, deck, or stoop down to the patio or yard). If they are omitted for that reason, set stepsOmitted to true and do not fail for missing steps. If steps are drawn, they must sit at that entry or grade change, never on top of or in the middle of the patio. If they are stacked on the patio, set stepsOnPatio to true, stepsOmitted to false, and passed to false.")
-    : "STEPS were not requested. Set stepsOmitted to false and stepsOnPatio to false.";
+  const required = requiredFeatures(input).filter((item) => !/step/i.test(item));
+  const sizes = pieces.map((piece) => sizeOf(piece, input, pieces).check).join("; ");
+  const destinations = pathDestinations(input, pieces);
+  const flagstone = pieces.some((piece) => isFlagstoneSurface(piece, pieces));
+
+  const checks = [
+    required.length > 0
+      ? `REQUIRED — each must be newly added and clearly visible in image 2: ${required.join("; ")}. List every one that is missing, cut off, or too small to recognise in missingFeatures.`
+      : "",
+    `NOT REQUESTED — none of these should be newly added: ${joinList(unrequestedFeatures(input), "or")}. Anything already in the original photo does not count. List anything newly added in extraFeatures, including extra paving, gravel, planting, or structures.`,
+    `SIZE — judge real size from doors (about 7 ft tall), windows, fence boards, and chairs (about 2 ft wide). Expected: ${sizes}. Set sizeMatches to false when a piece is less than about half or more than about double its expected size, or covers most of the yard, and name it in sizeNote.`,
+    flagstone
+      ? "SHAPE — the new flagstone must be irregular, random puzzle-shaped pieces with varied joints. If it reads as square or rectangular tiles, pavers, or a grid, set flagstoneIsTile to true."
+      : "There is no new flagstone surface. Set flagstoneIsTile to false.",
+    hasKind(pieces, "firepit")
+      ? "FIRE PIT — it must be built of stone: stone walls and a stone cap. A metal, steel, or wire bowl, a fire ring kit, a gas table, or a portable pit is a failure: set firePitIsMetal to true."
+      : "There is no fire pit. Set firePitIsMetal to false.",
+    hasKind(pieces, "path")
+      ? `PATH — the path must be a strip about 4 feet wide with lawn or planting on both long sides, starting at the house, deck, or a gate${destinations.length ? ` and ending at ${joinList(destinations)}` : " and running to a sensible spot already in the photo"}. If it ends at a fence or boundary with no gate, set pathEndsAtFence to true.`
+      : "There is no pathway. Set pathEndsAtFence to false.",
+    hasKind(pieces, "veneer")
+      ? "VENEER — stone veneer covers only the named section: a low base band, one entry or accent section, or the chimney or columns. Fail if the whole house wall or façade is clad."
+      : "",
+    stepRequested
+      ? (stepPlacementNamed
+        ? "STEPS — the homeowner named where the steps go. They must appear there with 2 to 3 visible treads and risers, not on top of the patio. If missing, list them in missingFeatures. Set stepsOmitted to false."
+        : "STEPS — steps should appear at a door, deck, porch, stoop, or slope. Only when the photo has none of those may they be left out: then set stepsOmitted to true. If such a spot is visible and the steps are missing, list them in missingFeatures. Steps stacked on top of or in the middle of the patio are a failure: set stepsOnPatio to true.")
+      : "STEPS were not requested. Set stepsOmitted and stepsOnPatio to false.",
+    input.timberAccents.includes("pergola") ? "A pergola stands on the new stone with an open slatted roof and sky between the rafters." : "",
+    input.timberAccents.includes("gazebo") ? "A gazebo stands on the new stone with a solid roof." : "",
+    input.timberAccents.includes("timber_bench") ? "A timber bench has no new stone plinth or pad of its own." : "",
+    `COLOUR — must match: ${colours}. ${colourRule}`,
+    "KEEP — the house, fence, trees, sky, and chairs still match the original photo. A tidy green lawn on former bare dirt is expected and is not a failure.",
+  ].filter(Boolean);
+
   return `You are checking a backyard design concept. The first image is the original photo. The second image is the edit.
-The concept was supposed to add: ${areas}.
-Stone colour must match: ${colours}. ${colourRule}
-The house, fence, trees, sky, and chairs should still match the original photo. A tidy green lawn on former bare dirt is expected and is not a failure.
-Required timber pieces that must be visible: ${required}. A pergola or gazebo stands on the new stone. A timber bench may sit on the listed patio or the existing ground, and must not have a new stone plinth or pad of its own.
-Notes: ${input.notes.trim() || "none"}.
+Notes from the homeowner: ${input.notes.trim() || "none"}.
+${checks.join("\n")}
 
-Pass only if the new stone matches those areas, the dominant hardscape colour matches the palette family, the path does not end at a fence, and every required timber piece is visible.
-Fail if the yard was paved wall to wall, if the whole house façade was clad in stone, if the house, fence, trees, sky, or chairs were changed, if extra plants, paths, or structures were added, if a stone apron or pad was added around a fire pit that already sits on a patio, if a stone base was added for a timber bench, if a required timber piece is missing, if a pergola or gazebo stands on bare soil, or if the stone colour is clearly wrong.
-${pathCheck}
-${veneerCheck}
-${featureRule}
-${stepsRule}
-${structureCheck}
-
+Pass only if nothing required is missing, nothing unrequested was added, and the size, shape, fire pit, path, and colour checks all pass.
 Return JSON only:
-{"passed":false,"pathEndsAtFence":false,"colourMatches":true,"stepsOmitted":false,"stepsOnPatio":false,"critique":"one sentence","missingAccents":[]}`;
+{"passed":false,"missingFeatures":[],"extraFeatures":[],"sizeMatches":true,"sizeNote":"","flagstoneIsTile":false,"firePitIsMetal":false,"pathEndsAtFence":false,"colourMatches":true,"stepsOmitted":false,"stepsOnPatio":false,"critique":"one sentence"}`;
 }

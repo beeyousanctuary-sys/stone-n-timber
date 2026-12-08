@@ -410,7 +410,7 @@ export const PALETTES: PaletteInfo[] = [
   { id: 'warm', label: 'Warm buff', blurb: 'Earthy gold and tan', swatch: '/stones/rundle-flagstone.jpg' },
   { id: 'cool', label: 'Cool grey', blurb: 'Blue-grey slate and granite', swatch: '/stones/slate-flagstone.jpg' },
   { id: 'coastal', label: 'Mixed coastal', blurb: 'River rock, buff, and charcoal together', swatch: '/stones/river-rock.jpg' },
-  { id: 'heritage', label: 'Heritage grey', blurb: 'Island andesite when the budget allows', swatch: '/stones/haddington-ashlar.jpg' },
+  { id: 'heritage', label: 'Heritage grey', blurb: 'Island andesite when the budget allows', swatch: '/stones/haddington-flagstone.jpg' },
 ];
 
 export const COMFORT_BUDGETS: { id: ComfortBudget; label: string; high: number }[] = [
@@ -591,6 +591,14 @@ export const TIMBER_PROJECT_TYPES: { id: TimberProjectType; label: string; icon:
   { id: 'portico', label: 'Timber Portico', icon: 'portico' },
 ];
 
+/** The kitchen layout follows the island length picked in the size step, so the two never disagree. */
+export function kitchenLayoutForLength(lengthFt: number | undefined): KitchenLayout {
+  const length = lengthFt ?? 8;
+  if (length >= 12) return 'L-shaped stone kitchen with bar seating';
+  if (length <= 6) return '6 ft straight stone island with grill opening';
+  return '8 ft straight stone island with grill opening';
+}
+
 export const DEFAULT_KITCHEN_LAYOUT: KitchenLayout = '8 ft straight stone island with grill opening';
 
 export const KITCHEN_LAYOUT_OPTIONS: { label: KitchenLayout }[] = [
@@ -755,6 +763,8 @@ export interface VerificationResult {
   prepTotal: number;
   grandTotal: number;
   stepsOmitted?: boolean;
+  /** False when the scope check could not run. */
+  checked?: boolean;
 }
 
 export type CrossCraftAddOn = 'none' | 'timber_mantel' | 'timber_pergola' | 'stone_wraps';

@@ -1,6 +1,8 @@
 import {
   buildConceptPrompt,
   buildScopeCritiquePrompt,
+  firePitShape,
+  pathDestinations,
   type ConceptPromptInput,
 } from "./prompt.ts";
 import { notesSpecifyStepPlacement, requestIncludesSteps } from "./stepPlacement.ts";
@@ -45,7 +47,15 @@ export interface TransformVerification {
   prepTotal: number;
   grandTotal: number;
   stepsOmitted?: boolean;
+  /** False when the scope check could not run, so the picture was not verified. */
+  checked?: boolean;
 }
+
+/** Error codes the browser maps to its own copy. */
+export const DESIGN_BUSY_CODE = "design_busy";
+export const DESIGN_BUSY_MESSAGE = "Our design studio is busy right now. Please try again in a minute.";
+export const DESIGN_FAILED_CODE = "design_failed";
+export const DESIGN_FAILED_MESSAGE = "The design took too long or could not be prepared. Please try again.";
 
 export interface TransformResponse {
   status: number;
@@ -54,7 +64,10 @@ export interface TransformResponse {
     engineeredPrompt?: string;
     verification?: TransformVerification;
     stepsOmitted?: boolean;
+    /** True when the check could not confirm the picture, or it still missed after redraws. The browser shows a gentle concept note. */
+    roughConcept?: boolean;
     error?: string;
+    code?: string;
   };
 }
 
@@ -106,6 +119,8 @@ export function promptInputFromBody(body: Record<string, unknown>): ConceptPromp
     const baseLabel = labels[job] ?? String(row.label ?? job);
     return {
       label: job === "house_veneer" && area ? `${baseLabel}, ${area}` : baseLabel,
+      job: labels[job] ? job : undefined,
+      band: typeof row.band === "string" ? row.band : undefined,
       sqft: Number(row.sqft) || 0,
       stoneLabel,
       colour: String(row.colour ?? row.color ?? ""),
@@ -120,7 +135,7 @@ export function promptInputFromBody(body: Record<string, unknown>): ConceptPromp
     extra.push(`Mantel: ${body.mantelType ?? "none"}. Hearth: ${body.hearthType ?? "none"}.`);
   }
   if (projects.some((item) => item.label.includes("kitchen")) || projectType === "outdoor_kitchen") {
-    extra.push(`Kitchen layout: ${body.kitchenLayout ?? "straight island"}. Counter: ${body.countertopType ?? "stone"}.`);
+    extra.push(`Kitchen counter: ${body.countertopType ?? "stone"}.`);
   }
 
   const setting = body.setting === "indoor" ? "indoor" : "outdoor";
@@ -143,6 +158,7 @@ export function promptInputFromBody(body: Record<string, unknown>): ConceptPromp
     notes: String(body.notes ?? ""),
     palette: typeof body.palette === "string" ? body.palette : undefined,
     extraMaterials: extra.join(" "),
+    kitchenLayout: typeof body.kitchenLayout === "string" ? body.kitchenLayout : undefined,
     coverage: body.coverage ? String(body.coverage) : undefined,
     ceiling: body.ceiling ? String(body.ceiling) : undefined,
     indoorStyle: body.indoorStyle ? String(body.indoorStyle) : undefined,
@@ -195,7 +211,7 @@ interface Critique {
   stepsOnPatio?: boolean;
 }
 
-function correctionFor(problems: string[]): string {
+function correctionFor(problems: string[], input?: ConceptPromptInput): string {
   const named = (problems.length > 0 ? problems : ["A scoped piece was missing or not distinguishable."])
     .map((problem) => `- ${problem}`)
     .join("\n");
@@ -204,51 +220,68 @@ function correctionFor(problems: string[]): string {
     "Fix every problem named here:",
     named,
   ];
-  if (problems.some((problem) => /fence|boundary|gate/i.test(problem))) {
-    lines.push("CORRECTIVE LAYOUT: The path ended at a fence or boundary with no gate. Remove that dead end. Start the path at the house, deck, or entry in the foreground and end it at the patio and the fire pit. Do not aim the path at the back fence.");
+  const has = (pattern: RegExp) => problems.some((problem) => pattern.test(problem));
+  if (has(/fence|boundary|gate/i)) {
+    const destinations = input ? pathDestinations(input, input.projects ?? []) : [];
+    const end = destinations.length > 0 ? `end it at ${destinations.join(" and ")}` : "run it to a sensible spot already in the photo, such as a side gate or a shed door";
+    lines.push(`CORRECTIVE LAYOUT: The path ended at a fence or boundary with no gate. Start the path at the house, deck, or entry in the foreground and ${end}. Do not aim it at the back fence.`);
   }
-  if (problems.some((problem) => /colour|color/i.test(problem))) {
+  if (has(/colour|color/i)) {
     lines.push("CORRECTIVE COLOUR: The stone colour is wrong. Repaint every listed piece to its COLOUR LOCK. For the warm buff palette use warm golden buff and tan with mica sparkle and no charcoal. For the mixed coastal palette show buff or tan flagstone, rounded river-rock and charcoal pieces mixed together in the same surface. For heritage grey use soft light grey-beige andesite.");
   }
-  if (problems.some((problem) => /step/i.test(problem) && /patio/i.test(problem))) {
-    lines.push("CORRECTIVE STEPS: The steps were stacked on top of the patio. Remove them from the patio surface. Place them only at a real grade change or a logical entry — from a house door, deck, or stoop down to the patio or yard. Never leave them on top of or in the middle of the patio. If no sensible spot is visible and the notes do not say where they go, leave the steps out of the picture.");
-  } else if (problems.some((problem) => /step/i.test(problem))) {
-    lines.push("CORRECTIVE STEPS: Place 2 to 3 clearly visible steps only at a real grade change or a logical entry, with treads and risers, going down from the house door, deck, or stoop to the patio or yard. Never stack them on top of or in the middle of the patio.");
+  if (has(/\btiles?\b|\bgrid\b|\bpavers?\b/i)) {
+    lines.push("CORRECTIVE SHAPE: Relay the flagstone as irregular, random puzzle-shaped natural pieces fitted together with varied joints. No square or rectangular tiles, pavers, or grid.");
   }
-  if (problems.some((problem) => /veneer|façade|facade|whole house/i.test(problem))) {
+  if (has(/^size/i)) {
+    lines.push("CORRECTIVE SIZE: Resize each piece to the size stated above, judged against the doors, windows, fence boards, and chairs in this photo.");
+  }
+  if (has(/metal|steel|wire|bowl|fire ring/i)) {
+    lines.push(`CORRECTIVE FIRE PIT: Replace it with a stone-built ${firePitShape(input?.notes)} fire pit: natural stone walls about 16 inches tall with a flat stone cap. No metal, steel, or wire bowl.`);
+  }
+  if (has(/not requested/i)) {
+    lines.push("CORRECTIVE SCOPE: Remove everything that was not requested. Build only the listed pieces.");
+  }
+  if (has(/step/i) && has(/patio/i)) {
+    lines.push("CORRECTIVE STEPS: The steps were stacked on top of the patio. Remove them from the patio surface and place them at a door, deck, porch, stoop, or slope, meeting the edge of the paving.");
+  } else if (has(/step/i)) {
+    lines.push("CORRECTIVE STEPS: Draw 2 to 3 clearly visible steps with treads and risers at the most logical door, deck, porch, stoop, or slope. Never on top of the patio.");
+  }
+  if (has(/veneer|façade|facade|whole house/i)) {
     lines.push("CORRECTIVE VENEER: Remove stone from the rest of the house. Keep thin veneer only on the named section. Leave the windows, doors, roof, and the other siding as in the original photo.");
   }
-  lines.push("Keep each piece at the stated square footage. A pathway stays about 4 feet wide with lawn on both long sides. A pergola has an open slatted roof. A gazebo has a solid roof. Put either one on the new stone. Leave the house, fence, trees, chairs, and camera as photographed.");
+  lines.push("Keep each piece at its stated size. Leave the house, fence, trees, chairs, and camera as photographed.");
   return lines.join("\n");
 }
 
-function readCritique(text: string, allowOmitSteps = false): Critique {
+function listOf(value: unknown, prefix: string): string[] {
+  return Array.isArray(value) ? value.map((item) => String(item).trim()).filter(Boolean).map((item) => `${prefix}${item}`) : [];
+}
+
+export function readCritique(text: string, allowOmitSteps = false): Critique {
+  const unreadable: Critique = { passed: false, critique: "The design check could not be read.", problems: ["The design check could not be read."], readable: false };
   const jsonMatch = text.match(/\{[\s\S]*\}/);
-  if (!jsonMatch) {
-    return { passed: false, critique: "The design check could not be read.", problems: ["The design check could not be read."], readable: false };
-  }
+  if (!jsonMatch) return unreadable;
   try {
-    const parsed = JSON.parse(jsonMatch[0]) as {
-      passed?: boolean;
-      critique?: string;
-      problems?: unknown;
-      missing?: unknown;
-      missingAccents?: unknown;
-      pathEndsAtFence?: boolean;
-      colourMatches?: boolean;
-      stepsOmitted?: boolean;
-      stepsOnPatio?: boolean;
-    };
-    const problems = Array.isArray(parsed.problems) ? parsed.problems.map((item) => String(item)).filter(Boolean) : [];
-    const missing = Array.isArray(parsed.missing) ? parsed.missing.map((item) => `Missing: ${item}`) : [];
-    const accents = Array.isArray(parsed.missingAccents) ? parsed.missingAccents.map((item) => `Missing: ${item}`) : [];
+    const parsed = JSON.parse(jsonMatch[0]) as Record<string, unknown>;
     const critiqueText = typeof parsed.critique === "string" ? parsed.critique.trim() : "";
+    const named = [
+      ...listOf(parsed.missing, "Missing: "),
+      ...listOf(parsed.missingFeatures, "Missing: "),
+      ...listOf(parsed.missingAccents, "Missing: "),
+      ...listOf(parsed.extraFeatures, "Not requested: "),
+      ...listOf(parsed.problems, ""),
+    ];
     const pathEndsAtFence = parsed.pathEndsAtFence === true
       || /path (ends|dead-ends|terminates|runs|goes) (straight )?(at|to|into) (a |the )?(fence|boundary|property line)/i.test(critiqueText);
     const colourMatches = parsed.colourMatches !== false;
-    const named = [...missing, ...accents, ...problems];
     if (pathEndsAtFence) named.push("The path ends at a fence or boundary with no gate.");
     if (!colourMatches) named.push("The stone colour does not match the selected stone.");
+    if (parsed.flagstoneIsTile === true) named.push("The flagstone looks like square or rectangular tiles in a grid.");
+    if (parsed.sizeMatches === false) {
+      const note = typeof parsed.sizeNote === "string" && parsed.sizeNote.trim() ? parsed.sizeNote.trim() : "a piece is not at its stated size";
+      named.push(`Size: ${note}`);
+    }
+    if (parsed.firePitIsMetal === true) named.push("The fire pit is a metal bowl, not stone-built.");
     const stepsOnPatio = parsed.stepsOnPatio === true
       || /steps? (sit|sits|are|were|stacked|placed|put) (right )?(on top of|on|in the middle of) (the )?(patio|paving)/i.test(critiqueText);
     let stepsOmitted = parsed.stepsOmitted === true;
@@ -256,7 +289,7 @@ function readCritique(text: string, allowOmitSteps = false): Critique {
       named.push("Steps sit on top of the patio.");
       stepsOmitted = false;
     }
-    const stepMissing = (item: string) => /step/i.test(item);
+    const stepMissing = (item: string) => /step/i.test(item) && !/^not requested/i.test(item);
     if (allowOmitSteps && !stepsOnPatio && stepsOmitted) {
       for (let i = named.length - 1; i >= 0; i -= 1) {
         if (stepMissing(named[i])) named.splice(i, 1);
@@ -266,9 +299,9 @@ function readCritique(text: string, allowOmitSteps = false): Critique {
       if (!named.some(stepMissing)) named.push("Missing: stone steps");
       stepsOmitted = false;
     }
-    const passed = parsed.passed === true && !pathEndsAtFence && colourMatches && !stepsOnPatio && named.length === 0;
+    const passed = parsed.passed === true && named.length === 0;
     const critique = critiqueText
-      || (passed ? "Scoped to the requested area." : "The edit missed the layout or the stone colour.");
+      || (passed ? "Scoped to the requested area." : "The edit missed the layout, size, shape, or stone colour.");
     return {
       passed,
       critique,
@@ -278,7 +311,7 @@ function readCritique(text: string, allowOmitSteps = false): Critique {
       readable: true,
     };
   } catch {
-    return { passed: false, critique: "The design check could not be read.", problems: ["The design check could not be read."], readable: false };
+    return unreadable;
   }
 }
 
@@ -300,13 +333,26 @@ export async function generateStill(
   return extractImage(await response.json());
 }
 
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Why one image call came back without a picture. */
+type GenerateFailure = "refused" | "timeout" | "empty";
+
+/** Gemini refusals worth a short wait: rate or quota limits and temporary overloads. */
+export function isRefusalStatus(status: number): boolean {
+  return status === 429 || status === 503 || status === 500 || status === 502 || status === 504;
+}
+
+/** A few seconds' wait before retrying a refused call, never eating into the time the retry needs. */
+export const REFUSAL_BACKOFF_MS = 4_000;
+
 export async function runTransform(
   body: Record<string, unknown>,
   apiKey: string,
   fetchImpl: typeof fetch = fetch,
+  wait: (ms: number) => Promise<void> = sleep,
 ): Promise<TransformResponse> {
   const originalImageBase64 = String(body.originalImageBase64 ?? "");
-  const contextualPrompt = typeof body.contextualPrompt === "string" ? body.contextualPrompt : "";
   if (!originalImageBase64) {
     return { status: 400, body: { error: "A photo of the space is required." } };
   }
@@ -317,8 +363,8 @@ export async function runTransform(
   const base64Data = originalImageBase64.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, "");
   const sourceMime = sniffMime(base64Data);
   const promptInput = promptInputFromBody(body);
-  const hasScope = (promptInput.projects?.length ?? 0) > 0 || Number(body.projectSqft) > 0;
-  const engineeredPrompt = hasScope ? buildConceptPrompt(promptInput) : (contextualPrompt || buildConceptPrompt(promptInput));
+  // The server always builds the prompt from the selected pieces. A browser-built prompt is ignored.
+  const engineeredPrompt = buildConceptPrompt(promptInput);
   const allowOmitSteps = requestIncludesSteps(promptInput.projects, promptInput.timberAccents) && !notesSpecifyStepPlacement(promptInput.notes);
   const generateUrl = `https://generativelanguage.googleapis.com/v1beta/models/${IMAGE_MODEL}:generateContent?key=${apiKey}`;
   const analysisUrl = `https://generativelanguage.googleapis.com/v1beta/models/${CRITIC_MODEL}:generateContent?key=${apiKey}`;
@@ -338,9 +384,13 @@ export async function runTransform(
 
   const started = Date.now();
   const remaining = () => TRANSFORM_DEADLINE_MS - (Date.now() - started);
+  let lastFailure = "empty" as GenerateFailure;
 
   const generate = async (promptText: string, temperature: number): Promise<GeneratedImage | null> => {
-    if (remaining() < 8_000) return null;
+    if (remaining() < 8_000) {
+      lastFailure = "timeout";
+      return null;
+    }
     try {
       const response = await timedFetch(fetchImpl, generateUrl, {
         method: "POST",
@@ -348,30 +398,46 @@ export async function runTransform(
         body: JSON.stringify(buildGenBody(promptText, temperature)),
       }, Math.min(IMAGE_FETCH_MS, Math.max(8_000, remaining() - 5_000)));
       if (!response.ok) {
-        console.log(JSON.stringify({ event: "gemini-image-http", status: response.status }));
+        lastFailure = isRefusalStatus(response.status) ? "refused" : "empty";
+        console.log(JSON.stringify({ event: "gemini-image-http", status: response.status, failure: lastFailure }));
         return null;
       }
-      return extractImage(await response.json());
+      const image = extractImage(await response.json());
+      if (!image) lastFailure = "empty";
+      return image;
     } catch (err) {
+      lastFailure = isAbortError(err) ? "timeout" : "refused";
       console.log(JSON.stringify({ event: "gemini-image-error", timedOut: isAbortError(err) }));
       return null;
     }
   };
 
+  /** One short backoff after a refusal, only when the retry still fits in the deadline. */
+  const backoffIfRefused = async () => {
+    if (lastFailure !== "refused") return;
+    const pause = Math.min(REFUSAL_BACKOFF_MS, remaining() - 20_000);
+    if (pause > 0) await wait(pause);
+  };
+
   let generated = await generate(engineeredPrompt, 0.4);
   if (!generated) {
+    await backoffIfRefused();
     const retryHint = promptInput.setting === "indoor"
       ? "You must return the edited photograph. Reface only the fireplace and leave the room unchanged."
-      : "You must return the edited photograph. Keep each stone piece at the stated square footage. When a pathway is listed, draw it as its own 4-foot-wide walk with lawn on both sides.";
+      : "You must return the edited photograph. Keep each piece at its stated size and the flagstone in irregular natural pieces.";
     generated = await generate(`${engineeredPrompt}\n\n${retryHint}`, 0.3);
   }
   if (!generated) {
-    return { status: 502, body: { error: "The design took too long or could not be prepared. Please try again." } };
+    if (lastFailure === "refused") {
+      console.log(JSON.stringify({ event: "design-busy" }));
+      return { status: 503, body: { error: DESIGN_BUSY_MESSAGE, code: DESIGN_BUSY_CODE } };
+    }
+    return { status: 502, body: { error: DESIGN_FAILED_MESSAGE, code: DESIGN_FAILED_CODE } };
   }
 
   const verification: TransformVerification = {
     passed: true,
-    critique: "Scoped to the requested area.",
+    critique: "",
     regenerated: false,
     retries: 0,
     problems: [],
@@ -380,7 +446,10 @@ export async function runTransform(
     laborTotal: 0,
     prepTotal: 0,
     grandTotal: 0,
+    checked: true,
   };
+
+  const notChecked: Critique = { passed: false, critique: "The design check could not run.", problems: [], readable: false, stepsOmitted: false, stepsOnPatio: false };
 
   const critiqueImage = async (image: GeneratedImage): Promise<Critique> => {
     const requestBody = (jsonMode: boolean) => ({
@@ -402,49 +471,55 @@ export async function runTransform(
     const criticCall = async (jsonMode: boolean): Promise<Response | null> => {
       if (remaining() < 5_000) return null;
       try {
-        return await timedFetch(fetchImpl, analysisUrl, {
+        const response = await timedFetch(fetchImpl, analysisUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(requestBody(jsonMode)),
         }, Math.min(CRITIC_FETCH_MS, Math.max(5_000, remaining() - 3_000)));
+        if (!response.ok) console.log(JSON.stringify({ event: "gemini-critic-http", status: response.status }));
+        return response;
       } catch (err) {
         console.log(JSON.stringify({ event: "gemini-critic-error", timedOut: isAbortError(err) }));
         return null;
       }
     };
+    // First try, then one retry (after a short pause when the first was refused).
     let response = await criticCall(true);
-    if (!response || !response.ok) {
-      response = await criticCall(false);
+    if (response?.ok) {
+      const first = readCritique(textOf(await response.json()), allowOmitSteps);
+      if (first.readable) return first;
+    } else if (response && isRefusalStatus(response.status)) {
+      const pause = Math.min(2_000, remaining() - 10_000);
+      if (pause > 0) await wait(pause);
     }
-    if (!response || !response.ok) {
-      return { passed: true, critique: "Scope check skipped", problems: [], readable: false, stepsOmitted: false, stepsOnPatio: false };
+    response = await criticCall(false);
+    if (response?.ok) {
+      const second = readCritique(textOf(await response.json()), allowOmitSteps);
+      if (second.readable) return second;
     }
-    const critique = readCritique(textOf(await response.json()), allowOmitSteps);
-    if (critique.readable) return critique;
-    const again = await criticCall(false);
-    if (!again || !again.ok) return { passed: true, critique: "Scope check skipped", problems: [], readable: false, stepsOmitted: false, stepsOnPatio: false };
-    const second = readCritique(textOf(await again.json()), allowOmitSteps);
-    return second.readable ? second : { passed: true, critique: "Scope check skipped", problems: [], readable: false, stepsOmitted: false, stepsOnPatio: false };
+    console.log(JSON.stringify({ event: "design-check-unavailable" }));
+    return notChecked;
   };
 
-  if (hasScope) {
-    let verdict = await critiqueImage(generated);
-    for (let attempt = 0; attempt < CHECK_RETRIES && !verdict.passed && verdict.readable; attempt += 1) {
-      if (remaining() < 15_000) break;
-      const corrected = await generate(`${engineeredPrompt}\n\n${correctionFor(verdict.problems)}`, 0.2);
-      verification.retries = attempt + 1;
-      if (!corrected) break;
-      generated = corrected;
-      verification.regenerated = true;
-      verdict = await critiqueImage(generated);
-    }
-    verification.passed = verdict.passed;
-    verification.problems = verdict.problems;
-    verification.critique = verdict.passed
+  let verdict = await critiqueImage(generated);
+  for (let attempt = 0; attempt < CHECK_RETRIES && !verdict.passed && verdict.readable; attempt += 1) {
+    if (remaining() < 30_000) break;
+    const corrected = await generate(`${engineeredPrompt}\n\n${correctionFor(verdict.problems, promptInput)}`, 0.2);
+    verification.retries = attempt + 1;
+    if (!corrected) break;
+    generated = corrected;
+    verification.regenerated = true;
+    verdict = await critiqueImage(generated);
+  }
+  verification.checked = verdict.readable;
+  verification.passed = verdict.readable && verdict.passed;
+  verification.problems = verdict.problems;
+  verification.critique = !verdict.readable
+    ? "Scope check unavailable"
+    : verdict.passed
       ? (verdict.critique || "Scoped to the requested area.")
       : verdict.problems.join(" ");
-    verification.stepsOmitted = allowOmitSteps && verdict.stepsOmitted === true;
-  }
+  verification.stepsOmitted = allowOmitSteps && verdict.stepsOmitted === true;
 
   const stepsOmitted = verification.stepsOmitted === true;
 
@@ -455,6 +530,7 @@ export async function runTransform(
       engineeredPrompt,
       verification,
       stepsOmitted,
+      roughConcept: !verification.passed,
     },
   };
 }
