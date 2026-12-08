@@ -155,9 +155,9 @@ type Band = "small" | "medium" | "large";
 
 const PATIO_DIMENSIONS: Record<number, [number, number]> = { 120: [10, 12], 250: [15, 17], 450: [18, 25] };
 const PATIO_USE: Record<Band, string> = {
-  small: "room for a bistro table and two chairs",
-  medium: "room for a dining table for six",
-  large: "room for a dining table plus a lounge set",
+  small: "a compact sitting area",
+  medium: "a comfortable dining area",
+  large: "a generous entertaining area",
 };
 
 function bandOf(piece: PromptPiece, small: number, medium: number): Band {
@@ -329,7 +329,7 @@ function accentLines(input: ConceptPromptInput): string {
       lines.push(`A freestanding cedar privacy screen, ${phrase}, in ${wood}: horizontal cedar slats between posts, standing upright beside the new stone and fully inside the frame so it is easy to see. It is new, separate from the existing fence, which stays as it is.`);
     } else if (accent === "timber_steps") {
       const count = size?.count || input.timberStepCount;
-      lines.push(`A short run of cedar steps, approximately ${count} steps, in ${wood}, with visible treads and risers, ${STEP_SPOT}, connecting to the stone. Never on top of or in the middle of the patio. Leave them out only when the photo has no door, deck, porch, stoop, or slope at all. Not a grand staircase.`);
+      lines.push(`A short run of cedar steps, approximately ${count} steps, in ${wood}, with visible treads and risers, ${STEP_SPOT}, connecting to the stone. Never on top of or in the middle of the patio. Existing steps in the photo do not count: still draw this new run of cedar, for example down from the patio edge to the lawn or beside the door. Leave them out only when the photo has no door, deck, porch, stoop, or slope at all. Not a grand staircase.`);
     } else if (accent === "timber_bench") {
       const named = size?.lengthFt ? `cedar bench, approximately ${size.lengthFt} feet long` : "bench";
       lines.push(`A ${named} in ${wood}, facing the fire pit when there is one, otherwise facing the view. It sits on the listed patio, or on the existing ground when there is no patio. No stone plinth, knee wall, or paved pad under or around it.`);
@@ -602,7 +602,7 @@ export function buildConceptPrompt(input: ConceptPromptInput): string {
     GENERIC_SCALE_RULE,
     anyFlagstone ? FLAGSTONE_SHAPE_RULE : "",
     "",
-    "SCOPE: Build only the pieces listed here, at the sizes given. Do not add any other patio, path, wall, steps, fire pit, kitchen, fireplace, planting bed, gravel, or structure.",
+    "SCOPE: Build only the pieces listed here, at the sizes given. Do not add any other patio, path, wall, steps, fire pit, kitchen, fireplace, planting bed, gravel, or structure, and do not add furniture, tables, planters, or decor.",
     colourLine,
     ...scopeLines,
     "LAWN: Where the ground outside the new stone is bare dirt or patchy grass, show healthy, neatly mown lawn with tidy edges. Do not add gardens, shrubs, or other planting.",
@@ -649,7 +649,7 @@ export function unrequestedFeatures(input: ConceptPromptInput): string[] {
     timber_bench: "a timber bench",
   };
   const timber = OUTDOOR_ACCENTS.filter((accent) => !input.timberAccents.includes(accent)).map((accent) => timberName[accent]);
-  return [...stone, ...timber, "a deck"];
+  return [...stone, ...timber, "a deck", "furniture, tables, planters, or decor"];
 }
 
 export function buildScopeCritiquePrompt(input: ConceptPromptInput): string {
@@ -681,6 +681,10 @@ Return JSON only:
   const stepRequested = hasKind(pieces, "steps") || input.timberAccents.includes("timber_steps");
   const stepPlacementNamed = notesSpecifyStepPlacement(input.notes);
   const required = requiredFeatures(input).filter((item) => !/step/i.test(item));
+  // Timber steps are a hard requirement: existing brick or concrete steps in the photo must not satisfy them.
+  if (input.timberAccents.includes("timber_steps") && !stepPlacementNamed) {
+    required.push("new cedar timber steps with wood treads and risers (existing brick, concrete, or stone steps in the original photo do not count)");
+  }
   const sizes = pieces.map((piece) => sizeOf(piece, input, pieces).check).join("; ");
   const destinations = pathDestinations(input, pieces);
   const flagstone = pieces.some((piece) => isFlagstoneSurface(piece, pieces));

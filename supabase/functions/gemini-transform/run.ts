@@ -464,7 +464,8 @@ export async function runTransform(
       }],
       generationConfig: {
         temperature: 0.1,
-        maxOutputTokens: 1024,
+        // The checker thinks before it answers; 1024 was cut off mid-JSON (finishReason MAX_TOKENS) and flagged good renders as unchecked.
+        maxOutputTokens: 4096,
         ...(jsonMode ? { responseMimeType: "application/json" } : {}),
       },
     });
