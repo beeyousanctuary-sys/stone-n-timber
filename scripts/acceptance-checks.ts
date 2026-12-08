@@ -1,6 +1,6 @@
 import { computeCommission, STONE_TIMBER_FEE } from '../src/lib/commissionMath.ts';
 import { calculateEstimate, fitToBudget, shrinkToBudget, changesVersus, scopeFromBand, OFFERED_CRAFT_MODES, stonesForJob, stoneForPalette, stoneRate, pavingVolumeFactor, projectTypeLabel, ceilingSqft, projectsForSetting, accentsForSetting, TIMBER_OPTIONS, KITCHEN_LAYOUT_OPTIONS, normalizeKitchenLayout, type EstimateInput, type StoneJob, type StoneType, type TimberAccent } from '../src/lib/pricing.ts';
-import { BUILDER_CONFIRMS_PRICE, CONCEPT_RENDER_NOTE, notesNeedCustomReview } from '../src/lib/customReview.ts';
+import { BUILDER_CONFIRMS_PRICE, CONCEPT_DISCLAIMER, CONCEPT_EMAIL, CONCEPT_RENDER_NOTE, ROUGH_CONCEPT_NOTE, notesNeedCustomReview } from '../src/lib/customReview.ts';
 import { timberSizeFromBand, timberSizeSummary, type TimberItemId, type TimberSizeBand, type TimberSizeChoice } from '../src/lib/timberSizes.ts';
 import { PUBLISHED_SITE_ORIGIN } from '../src/lib/publishedSite.ts';
 import { buildConceptPrompt, buildScopeCritiquePrompt } from '../supabase/functions/gemini-transform/prompt.ts';
@@ -124,8 +124,11 @@ const scoped = buildConceptPrompt({
   estimateHigh: patio.high,
   notes: 'only a 250 sq ft patio',
 });
-for (const phrase of ['250', 'only a 250 sq ft patio', 'fence', 'chair', 'concrete', 'Do not pave', 'rest of the yard', 'This project is stone only', 'dark charcoal', '16 by 16', 'neatly mown', 'COLOUR LOCK', 'almost black']) {
+for (const phrase of ['250', 'only a 250 sq ft patio', 'fence', 'chair', 'door', 'Do not add any other patio', 'TIMBER: None', 'dark charcoal', '15 by 17', 'neatly mown', 'COLOUR LOCK', 'almost black', 'irregular, random puzzle-shaped natural flagstone pieces']) {
   if (!scoped.includes(phrase)) throw new Error(`scope prompt missing: ${phrase}`);
+}
+for (const stale of ['16 by 16', 'When this photo shows', 'concrete edge']) {
+  if (scoped.includes(stale)) throw new Error(`scope prompt still has: ${stale}`);
 }
 
 const mixed = buildConceptPrompt({
@@ -143,7 +146,7 @@ const mixed = buildConceptPrompt({
 if (!mixed.toLowerCase().includes('gazebo') || !mixed.includes('not on bare soil')) {
   throw new Error('harmonized prompt must put the gazebo on the stone');
 }
-if (mixed.includes('This project is stone only')) throw new Error('harmonized prompt must not forbid timber');
+if (mixed.includes('TIMBER: None')) throw new Error('harmonized prompt must not forbid timber');
 
 const seated = buildConceptPrompt({
   craftMode: 'harmony',
@@ -162,10 +165,10 @@ const seated = buildConceptPrompt({
   notes: '',
 });
 if (/build one stone fire pit and a stone apron/i.test(seated)) throw new Error('a fire pit on a patio must not ask for a stone apron');
-if (!/do not add a separate stone apron/i.test(seated)) throw new Error('the prompt should say the patio is the fire pit base');
-if (!/do not add a stone plinth/i.test(seated)) throw new Error('a timber bench must not gain a stone base in the render');
-if (!/do not add extra stone along the patio edge/i.test(seated)) throw new Error('a path and a patio must not grow an extra paved edge');
-if (!/never dead-ends at a fence/i.test(seated) || !/adjacent to the house or the main exit/i.test(seated)) {
+if (!/do not pave a separate pad/i.test(seated)) throw new Error('the prompt should say the patio is the fire pit base');
+if (!/no stone plinth/i.test(seated)) throw new Error('a timber bench must not gain a stone base in the render');
+if (!/not widened into a patio/i.test(seated)) throw new Error('a path and a patio must not grow an extra paved edge');
+if (!/never dead-ends at a fence/i.test(seated) || !/against the house or the main exit/i.test(seated)) {
   throw new Error('the layout prompt must connect the path and keep the patio by the house');
 }
 if (!/4 feet wide/i.test(seated) || !/10 feet long/i.test(seated) || !/both long sides/i.test(seated)) {
@@ -174,10 +177,10 @@ if (!/4 feet wide/i.test(seated) || !/10 feet long/i.test(seated) || !/both long
 if (!/open slatted roof/i.test(mixed) || !/solid roof/i.test(mixed)) {
   throw new Error('a gazebo prompt must name a solid roof and say it is not an open slatted pergola');
 }
-if (!/about 3 metres clear/i.test(seated) || !/benches face the fire pit or the view/i.test(seated)) {
+if (!/about 10 feet clear/i.test(seated) || !/benches face the fire pit or the view/i.test(seated)) {
   throw new Error('the layout prompt must place the fire pit and the bench');
 }
-if (!/does not connect two features or an entry/i.test(buildScopeCritiquePrompt({
+if (!/starting at the house, deck, or a gate and ending at the patio/i.test(buildScopeCritiquePrompt({
   craftMode: 'harmony',
   projects: [{ label: 'pathway', sqft: 40, stoneLabel: 'BC Basalt Flagstone', colour: 'dark charcoal' }, { label: 'patio', sqft: 120, stoneLabel: 'BC Basalt Flagstone', colour: 'dark charcoal' }],
   timberAccents: [],
@@ -207,7 +210,7 @@ const micaPrompt = buildConceptPrompt({
   estimateHigh: 22_000,
   notes: '',
 });
-if (micaPrompt.indexOf('HARD LAYOUT CONSTRAINTS') < 0 || micaPrompt.indexOf('HARD LAYOUT CONSTRAINTS') > micaPrompt.indexOf('SCOPE:')) {
+if (micaPrompt.indexOf('HARD LAYOUT RULES') < 0 || micaPrompt.indexOf('HARD LAYOUT RULES') > micaPrompt.indexOf('SCOPE:')) {
   throw new Error('layout constraints must come before the scope list');
 }
 if (!micaPrompt.includes('warm golden buff') || !/no dark grey, charcoal, or black stone/i.test(micaPrompt)) {
@@ -232,7 +235,7 @@ const micaCheck = buildScopeCritiquePrompt({
   estimateHigh: 8_000,
   notes: '',
 });
-if (!/does the path end at a fence or boundary without a gate/i.test(micaCheck) || !/colourMatches/.test(micaCheck)) {
+if (!/ends at a fence or boundary with no gate/i.test(micaCheck) || !/colourMatches/.test(micaCheck)) {
   throw new Error('the checker must ask whether the path ends at a fence and whether the colour matches');
 }
 for (const stone of ['BC Basalt Flagstone', 'Rundle Flagstone', 'San Juan Slate Flagstone', 'Mica Sandstone Flagstone', 'Haddington Island Flagstone', 'BC Basalt Wall Rock', 'Coastal Granite', 'BC Fieldstone & River Rock', 'Haddington Island Ashlar', 'Basalt Thin Veneer', 'Slate Ledger Veneer', 'Granite Thin Veneer', 'Cultured Stone Veneer', 'Match the flagstone', 'Concrete', 'BC Fieldstone Veneer', 'Rundle Thin Veneer', 'Granite Hearth Slab'] as StoneType[]) {
@@ -257,7 +260,7 @@ const lonePit = buildConceptPrompt({
   estimateHigh: 8_000,
   notes: '',
 });
-if (!/there is no patio/i.test(lonePit) || !/surround pad/i.test(lonePit)) {
+if (!/do not add a patio/i.test(lonePit) || !/own round flagstone pad/i.test(lonePit)) {
   throw new Error('a fire pit without a patio should include a surround pad and say why');
 }
 if (authRedirect('/admin', { configured: 'https://stone.example', pageOrigin: 'http://localhost:5173' }) !== 'https://stone.example/admin') {
@@ -961,11 +964,26 @@ const submittedSource = appSource.slice(appSource.indexOf('const SubmittedStatus
 if (conceptSource.includes('lineItems') || conceptSource.includes('tradeSplitLines') || submittedSource.includes('tradeSplitLines')) {
   throw new Error('the client concept and confirmation must not show a price breakdown');
 }
-if (!conceptSource.includes('BUILDER_CONFIRMS_PRICE') || !conceptSource.includes('CONCEPT_RENDER_NOTE')) {
+if (!conceptSource.includes('BUILDER_CONFIRMS_PRICE') || !conceptSource.includes('<ConceptDisclaimer />')) {
   throw new Error('the client concept is missing the price note or the render note');
 }
 if (BUILDER_CONFIRMS_PRICE !== 'Your builder confirms the final price after a site visit.') throw new Error('builder price note drifted');
 if (!CONCEPT_RENDER_NOTE.startsWith('This image is a basic concept render')) throw new Error('render note drifted');
+if (CONCEPT_DISCLAIMER !== "This preview shows the general layout and style. It's a basic concept for inspiration, not a design drawing or a quote, and renders aren't always perfect. Your local mason will fine-tune placement and sizing with you at the site walkthrough, keeping roughly the same square footage. Want a personal concept? Email stoneandtimbermarketplace@gmail.com.") {
+  throw new Error('concept disclaimer drifted');
+}
+if (CONCEPT_EMAIL !== 'stoneandtimbermarketplace@gmail.com') throw new Error('concept email drifted');
+{
+  const disclaimerSource = readFileSync(join(repoRoot, 'src/components/ConceptDisclaimer.tsx'), 'utf8');
+  if (!disclaimerSource.includes('mailto:${CONCEPT_EMAIL}')) throw new Error('the disclaimer email must be a mailto link');
+  // One disclaimer block under the slider: the old pair of notes must be gone from the client screens.
+  if (/PREVIEW_PLACEMENT_NOTE|\{CONCEPT_RENDER_NOTE\}/.test(appSource)) throw new Error('the old duplicate concept notes are still on the app screens');
+  if (!conceptSource.includes('ROUGH_CONCEPT_NOTE') || /\b(AI|artificial|model|Gemini)\b/.test(ROUGH_CONCEPT_NOTE)) throw new Error('the gentle concept note must show and stay plain');
+  const formSource = readFileSync(join(repoRoot, 'src/components/HomeownerForm.tsx'), 'utf8');
+  if (formSource.includes('Victoria & Vancouver') || !formSource.includes('Vancouver Island')) throw new Error('the location badge must match the location list');
+  if (formSource.includes('KITCHEN_LAYOUT_OPTIONS.map')) throw new Error('the kitchen layout must follow the kitchen size, not a second picker');
+  if (!/const done = \[Boolean\(photo\), Boolean\(photo\) &&/.test(formSource)) throw new Error('the progress bar must not run ahead of the photo');
+}
 const pagesSource = readFileSync(join(repoRoot, 'src/components/QuoteFlowPages.tsx'), 'utf8');
 const projectSource = pagesSource.slice(pagesSource.indexOf('export const ProjectPage'), pagesSource.indexOf('export const ConnectPage'));
 if (projectSource.includes('Stone work:') || projectSource.includes('Timber work:')) {
@@ -1335,7 +1353,7 @@ if (!appSource.includes("project.job === 'house_veneer' && project.band === 'cus
   if (/STEPS ARE REQUIRED/.test(stepsPrompt) || /even on flat ground/.test(stepsPrompt) || /must never be left out/.test(stepsPrompt)) {
     throw new Error('steps must no longer be forced onto a flat yard or the patio');
   }
-  if (!/NEVER/.test(stepsPrompt) || !/on top of the patio|in the middle of the patio/.test(stepsPrompt) || !/omit the steps from the picture/.test(stepsPrompt) || !/same flagstone as the stone patio/.test(stepsPrompt) || !/logical entry|grade change/.test(stepsPrompt)) {
+  if (!/never/i.test(stepsPrompt) || !/on top of or in the middle of the patio/.test(stepsPrompt) || !/Leave them out only when the photo has no door/.test(stepsPrompt) || !/same flagstone as the stone patio/.test(stepsPrompt) || !/logical entry|grade change/.test(stepsPrompt)) {
     throw new Error('steps should only be drawn at a grade change or entry, never on the patio, and may be omitted');
   }
   const namedPlace = buildConceptPrompt({
@@ -1347,7 +1365,7 @@ if (!appSource.includes("project.job === 'house_veneer' && project.band === 'cus
       { label: 'stone steps', sqft: 24, stoneLabel: 'Match the flagstone', colour: '' },
     ],
   });
-  if (!/Follow the homeowner notes/.test(namedPlace) || /omit the steps from the picture/.test(namedPlace)) {
+  if (!/Follow the homeowner notes/.test(namedPlace) || /Leave them out only when/.test(namedPlace)) {
     throw new Error('when the client names a place for the steps, the render should follow that');
   }
   if (!notesSpecifyStepPlacement('Put the steps down from the back door.') || notesSpecifyStepPlacement('') || notesSpecifyStepPlacement('I like the colour of the stone')) {
@@ -1362,7 +1380,7 @@ if (!appSource.includes("project.job === 'house_veneer' && project.band === 'cus
       { label: 'outdoor stone kitchen', sqft: 44, stoneLabel: 'Cultured Stone Veneer', colour: '' },
     ],
   });
-  if (!/REQUIRED FEATURES/.test(stepsCheck) || !/outdoor kitchen island/.test(stepsCheck) || !/stepsOmitted/.test(stepsCheck) || !/stepsOnPatio/.test(stepsCheck) || !/omit/.test(stepsCheck) || /Steps are the most often forgotten/.test(stepsCheck)) {
+  if (!/REQUIRED —/.test(stepsCheck) || !/outdoor kitchen island/.test(stepsCheck) || !/stepsOmitted/.test(stepsCheck) || !/stepsOnPatio/.test(stepsCheck) || !/may they be left out/.test(stepsCheck) || /Steps are the most often forgotten/.test(stepsCheck)) {
     throw new Error('the render checker must allow omitting steps when no sensible spot exists, and fail if they sit on the patio');
   }
   const namedCheck = buildScopeCritiquePrompt({
@@ -1374,7 +1392,7 @@ if (!appSource.includes("project.job === 'house_veneer' && project.band === 'cus
       { label: 'stone steps', sqft: 24, stoneLabel: 'Match the flagstone', colour: '' },
     ],
   });
-  if (!/homeowner named where the steps should go/.test(namedCheck) || /Steps may be omitted/.test(namedCheck)) {
+  if (!/homeowner named where the steps go/.test(namedCheck) || /may they be left out/.test(namedCheck)) {
     throw new Error('the checker must still require steps when the client named a placement');
   }
   const stepsStillPriced = priceJob('stone_steps', 24, 'Match the flagstone');

@@ -22,15 +22,16 @@ import type {
   VerificationResult,
 } from '@/lib/pricing';
 import type { TimberItemId, TimberSizeChoice } from '@/lib/timberSizes';
-import { projectTypeLabel, stoneRate } from '@/lib/pricing';
-import { DESIGN_REQUEST_TIMEOUT_MS, DESIGN_TIMEOUT_COPY } from '@/lib/designLimit';
-import { buildConceptPrompt, type ConceptPromptInput } from '../../supabase/functions/gemini-transform/prompt';
+import { stoneRate } from '@/lib/pricing';
+import { DESIGN_BUSY_CODE, DESIGN_BUSY_COPY, DESIGN_REQUEST_TIMEOUT_MS, DESIGN_TIMEOUT_COPY } from '@/lib/designLimit';
 
 export interface TransformResult {
   transformedImageBase64: string;
   engineeredPrompt: string;
   verification: VerificationResult;
   stepsOmitted?: boolean;
+  /** The picture could not be fully checked against the selections; show the gentle concept note. */
+  roughConcept?: boolean;
 }
 
 export interface TransformParams {
@@ -73,62 +74,12 @@ export interface TransformParams {
   existingFire?: boolean;
 }
 
-export function toConceptPromptInput(params: TransformParams): ConceptPromptInput {
-  const extra: string[] = [];
-  if (params.projectType === 'fireplace') {
-    extra.push(`Mantel: ${params.mantelType}. Hearth: ${params.hearthType}.`);
-  }
-  if (params.projectType === 'outdoor_kitchen') {
-    extra.push(`Kitchen layout: ${params.kitchenLayout}. Counter: ${params.countertopType}.`);
-  }
-  const projects = (params.projects ?? []).map((project) => ({
-    label: project.job === 'house_veneer'
-      ? `house stone veneer, ${project.veneerArea === 'accent' ? 'accent wall or entry' : project.veneerArea === 'chimney' ? 'chimney or columns' : 'bottom trim wainscot band'}`
-      : projectTypeLabel(project.job).toLowerCase(),
-    sqft: project.sqft,
-    stoneLabel: project.stone,
-    colour: stoneRate(project.stone).colour,
-  }));
-  return {
-    designMode: 'auto',
-    setting: params.setting === 'indoor' ? 'indoor' : 'outdoor',
-    craftMode: params.craftMode === 'harmony' ? 'harmony' : 'stone',
-    projectLabel: projectTypeLabel(params.projectType).toLowerCase(),
-    projectSqft: params.projectSqft,
-    stoneLabel: params.stoneType,
-    projects,
-    timberAccents: params.craftMode === 'harmony' ? params.timberAccents : [],
-    timberType: params.timberType,
-    timberTone: params.timberTone,
-    privacyScreenLf: params.privacyScreenLf,
-    timberStepCount: params.timberStepCount,
-    timberSizes: params.timberSizes,
-    estimateLow: params.estimateLow,
-    estimateHigh: params.estimateHigh,
-    notes: params.notes,
-    palette: params.palette,
-    extraMaterials: extra.join(' '),
-    coverage: params.coverage,
-    ceiling: params.ceiling,
-    indoorStyle: params.indoorStyle,
-    hearthKind: params.hearthKind,
-    mantelStyle: params.mantelStyle,
-    firebox: params.firebox,
-    existingFire: params.existingFire,
-  };
-}
-
-export function buildContextualPrompt(params: TransformParams): string {
-  return buildConceptPrompt(toConceptPromptInput(params));
-}
-
 export async function transformRoomImage(params: TransformParams): Promise<TransformResult> {
   const apiUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/gemini-transform`;
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
   if (anonKey) headers['Authorization'] = `Bearer ${anonKey}`;
 
-  const contextualPrompt = buildContextualPrompt(params);
   const projects = (params.projects ?? []).map((project) => ({
     ...project,
     colour: stoneRate(project.stone).colour,
@@ -138,7 +89,7 @@ export async function transformRoomImage(params: TransformParams): Promise<Trans
     response = await fetch(apiUrl, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ ...params, projects, palette: params.palette, contextualPrompt }),
+      body: JSON.stringify({ ...params, projects, palette: params.palette }),
       signal: AbortSignal.timeout(DESIGN_REQUEST_TIMEOUT_MS),
     });
   } catch (err) {
@@ -151,12 +102,15 @@ export async function transformRoomImage(params: TransformParams): Promise<Trans
 
   if (!response.ok) {
     let detail = '';
+    let code = '';
     try {
       const errBody = await response.json();
       detail = errBody?.error ?? errBody?.detail ?? '';
+      code = typeof errBody?.code === 'string' ? errBody.code : '';
     } catch {
       detail = await response.text().catch(() => '');
     }
+    if (code === DESIGN_BUSY_CODE) throw new Error(DESIGN_BUSY_COPY);
     throw new Error(detail || (response.status === 429 ? "You've explored a lot of designs today. Send your favourite for a free builder quote, or come back tomorrow for more." : `The design could not be prepared (${response.status}). Please try again.`));
   }
 
@@ -178,8 +132,9 @@ export async function transformRoomImage(params: TransformParams): Promise<Trans
 
   return {
     transformedImageBase64: data.transformedImageBase64,
-    engineeredPrompt: data.engineeredPrompt ?? contextualPrompt,
+    engineeredPrompt: data.engineeredPrompt ?? '',
     verification,
     stepsOmitted: data.stepsOmitted === true || data.verification?.stepsOmitted === true,
+    roughConcept: data.roughConcept === true || data.verification?.checked === false,
   };
 }

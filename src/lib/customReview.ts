@@ -10,6 +10,15 @@ export const BUILDER_CONFIRMS_PRICE = 'Your builder confirms the final price aft
 
 export const CONCEPT_RENDER_NOTE = 'This image is a basic concept render for inspiration. Dimensions, materials, colours and details are approximate and will be refined with your builder. It is not a design drawing or a quote.';
 
+/** Email shown in the concept disclaimer for a personal concept. */
+export const CONCEPT_EMAIL = 'stoneandtimbermarketplace@gmail.com';
+
+/** The one disclaimer under every concept image. The email at the end renders as a mailto link. */
+export const CONCEPT_DISCLAIMER = `This preview shows the general layout and style. It's a basic concept for inspiration, not a design drawing or a quote, and renders aren't always perfect. Your local mason will fine-tune placement and sizing with you at the site walkthrough, keeping roughly the same square footage. Want a personal concept? Email ${CONCEPT_EMAIL}.`;
+
+/** Shown when the picture could not be fully checked against the selections. */
+export const ROUGH_CONCEPT_NOTE = 'Some details in this concept may not match your selections exactly. Your mason will go over every piece with you at the walkthrough.';
+
 export const SPECIAL_MATERIAL_NOTE = "Want a special stone or timber that isn't listed? Arrange it with your builder at the site walkthrough — it may adjust the estimate.";
 
 export const NOTES_LABEL = 'Notes for your builder (optional)';

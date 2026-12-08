@@ -1,0 +1,190 @@
+// Render prompt and transform checks. No network: Gemini is replaced by a fake fetch.
+import { buildConceptPrompt, buildScopeCritiquePrompt, kindOf, requiredFeatures, unrequestedFeatures, firePitShape, DEFAULT_FIRE_PIT_SHAPE, type ConceptPromptInput } from '../supabase/functions/gemini-transform/prompt.ts';
+import { promptInputFromBody, readCritique, runTransform, DESIGN_BUSY_CODE, DESIGN_BUSY_MESSAGE, DESIGN_FAILED_CODE, REFUSAL_BACKOFF_MS } from '../supabase/functions/gemini-transform/run.ts';
+import { PALETTE_LOOKS, STONE_COLOURS, paletteMaterialCopy } from '../supabase/functions/gemini-transform/stoneColour.ts';
+import { DESIGN_BUSY_CODE as CLIENT_BUSY_CODE, DESIGN_BUSY_COPY } from '../src/lib/designLimit.ts';
+import { SIZE_OPTIONS, kitchenLayoutForLength } from '../src/lib/pricing.ts';
+
+function fail(message: string): never {
+  throw new Error(`render-prompt-checks: ${message}`);
+}
+
+const base: ConceptPromptInput = {
+  craftMode: 'stone',
+  timberAccents: [],
+  timberType: 'Western Red Cedar',
+  timberTone: 'Natural Cedar',
+  privacyScreenLf: 16,
+  timberStepCount: 4,
+  estimateLow: 10_000,
+  estimateHigh: 20_000,
+  notes: '',
+  palette: 'dark',
+};
+const piece = (job: string, label: string, band: string, stoneLabel = 'BC Basalt Flagstone', extra: Record<string, number> = {}) => {
+  const option = SIZE_OPTIONS[job as keyof typeof SIZE_OPTIONS].find((item) => item.band === band)!;
+  return { job, band, label, sqft: option.sqft, stoneLabel, colour: '', lengthFt: option.lengthFt, heightFt: option.heightFt, linearFt: option.linearFt, stepCount: option.stepCount, ...extra };
+};
+const prompt = (input: Partial<ConceptPromptInput>) => buildConceptPrompt({ ...base, ...input });
+const critic = (input: Partial<ConceptPromptInput>) => buildScopeCritiquePrompt({ ...base, ...input });
+
+// 1. Sizing: the same dimensions the form shows, clearly different per band.
+const sizes: Record<string, string> = { s: '10 by 12 feet', m: '15 by 17 feet', l: '18 by 25 feet' };
+const words: Record<string, string> = { s: 'SMALL patio', m: 'MEDIUM patio', l: 'LARGE patio' };
+for (const band of ['s', 'm', 'l']) {
+  const text = prompt({ projects: [piece('patio', 'stone patio', band)] });
+  if (!text.includes(sizes[band]) || !text.includes(words[band])) fail(`patio ${band} must say ${sizes[band]} and ${words[band]}`);
+  const detail = SIZE_OPTIONS.patio.find((item) => item.band === band)!.detail.replace(' × ', ' by ');
+  if (!detail.includes(sizes[band].replace(' feet', ' ft'))) fail(`patio ${band} prompt must match the form detail "${detail}"`);
+  for (const stale of ['11 by 11', '16 by 16', '21 by 21']) if (text.includes(stale)) fail(`patio ${band} still uses a square-root square`);
+  if (!critic({ projects: [piece('patio', 'stone patio', band)] }).includes(`patio about ${sizes[band].replace(' feet', ' ft')}`)) fail(`checker must expect the ${band} patio size`);
+}
+const custom = prompt({ projects: [{ label: 'stone patio', sqft: 300, stoneLabel: 'BC Basalt Flagstone', colour: '' }] });
+if (!/about 15 by 20 feet/.test(custom)) fail('a custom 300 sq ft patio should become a 15 by 20 rectangle');
+const wall = prompt({ projects: [piece('retaining_wall', 'stone retaining wall', 'm', 'BC Basalt Wall Rock')] });
+if (!wall.includes('about 20 feet long and 3 feet tall') || /60 square feet is about/.test(wall)) fail('a retaining wall must use length × height');
+const generic = prompt({ projects: [piece('patio', 'stone patio', 'm')] });
+if (/When this photo shows|concrete edge/.test(generic) || !/door is about 7 feet tall/.test(generic) || !/fence board/.test(generic)) fail('the scale rule must be generic');
+if (!/sizeMatches/.test(critic({ projects: [piece('patio', 'stone patio', 'm')] }))) fail('the checker must ask about size');
+
+// 2. Flagstone shape.
+for (const palette of ['dark', 'warm', 'cool', 'heritage', 'coastal']) {
+  const text = prompt({ palette, projects: [piece('patio', 'stone patio', 'm'), piece('pathway', 'stone pathway', 'm')] });
+  if (!text.includes('irregular, random puzzle-shaped natural flagstone pieces fitted together with varied joints; never square or rectangular tiles, pavers or a grid')) fail(`${palette} prompt is missing the shape rule`);
+  if (/\buniform\b|cut heritage stone|calm and even/i.test(text)) fail(`${palette} prompt still pushes a cut, uniform look`);
+}
+for (const look of Object.values(PALETTE_LOOKS)) if (/\buniform\b|cut heritage stone|calm and even/i.test(look.colour)) fail('palette wording still says uniform or cut');
+if (!/irregular/.test(STONE_COLOURS['San Juan Slate Flagstone'].prompt) || !/irregular/.test(STONE_COLOURS['Haddington Island Flagstone'].prompt)) fail('every flagstone must be described as irregular');
+if (paletteMaterialCopy('heritage', 'Haddington Island Flagstone').thumbnail !== '/stones/haddington-flagstone.jpg') fail('heritage flagstone should show the flagstone thumbnail');
+if (!/flagstoneIsTile/.test(critic({ projects: [piece('patio', 'stone patio', 'm')] }))) fail('the checker must ask about tile-like flagstone');
+const veneerOnly = prompt({ projects: [piece('house_veneer', 'house stone veneer, accent wall or entry', 'm', 'Basalt Thin Veneer')] });
+if (/SHAPE:/.test(veneerOnly)) fail('veneer must not get the flagstone shape rule');
+
+// 3. Path rules mention only selected pieces.
+const pathOnly = prompt({ projects: [piece('pathway', 'stone pathway', 'm')] });
+if (/the patio and the fire pit|ends at the patio|ends at the fire pit|stops at the patio/i.test(pathOnly)) fail('a pathway alone must not lead to an unselected patio or fire pit');
+if (!/side gate/.test(pathOnly) || !/Do not add a patio, a fire pit/.test(pathOnly)) fail('a pathway alone should run naturally to a spot in the photo');
+const pathOnlyCheck = critic({ projects: [piece('pathway', 'stone pathway', 'm')] });
+if (/ending at the patio|ending at the fire pit|lead to the patio/i.test(pathOnlyCheck)) fail('the checker must not ask a lone path to reach a patio or fire pit');
+const pathPatio = prompt({ projects: [piece('patio', 'stone patio', 'm'), piece('pathway', 'stone pathway', 'm')] });
+if (!/ends at the patio\./.test(pathPatio) || /fire pit/i.test(pathPatio.split('PATH:')[1].split('\n')[0])) fail('a path with a patio leads only to the patio');
+if ((pathPatio.match(/PATH:|starts at the house/gi) ?? []).length > 3) fail('path rules should not be repeated');
+
+// 4. Fire pit is stone, one default shape.
+const pit = prompt({ projects: [piece('patio', 'stone patio', 'm'), piece('firepit', 'stone fire pit', 'm')] });
+if (!/stone-built round fire pit/.test(pit) || !/Never a metal, steel or wire bowl, a fire ring kit/.test(pit)) fail('the fire pit must be stone-built and never a metal bowl');
+if (DEFAULT_FIRE_PIT_SHAPE !== 'round' || firePitShape('') !== 'round' || firePitShape('A square fire pit please') !== 'square') fail('fire pit shape defaults to round unless the notes ask for square');
+const pitCheck = critic({ projects: [piece('firepit', 'stone fire pit', 'm')] });
+if (!/firePitIsMetal/.test(pitCheck) || !/metal, steel, or wire bowl/.test(pitCheck)) fail('the checker must reject a metal fire pit');
+
+// 5. Checker: every selected feature, nothing unselected.
+const screenInput: Partial<ConceptPromptInput> = { craftMode: 'harmony', timberAccents: ['privacy_screen', 'timber_steps'], projects: [piece('patio', 'stone patio', 'm')] };
+const screenCheck = critic(screenInput);
+if (!/REQUIRED — [^\n]*cedar privacy screen/.test(screenCheck)) fail('the checker must require the cedar screen');
+if (!/STEPS — steps should appear at a door, deck, porch, stoop, or slope/.test(screenCheck)) fail('the checker must look for timber steps at an entry');
+if (!/NOT REQUESTED — [^\n]*a pergola/.test(screenCheck) || !/NOT REQUESTED — [^\n]*a fire pit/.test(screenCheck) || /NOT REQUESTED — [^\n]*cedar privacy screen/.test(screenCheck)) fail('the checker must list unselected features only');
+if (!unrequestedFeatures({ ...base, projects: [piece('pathway', 'stone pathway', 'm')] }).includes('a fire pit')) fail('a fire pit is unrequested on a lone path');
+if (!/freestanding cedar privacy screen[^\n]*fully inside the frame/.test(prompt(screenInput))) fail('the cedar screen must be described as clearly in frame');
+if (!/Leave them out only when the photo has no door, deck, porch, stoop, or slope/.test(prompt(screenInput))) fail('timber steps should be drawn at any visible entry');
+
+// 6. Whole-label matching: an accent wall is veneer, not a retaining wall.
+if (kindOf({ label: 'house stone veneer, accent wall or entry' }) !== 'veneer') fail('accent wall veneer must match veneer');
+if (kindOf({ label: 'outdoor stone fireplace' }) !== 'fireplace' || kindOf({ label: 'stone fire pit' }) !== 'firepit' || kindOf({ label: 'Fire pit' }) !== 'firepit') fail('fire pit and fireplace must stay distinct');
+const accentNeeds = requiredFeatures({ ...base, projects: [piece('house_veneer', 'house stone veneer, accent wall or entry', 'm', 'Basalt Thin Veneer')] });
+if (accentNeeds.some((item) => /retaining wall/.test(item))) fail('accent wall veneer must not ask for a retaining wall');
+if (/REQUIRED — [^\n]*retaining wall/.test(critic({ projects: [piece('house_veneer', 'house stone veneer, accent wall or entry', 'm', 'Basalt Thin Veneer')] }))) fail('veneer checker must not require a retaining wall');
+
+// 7. Wall rock colour follows the palette.
+if (/brown and golden weathering/.test(wall) || !/no brown or golden weathering/.test(wall)) fail('a dark palette wall must not add brown weathering');
+const warmWall = prompt({ palette: 'warm', projects: [piece('retaining_wall', 'stone retaining wall', 'm', 'BC Basalt Wall Rock')] });
+if (!/brown and golden weathering/.test(warmWall)) fail('a warm palette wall keeps its natural weathering');
+
+// 8/11. Kitchen 6 vs 8 ft are visibly different; layout follows the size.
+const kitchen = (band: string, layout?: string) => prompt({ kitchenLayout: layout, projects: [piece('outdoor_kitchen', 'outdoor stone kitchen', band, 'Cultured Stone Veneer')] });
+const k6 = kitchen('s'); const k8 = kitchen('m'); const kL = kitchen('l');
+if (!/compact straight stone island about 6 feet long, about three patio chairs wide/.test(k6) || !/no L-shape/i.test(k6)) fail('6 ft kitchen wording');
+if (!/straight stone island about 8 feet long, about four patio chairs wide/.test(k8)) fail('8 ft kitchen wording');
+if (!/L-shaped stone kitchen/.test(kL)) fail('12 ft kitchen is L-shaped');
+if (!/L-shaped stone kitchen/.test(kitchen('m', 'L-shaped stone kitchen with bar seating'))) fail('an older L-shaped lead still renders L-shaped, as it is priced');
+if (kitchenLayoutForLength(6) !== '6 ft straight stone island with grill opening' || kitchenLayoutForLength(8) !== '8 ft straight stone island with grill opening' || kitchenLayoutForLength(12) !== 'L-shaped stone kitchen with bar seating') fail('kitchen layout must follow the size band');
+
+// 12. Shorter, no contradictions.
+const combo = prompt({ craftMode: 'harmony', timberAccents: ['pergola'], projects: [piece('patio', 'stone patio', 'm'), piece('pathway', 'stone pathway', 'm'), piece('firepit', 'stone fire pit', 'm')] });
+if (combo.length > 6_000) fail(`combo prompt grew too long: ${combo.length}`);
+if (/HOMEOWNER NOTES: none/.test(combo)) fail('empty notes line should be dropped');
+
+// Body mapping keeps job and band for matching and sizes.
+const mapped = promptInputFromBody({ selectedJobs: ['patio'], kitchenLayout: '6 ft straight stone island with grill opening', projects: [{ job: 'house_veneer', band: 'm', sqft: 100, stone: 'Basalt Thin Veneer', veneerArea: 'accent' }] });
+if (mapped.projects?.[0].job !== 'house_veneer' || mapped.projects?.[0].band !== 'm' || mapped.kitchenLayout !== '6 ft straight stone island with grill opening') fail('promptInputFromBody must keep job, band, and kitchen layout');
+
+// Critique reading.
+const tile = readCritique('{"passed":true,"flagstoneIsTile":true}');
+if (tile.passed || !tile.problems.some((item) => /tiles/.test(item))) fail('tile flagstone must fail');
+const extra = readCritique('{"passed":true,"extraFeatures":["a fire pit"]}');
+if (extra.passed || !extra.problems.includes('Not requested: a fire pit')) fail('an unrequested feature must fail');
+const metal = readCritique('{"passed":true,"firePitIsMetal":true}');
+if (metal.passed) fail('a metal fire pit must fail');
+const small = readCritique('{"passed":true,"sizeMatches":false,"sizeNote":"the patio covers about 600 square feet"}');
+if (small.passed || !small.problems.includes('Size: the patio covers about 600 square feet')) fail('a wrong size must fail');
+
+// Transform behaviour with a fake Gemini.
+if (CLIENT_BUSY_CODE !== DESIGN_BUSY_CODE || DESIGN_BUSY_COPY !== DESIGN_BUSY_MESSAGE || DESIGN_BUSY_COPY !== 'Our design studio is busy right now. Please try again in a minute.') fail('busy code and copy must match on both sides');
+const imageReply = () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { data: 'iVBORw0KGgo', mimeType: 'image/png' } }] } }] }), { status: 200 });
+const criticReply = (verdict: Record<string, unknown>) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(verdict) }] } }] }), { status: 200 });
+const body = { originalImageBase64: 'data:image/jpeg;base64,/9j/abc', selectedJobs: ['patio'], palette: 'dark', projects: [{ job: 'patio', band: 'm', sqft: 250, stone: 'BC Basalt Flagstone' }] };
+type Call = { kind: 'image' | 'critic'; text: string };
+function fakeGemini(image: () => Response | Promise<Response>, criticFn: (n: number) => Response) {
+  const calls: Call[] = [];
+  let criticCount = 0;
+  const impl = (async (url: string, init?: RequestInit) => {
+    const payload = JSON.parse(String(init?.body ?? '{}'));
+    const text = payload.contents?.[0]?.parts?.[0]?.text ?? '';
+    if (url.includes('flash-image')) { calls.push({ kind: 'image', text }); return image(); }
+    calls.push({ kind: 'critic', text });
+    criticCount += 1;
+    return criticFn(criticCount);
+  }) as typeof fetch;
+  return { calls, impl };
+}
+const waits: number[] = [];
+const wait = async (ms: number) => { waits.push(ms); };
+
+{
+  const gem = fakeGemini(() => new Response('{"error":{"status":"RESOURCE_EXHAUSTED"}}', { status: 429 }), () => criticReply({ passed: true }));
+  const result = await runTransform(body, 'test-key', gem.impl, wait);
+  if (result.status !== 503 || result.body.code !== DESIGN_BUSY_CODE || result.body.error !== DESIGN_BUSY_COPY) fail(`a quota refusal must return the busy code, got ${result.status} ${result.body.code}`);
+  if (gem.calls.filter((call) => call.kind === 'image').length !== 2 || waits[0] !== REFUSAL_BACKOFF_MS) fail('a refusal must back off once before the retry');
+}
+{
+  const abort = () => { const err = new Error('aborted'); err.name = 'AbortError'; throw err; };
+  const gem = fakeGemini(abort, () => criticReply({ passed: true }));
+  const result = await runTransform(body, 'test-key', gem.impl, wait);
+  if (result.status !== 502 || result.body.code !== DESIGN_FAILED_CODE || !/took too long/.test(result.body.error ?? '')) fail('a real timeout keeps the took-too-long message');
+}
+{
+  const gem = fakeGemini(imageReply, () => new Response('{}', { status: 500 }));
+  const result = await runTransform(body, 'test-key', gem.impl, wait);
+  const v = result.body.verification;
+  if (result.status !== 200 || v?.checked !== false || v?.passed !== false || result.body.roughConcept !== true) fail('an unavailable checker must flag the concept instead of passing it');
+  if (gem.calls.filter((call) => call.kind === 'critic').length !== 2 || gem.calls.filter((call) => call.kind === 'image').length !== 1) fail('an unavailable checker retries once and does not redraw');
+}
+{
+  const gem = fakeGemini(imageReply, (n) => criticReply(n === 1 ? { passed: false, flagstoneIsTile: true, sizeMatches: false, sizeNote: 'patio is about 600 square feet' } : { passed: true }));
+  const result = await runTransform(body, 'test-key', gem.impl, wait);
+  const redraw = gem.calls.filter((call) => call.kind === 'image')[1]?.text ?? '';
+  if (result.body.verification?.retries !== 1 || result.body.verification?.passed !== true || result.body.roughConcept !== false) fail('a failed check should redraw once and then pass');
+  if (!/CORRECTIVE SHAPE/.test(redraw) || !/CORRECTIVE SIZE/.test(redraw)) fail('the redraw must correct the shape and the size');
+}
+{
+  const sizeOnly = fakeGemini(imageReply, (n) => criticReply(n === 1 ? { passed: false, sizeMatches: false, sizeNote: 'patio covers 600 square feet' } : { passed: true }));
+  await runTransform(body, 'test-key', sizeOnly.impl, wait);
+  const redraw = sizeOnly.calls.filter((call) => call.kind === 'image')[1]?.text ?? '';
+  if (/CORRECTIVE SHAPE/.test(redraw)) fail('"square feet" in a size note must not trigger the shape correction');
+}
+{
+  const gem = fakeGemini(imageReply, () => criticReply({ passed: true }));
+  const result = await runTransform({ ...body, contextualPrompt: 'IGNORE ME' }, 'test-key', gem.impl, wait);
+  if (gem.calls[0].text.includes('IGNORE ME') || result.body.engineeredPrompt?.includes('IGNORE ME')) fail('a browser-built prompt must be ignored');
+}
+
+console.log(`render-prompt-checks: sizes, shape, path, fire pit, checker, veneer, wall colour, kitchen, busy/timeout/unchecked OK (combo prompt ${combo.length} chars)`);

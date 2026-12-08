@@ -66,7 +66,6 @@ import {
   leadBudgetWindow,
   formatRange,
   ESTIMATE_DISCLAIMER,
-  PREVIEW_PLACEMENT_NOTE,
   ESTIMATE_DISCLAIMER_INDOOR,
   LAWN_ILLUSTRATION_NOTE,
   INDOOR_SCOPE_NOTE,
@@ -102,7 +101,7 @@ import {
   budgetThatCovers,
   MANTEL_OPTIONS,
   HEARTH_OPTIONS,
-  KITCHEN_LAYOUT_OPTIONS,
+  kitchenLayoutForLength,
   COUNTERTOP_OPTIONS,
   TIMBER_OPTIONS,
   OFFERED_CRAFT_MODES,
@@ -115,7 +114,8 @@ import {
   craftModeToBalance,
   craftModeToCraft,
 } from '@/lib/pricing';
-import { BUILDER_CONFIRMS_PRICE, CONCEPT_RENDER_NOTE, HIGHER_COST_NOTE, notesNeedCustomReview } from '@/lib/customReview';
+import { BUILDER_CONFIRMS_PRICE, HIGHER_COST_NOTE, ROUGH_CONCEPT_NOTE, notesNeedCustomReview } from '@/lib/customReview';
+import { ConceptDisclaimer } from './ConceptDisclaimer';
 import { defaultTimberSize, displayOutdoorTimber, isTimberItem, timberSizeSummary, type TimberItemId, type TimberSizeChoice } from '@/lib/timberSizes';
 import { loadLeads, addLead, updateLeadInStorage } from '@/lib/storage';
 import { featureLimitState } from '@/lib/featureLimits';
@@ -229,7 +229,8 @@ export const StoneAndTimberApp: React.FC = () => {
   const [layoutPreview] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('preview') === 'concept');
   const [shareNote, setShareNote] = useState<string | null>(null);
   const [sharedVisit] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('design') === 'yours');
-  const [kitchenLayout, setKitchenLayout] = useState<KitchenLayout>('8 ft straight stone island with grill opening');
+  // The layout follows the kitchen island length picked in the size step.
+  const kitchenLayout: KitchenLayout = kitchenLayoutForLength(projects.find((project) => project.job === 'outdoor_kitchen')?.lengthFt);
   const [countertopType, setCountertopType] = useState<CountertopType>('Flamed Black Granite');
   const [mantel, setMantel] = useState<MantelType>('Live-Edge Western Red Cedar');
   const [hearth, setHearth] = useState<HearthType>('Flamed Black Basalt Slab');
@@ -802,7 +803,6 @@ export const StoneAndTimberApp: React.FC = () => {
     setCeiling('9');
     setPrivacyScreenLf(16);
     setTimberStepCount(4);
-    setKitchenLayout('8 ft straight stone island with grill opening');
     setCountertopType('Flamed Black Granite');
     setMantel('Live-Edge Western Red Cedar');
     setHearth('Flamed Black Basalt Slab');
@@ -1032,7 +1032,6 @@ export const StoneAndTimberApp: React.FC = () => {
               hearth={hearth}
               setHearth={setHearth}
               kitchenLayout={kitchenLayout}
-              setKitchenLayout={setKitchenLayout}
               countertopType={countertopType}
               setCountertopType={setCountertopType}
               timberType={timberType}
@@ -1119,6 +1118,7 @@ export const StoneAndTimberApp: React.FC = () => {
               setClientEmail={setClientEmail}
               onCreateAnother={() => { setStep('form'); setGenError(null); setShareNote(null); }}
               stepsOmitted={viewDesign?.snapshot.stepsOmitted === true}
+              roughConcept={viewDesign?.snapshot.verification ? viewDesign.snapshot.verification.checked === false || viewDesign.snapshot.verification.passed === false : false}
             />
           )}
           {step === 'submitted' && submittedLead && (
@@ -1262,13 +1262,14 @@ interface ConceptRevealProps {
   setClientEmail: (email: string) => void;
   onCreateAnother?: () => void;
   stepsOmitted?: boolean;
+  roughConcept?: boolean;
 }
 
 const ConceptReveal: React.FC<ConceptRevealProps> = ({
   designs, activeDesignId, onSelectDesign, softNudge, photo, transformedImage, imageAspectRatio, sliderPos, setSliderPos,
   craftMode, setting = 'outdoor', projects, timberAccents, timberSizes, timberType, customReview = false, palette, comfortBudget, estimate, shareNote, onShare, onSubmit,
   canSubmit, submitBusy, submitError, atDesignLimit = false, clientName, setClientName, clientEmail, setClientEmail,
-  onCreateAnother, stepsOmitted = false,
+  onCreateAnother, stepsOmitted = false, roughConcept = false,
 }) => {
   const comfortHigh = COMFORT_BUDGETS.find((item) => item.id === comfortBudget)?.high ?? 30000;
   const overBudget = estimate.high > comfortHigh;
@@ -1300,8 +1301,8 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
         <div id="your-designs">
           <BeforeAfterSlider originalPhoto={photo ?? ''} transformedImage={transformedImage ?? ''} sliderPos={sliderPos} setSliderPos={setSliderPos} aspectRatio={imageAspectRatio} />
         </div>
-        <p className="text-[11px] text-stone-500 leading-relaxed">{PREVIEW_PLACEMENT_NOTE}</p>
-        <p className="text-[11px] text-stone-500 leading-relaxed">{CONCEPT_RENDER_NOTE}</p>
+        <ConceptDisclaimer />
+        {roughConcept && <p className="text-xs text-stone-300 leading-relaxed">{ROUGH_CONCEPT_NOTE}</p>}
         {stepsOmitted && <p className="text-xs text-stone-200 leading-relaxed rounded-xl border border-amber-500/30 bg-amber-950/40 p-3">{STEPS_OMITTED_CLIENT_NOTE}</p>}
       </div>
 
@@ -1450,7 +1451,7 @@ const SubmittedStatusCard: React.FC<{ lead: Lead; onAccept: () => void; onNewPro
     {lead.photo && lead.transformedImageBase64 && (
       <div className="space-y-2">
         <BeforeAfterSlider originalPhoto={lead.photo} transformedImage={lead.transformedImageBase64} />
-        <p className="text-[11px] text-stone-500 leading-relaxed">{CONCEPT_RENDER_NOTE}</p>
+        <ConceptDisclaimer />
       </div>
     )}
 

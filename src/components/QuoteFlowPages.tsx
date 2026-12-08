@@ -4,7 +4,8 @@ import { quoteWorkflow } from '@/services/quoteApi';
 import { supabase } from '@/lib/supabase';
 import { EmailSignIn } from '@/components/EmailSignIn';
 import { absoluteAppLink, balanceHeading, clientCanSeeQuote, DEPOSIT_ESTIMATE_NOTE, DIRECT_PAY_NOTE, isAdminEmail, leadStatusLabel, MANUAL_EMAIL_NOTE, MASON_ESTIMATE_NOTE, PARTNER_TERMS, PREPARING_QUOTE, PROJECT_DEPOSIT_LINE, quoteClosedMessage, quoteRequestHeading, SUPPORT_EMAIL, TRADES_TEAM_HEADING, TRADES_TEAM_NOTE, validContactEmail, validPhone } from '@/lib/quoteFlow';
-import { jobTypeLabel, PREVIEW_PLACEMENT_NOTE, type JobType } from '@/lib/pricing';
+import { jobTypeLabel, type JobType } from '@/lib/pricing';
+import { ConceptDisclaimer } from './ConceptDisclaimer';
 
 interface LeadCard {
   id?: string;
@@ -571,8 +572,7 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
         <p className="text-[11px] uppercase tracking-wider text-amber-300">Your project</p>
       )}
       <Photos lead={lead} />
-      {lead.conceptUrl && <p className="text-[11px] text-stone-500 leading-relaxed">{PREVIEW_PLACEMENT_NOTE}</p>}
-      {lead.conceptUrl && <p className="text-[11px] text-stone-500 leading-relaxed">This image is a basic concept render for inspiration. Dimensions, materials, colours and details are approximate and will be refined with your builder. It is not a design drawing or a quote.</p>}
+      {lead.conceptUrl && <ConceptDisclaimer />}
       <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-2">
         {quoteReady ? (
           <>

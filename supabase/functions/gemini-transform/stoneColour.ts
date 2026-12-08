@@ -18,7 +18,7 @@ export const STONE_COLOURS: Record<string, StoneColour> = {
     family: "warm",
   },
   "San Juan Slate Flagstone": {
-    prompt: "cool blue-grey slate flagstone, silvery grey with a slight blue cast and natural cleft joints",
+    prompt: "cool blue-grey slate flagstone, silvery grey with a slight blue cast, irregular natural pieces with cleft faces and varied joints",
     family: "cool",
   },
   "Mica Sandstone Flagstone": {
@@ -26,7 +26,7 @@ export const STONE_COLOURS: Record<string, StoneColour> = {
     family: "warm",
   },
   "Haddington Island Flagstone": {
-    prompt: "warm grey-beige fine-grained andesite flagstone, light heritage grey, not black, with natural joints",
+    prompt: "warm grey-beige fine-grained andesite flagstone, light heritage grey, not black, irregular natural pieces with varied joints",
     family: "cool",
   },
   "BC Basalt Wall Rock": {
@@ -93,6 +93,22 @@ export function resolveStoneColour(stoneLabel: string, supplied?: unknown): Ston
   return { prompt: "the natural colour of that stone", family: "mixed" };
 }
 
+/**
+ * Wall rock carries brown and golden weathering in the catalogue. On a dark or cool
+ * palette that weathering fights the palette, so the colour follows the palette.
+ */
+const WALL_ROCK_BY_PALETTE: Record<string, StoneColour> = {
+  dark: { prompt: "split basalt wall rock in dark charcoal-grey faces with natural split texture, no brown or golden weathering", family: "dark" },
+  cool: { prompt: "split basalt wall rock in cool mid-grey faces with natural split texture, no brown or golden weathering", family: "cool" },
+};
+
+/** Catalogue colour, adjusted where a stone's natural weathering would contradict the chosen palette. */
+export function stoneColourForPalette(stoneLabel: string, palette: string | undefined, supplied?: unknown): StoneColour {
+  const id = (palette ?? "").trim().toLowerCase();
+  if (stoneLabel === "BC Basalt Wall Rock" && WALL_ROCK_BY_PALETTE[id]) return WALL_ROCK_BY_PALETTE[id];
+  return resolveStoneColour(stoneLabel, supplied);
+}
+
 export function familyFromWords(text: string): ColourFamily {
   const value = text.toLowerCase();
   if (/charcoal|black|nearly black/.test(value) && !/not black|not charcoal/.test(value)) return "dark";
@@ -116,7 +132,7 @@ export interface PaletteLook {
 
 export const PALETTE_LOOKS: Record<string, PaletteLook> = {
   dark: {
-    colour: "Dark charcoal palette: near-black charcoal basalt, uniform dark grey-black with fine natural texture, no brown or buff pieces.",
+    colour: "Dark charcoal palette: near-black charcoal basalt, a consistent dark grey-black colour with fine natural texture, no brown or buff pieces.",
     check: "The stone must read dark charcoal, almost black, not a lighter grey and not buff or tan.",
     override: false,
   },
@@ -131,7 +147,7 @@ export const PALETTE_LOOKS: Record<string, PaletteLook> = {
     override: false,
   },
   heritage: {
-    colour: "Heritage grey palette: soft light grey-beige fine-grained island andesite, calm and even, like cut heritage stone. Not black, not blue-grey slate, not golden buff.",
+    colour: "Heritage grey palette: soft light grey-beige fine-grained island andesite in a calm natural tone. Not black, not blue-grey slate, not golden buff.",
     check: "The stone must read soft light grey-beige andesite. Near-black, blue-grey slate or golden buff is a failure.",
     override: true,
   },
@@ -153,10 +169,13 @@ export function paletteMaterialCopy(palette: string | undefined, stoneLabel: str
     };
   }
   if (look?.override && (palette ?? "").trim().toLowerCase() === "heritage") {
+    const flagstone = /flagstone/i.test(stoneLabel);
     return {
       heading: stoneLabel,
-      note: "Soft light grey-beige island andesite, calm and even, like cut heritage stone.",
-      thumbnail: "/stones/haddington-ashlar.jpg",
+      note: flagstone
+        ? "Soft light grey-beige island andesite flagstone in a calm natural tone."
+        : "Soft light grey-beige island andesite in a calm natural tone.",
+      thumbnail: flagstone ? "/stones/haddington-flagstone.jpg" : "/stones/haddington-ashlar.jpg",
     };
   }
   return { heading: stoneLabel, note: "" };
