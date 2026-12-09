@@ -187,13 +187,14 @@ export function kitchenLengthFt(piece: PromptPiece): number {
   if (piece.band === "s") return 6;
   if (piece.band === "m") return 8;
   if (piece.band === "l") return 12;
-  // Older leads stored 5.5 sq ft per foot of island, then the 3 ft four-side area (51/63/108).
-  // Current islands store the 3.5 ft four-side area (60/74/126).
+  // Older leads stored 5.5 sq ft per foot of island (33/44/66), then the 3 ft four-side area (51/63/108).
   const sqft = piece.sqft || 44;
-  if (sqft === 51 || sqft === 60) return 6;
-  if (sqft === 63 || sqft === 74) return 8;
-  if (sqft === 108 || sqft === 126) return 12;
-  return Math.max(4, Math.round(sqft / 5.5));
+  const older: Record<number, number> = { 33: 6, 44: 8, 66: 12, 51: 6, 63: 8, 108: 12 };
+  if (older[sqft]) return older[sqft];
+  // Current islands store the 3.5 ft four-side area: straight 7 × (L + 2.5), L-shaped (12 ft or more) 7 × (L + 6).
+  const straight = sqft / 7 - 2.5;
+  const length = straight < 12 ? straight : sqft / 7 - 6;
+  return Math.max(4, Math.round(length));
 }
 
 function kitchenIsL(piece: PromptPiece, layout: string | undefined): boolean {

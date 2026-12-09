@@ -85,6 +85,7 @@ import {
   projectsForSetting,
   accentsForSetting,
   sqftForSteps,
+  stepCountOf,
   sqftForWall,
   sqftForBeds,
   sqftForKitchen,
@@ -576,7 +577,7 @@ export const StoneAndTimberApp: React.FC = () => {
   const fitNote = revisionCap
     ? `Approved price $${revisionCap.toLocaleString('en-CA')}. ${designEstimate.high > revisionCap ? 'Reduce the design until the estimate fits that price.' : 'This design fits. Send it back to your tradesperson.'}`
     : !holdSelections && designEstimate.high > cap
-    ? `Your selections run ${formatRange(designEstimate.low, designEstimate.high)}, which is above your ${comfortBudgetLabel(comfortBudget)} budget. Everything you chose is still in your design.${fitDeltas.length ? ` Fit to my budget: ${fitDeltas.join('. ')}.` : ''}`
+    ? `Your selections run ${formatRange(estimate.low, estimate.high)}, which is above your ${comfortBudgetLabel(comfortBudget)} budget. Everything you chose is still in your design.${fitDeltas.length ? ` Fit to my budget: ${fitDeltas.join('. ')}.` : ''}`
     : !holdSelections && useShrink
     ? `To keep every piece you chose, the design uses ${shrink.changes.join(', ')}.`
     : null;
@@ -1318,7 +1319,7 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
             <div key={project.job} className="flex items-center gap-3">
               <img src={thumbnail} alt="" className="h-12 w-12 rounded-lg object-cover" />
               <div>
-                <p className="text-sm text-stone-100">{projectTypeLabel(project.job)}{project.job === 'indoor_hearth' ? '' : ` · ${project.sqft} sq ft`}</p>
+                <p className="text-sm text-stone-100">{projectTypeLabel(project.job)}{project.job === 'indoor_hearth' ? '' : project.job === 'stone_steps' ? ` · ${stepCountOf(project)} steps` : ` · ${project.sqft} sq ft`}</p>
                 <p className="text-[11px] text-stone-400 leading-relaxed">{heading}. {note}</p>
               </div>
             </div>

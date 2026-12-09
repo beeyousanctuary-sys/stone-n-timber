@@ -409,6 +409,11 @@ export function sqftForSteps(count: number): number {
   return Math.max(1, Math.round(count)) * SQFT_PER_STEP;
 }
 
+/** Steps in a stone-steps scope: the number entered, or worked out from the tread-and-riser square footage. */
+export function stepCountOf(scope: { stepCount?: number; sqft: number }): number {
+  return Math.max(1, Math.round(scope.stepCount || scope.sqft / SQFT_PER_STEP));
+}
+
 export function sqftForWall(lengthFt: number, heightFt: number): number {
   return Math.max(1, Math.round(lengthFt * heightFt));
 }
@@ -627,6 +632,15 @@ export function kitchenLayoutForLength(lengthFt: number | undefined): KitchenLay
   if (length >= 12) return 'L-shaped stone kitchen with bar seating';
   if (length <= 6) return '6 ft straight stone island with grill opening';
   return '8 ft straight stone island with grill opening';
+}
+
+/** "Kitchen details" label: the standard sizes keep their wording; a custom straight length shows its real length. */
+export function kitchenLayoutLabel(lengthFt: number | undefined): string {
+  const length = Math.round(lengthFt ?? 8);
+  if (length >= 12) return 'L-shaped stone kitchen with bar seating';
+  if (length === 6) return '6 ft straight stone island with grill opening';
+  if (length === 8) return '8 ft straight stone island with grill opening';
+  return `${Math.max(1, length)} ft straight stone island`;
 }
 
 export const DEFAULT_KITCHEN_LAYOUT: KitchenLayout = '8 ft straight stone island with grill opening';
@@ -958,7 +972,7 @@ function scopeLines(scope: ProjectScope, input: EstimateInput): RangeLine[] {
       trade: 'stone',
     });
   } else if (scope.job === 'stone_steps') {
-    const steps = Math.max(1, Math.round(scope.stepCount || sqft / SQFT_PER_STEP));
+    const steps = stepCountOf({ stepCount: scope.stepCount, sqft });
     const [low, high] = areaBand(steps, INSTALLED_RATES.stoneStepsPerStep.low, INSTALLED_RATES.stoneStepsPerStep.high, true);
     lines.push({
       label: `${rate.id}`,
