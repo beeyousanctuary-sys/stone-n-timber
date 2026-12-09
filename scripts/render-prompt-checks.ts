@@ -116,10 +116,10 @@ if (!/compact straight stone island about 6 feet long, about three patio chairs 
 if (!/straight stone island about 8 feet long, about four patio chairs wide/.test(k8)) fail('8 ft kitchen wording');
 if (!/L-shaped stone kitchen/.test(kL)) fail('12 ft kitchen is L-shaped');
 {
-  // Island length without lengthFt: new four-side sq ft (51/63/108) and older 5.5-per-foot sq ft (33/44/66) both give the right island.
+  // Island length without lengthFt: current 3.5 ft four-side sq ft (60/74/126), earlier 3 ft four-side sq ft (51/63/108) and older 5.5-per-foot sq ft (33/44/66) both give the right island.
   const len = (sqft: number, band?: string) => kitchenLengthFt({ label: 'outdoor stone kitchen', sqft, band, stoneLabel: '', colour: '' });
-  const got = [len(51), len(63), len(108), len(33), len(44), len(66), len(63, 'm')].join(',');
-  if (got !== '6,8,12,6,8,12,8') throw new Error(`kitchen length fallback: ${got}`);
+  const got = [len(60), len(74), len(126), len(51), len(63), len(108), len(33), len(44), len(66), len(63, 'm')].join(',');
+  if (got !== '6,8,12,6,8,12,6,8,12,8') throw new Error(`kitchen length fallback: ${got}`);
 }
 if (!/L-shaped stone kitchen/.test(kitchen('m', 'L-shaped stone kitchen with bar seating'))) fail('an older L-shaped lead still renders L-shaped, as it is priced');
 if (kitchenLayoutForLength(6) !== '6 ft straight stone island with grill opening' || kitchenLayoutForLength(8) !== '8 ft straight stone island with grill opening' || kitchenLayoutForLength(12) !== 'L-shaped stone kitchen with bar seating') fail('kitchen layout must follow the size band');

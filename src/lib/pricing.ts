@@ -144,7 +144,7 @@ export const STONE_JOBS: StoneJobInfo[] = [
   { id: 'stone_steps', label: 'Stone steps', sizeLabel: 'Tread area', sizeHint: 'Treads and risers. A short run of about five steps is 40 sq ft.', defaultSqft: 40 },
   { id: 'firepit', label: 'Fire pit', sizeLabel: 'Surround pad', sizeHint: 'Only priced when there is no patio. With a patio, the pit sits on that patio and this size is not added again.', defaultSqft: 80 },
   { id: 'garden_beds', label: 'Garden beds', sizeLabel: 'Bed wall face', sizeHint: 'Stone face of the beds, not the planting soil.', defaultSqft: 48 },
-  { id: 'outdoor_kitchen', label: 'Outdoor kitchen', sizeLabel: 'Stone veneer', sizeHint: 'Stone on the island. Stone/timber build only — grill, fridge and appliance inserts not included.', defaultSqft: 63 },
+  { id: 'outdoor_kitchen', label: 'Outdoor kitchen', sizeLabel: 'Stone veneer', sizeHint: 'Stone on the island. Stone/timber build only — grill, fridge and appliance inserts not included.', defaultSqft: 74 },
   { id: 'fireplace', label: 'Outdoor fireplace', sizeLabel: 'Stone face', sizeHint: 'An outdoor fireplace in the yard. The firebox is included. 60 sq ft is one fireplace, not a whole wall.', defaultSqft: 60 },
   { id: 'indoor_fireplace', label: 'Fireplace reface', sizeLabel: 'Stone surround', sizeHint: 'The stone on the existing fireplace only. Small is the insert surround. Large is a floor-to-ceiling wall.', defaultSqft: 65, place: 'indoor' },
   { id: 'indoor_hearth', label: 'Hearth', sizeLabel: 'Hearth slab', sizeHint: 'A stone slab at the floor. It does not include the firebox.', defaultSqft: 18, place: 'indoor' },
@@ -266,12 +266,12 @@ const BED_FACE_PER_LF = 1.5;
 const SQFT_PER_STEP = 8;
 export const KITCHEN_INSERTS_NOTE = 'Stone/timber build only — grill, fridge and appliance inserts not included.';
 /**
- * Stone on a freestanding outdoor kitchen island, 3 ft high and 2.5 ft deep, all four sides.
- * Straight: 2 × 3 × (length + 2.5). L-shaped (12 ft or more, with a 6 ft return): 2 × 3 × (length + 6).
+ * Stone on a freestanding outdoor kitchen island, 3.5 ft high and 2.5 ft deep, all four sides.
+ * Straight: 2 × 3.5 × (length + 2.5). L-shaped (12 ft or more, with a 6 ft return): 2 × 3.5 × (length + 6).
  */
 export function sqftForKitchen(lengthFt: number): number {
   const length = Math.max(1, Math.round(lengthFt));
-  return length >= 12 ? 6 * (length + 6) : Math.round(6 * (length + 2.5));
+  return length >= 12 ? 7 * (length + 6) : Math.round(7 * (length + 2.5));
 }
 
 /**

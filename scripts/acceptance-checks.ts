@@ -1411,7 +1411,7 @@ if (!appSource.includes("project.job === 'house_veneer' && project.band === 'cus
   }
   // Kitchen: four-side stone area priced at Brian's outdoor kitchen base rate (65-165 per sq ft of face).
   const kitchenResults: string[] = [];
-  for (const [bandName, wantSqft, wantPrice] of [['s', 51, '3300-8400'], ['m', 63, '4100-10400'], ['l', 108, '7000-17800']] as const) {
+  for (const [bandName, wantSqft, wantPrice] of [['s', 60, '3900-9900'], ['m', 74, '4800-12200'], ['l', 126, '8200-20800']] as const) {
     const scope = { ...scopeFromBand('outdoor_kitchen', bandName), stone: 'Cultured Stone Veneer' as StoneType };
     const e = calculateEstimate({
       craft: 'stone', projectType: 'outdoor_kitchen', selectedJobs: ['outdoor_kitchen'], stone: 'Cultured Stone Veneer', pavingType: 'Cultured Stone Veneer',
