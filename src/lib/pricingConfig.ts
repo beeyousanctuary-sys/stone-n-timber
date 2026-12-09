@@ -98,5 +98,5 @@ export const INSTALLED_RATES = {
   indoorReface: { low: 40, mid: 65, high: 100 },
   outdoorKitchen: { low: 65, mid: 105, high: 165 },
   stoneStepsPerStep: { low: 425, mid: 725, high: 1225 },
-  outdoorFireplace: { low: 8500, mid: 15500, high: 30000 },
+  outdoorFireplace: { low: 8500, mid: 14000, high: 20000 },
 } as const;
