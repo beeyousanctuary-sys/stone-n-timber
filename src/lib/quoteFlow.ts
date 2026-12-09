@@ -38,6 +38,8 @@ export function masonCanQuote(status: string): boolean {
 }
 
 export const PROJECT_DEPOSIT_NAME = 'Project deposit — credited in full toward your build';
+/** Results screen: the line under the initial project deposit. */
+export const INITIAL_DEPOSIT_LINE = 'To secure your spot and start your build.';
 export const PROJECT_DEPOSIT_LINE = 'Reserves your design and your local builder. Credited in full toward your final build.';
 export const TRADES_TEAM_HEADING = 'Your local curated trades team';
 export const TRADES_TEAM_NOTE = 'Your tradespeople will call you soon. If not, you can reach them here.';
@@ -57,7 +59,7 @@ export function impliedDepositAmount(lowDollars: number, highDollars: number): s
   const high = depositForQuote(Math.round(highDollars * 100)).depositCents;
   const fmt = (cents: number) => `$${Math.round(cents / 100).toLocaleString('en-CA')}`;
   const range = low === high ? fmt(low) : `${fmt(low)} – ${fmt(high)}`;
-  return `Project deposit ${range}`;
+  return `Initial project deposit ${range}`;
 }
 
 export function impliedDepositCopy(lowDollars: number, highDollars: number): string {

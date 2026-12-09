@@ -14,7 +14,7 @@ export const CONCEPT_RENDER_NOTE = 'This image is a basic concept render for ins
 export const CONCEPT_EMAIL = 'stoneandtimbermarketplace@gmail.com';
 
 /** The one disclaimer under every concept image. The email at the end renders as a mailto link. */
-export const CONCEPT_DISCLAIMER = `This preview shows the general layout and style. It's a basic concept for inspiration, not a design drawing or a quote, and renders aren't always perfect. Your local mason will fine-tune placement and sizing with you at the site walkthrough, keeping roughly the same square footage. Want a personal concept? Email ${CONCEPT_EMAIL}.`;
+export const CONCEPT_DISCLAIMER = `This preview shows the general layout and style. It's a basic concept for inspiration, not a design drawing or a quote, and renders aren't always perfect. Your local mason will fine-tune placement and sizing with you at the site walkthrough, keeping roughly the same square footage. If the design isn't quite what you're envisioning, send us an email at ${CONCEPT_EMAIL} for a more personalized concept.`;
 
 /** Shown when the picture could not be fully checked against the selections. */
 export const ROUGH_CONCEPT_NOTE = 'Some details in this concept may not match your selections exactly. Your mason will go over every piece with you at the walkthrough.';

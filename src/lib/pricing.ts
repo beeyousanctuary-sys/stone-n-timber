@@ -142,10 +142,10 @@ export const STONE_JOBS: StoneJobInfo[] = [
   { id: 'patio', label: 'Patio', sizeLabel: 'Patio area', sizeHint: 'The stone patio only. A modest Victoria patio is about 200–300 sq ft. The rest of the yard stays as it is.', defaultSqft: 250 },
   { id: 'pathway', label: 'Pathway', sizeLabel: 'Path area', sizeHint: 'A separate walk, about 3–4 ft wide, with lawn on both sides. Not the whole yard.', defaultSqft: 80 },
   { id: 'retaining_wall', label: 'Retaining wall', sizeLabel: 'Wall face', sizeHint: 'Visible face. A 20 ft wall about 4 ft tall is 80 sq ft. Walls over 4 ft need an engineer, which is not in this estimate.', defaultSqft: 80 },
-  { id: 'stone_steps', label: 'Stone steps', sizeLabel: 'Tread area', sizeHint: 'Treads and risers. A short run of about four steps is 40 sq ft.', defaultSqft: 40 },
+  { id: 'stone_steps', label: 'Stone steps', sizeLabel: 'Tread area', sizeHint: 'Treads and risers. A short run of about five steps is 40 sq ft.', defaultSqft: 40 },
   { id: 'firepit', label: 'Fire pit', sizeLabel: 'Surround pad', sizeHint: 'Only priced when there is no patio. With a patio, the pit sits on that patio and this size is not added again.', defaultSqft: 80 },
   { id: 'garden_beds', label: 'Garden beds', sizeLabel: 'Bed wall face', sizeHint: 'Stone face of the beds, not the planting soil.', defaultSqft: 48 },
-  { id: 'outdoor_kitchen', label: 'Outdoor kitchen', sizeLabel: 'Stone veneer', sizeHint: 'Stone on the island. Stone/timber build only — grill, fridge and appliance inserts not included.', defaultSqft: 45 },
+  { id: 'outdoor_kitchen', label: 'Outdoor kitchen', sizeLabel: 'Stone veneer', sizeHint: 'Stone on the island. Stone/timber build only — grill, fridge and appliance inserts not included.', defaultSqft: 63 },
   { id: 'fireplace', label: 'Outdoor fireplace', sizeLabel: 'Stone face', sizeHint: 'An outdoor fireplace in the yard. The firebox is included. 60 sq ft is one fireplace, not a whole wall.', defaultSqft: 60 },
   { id: 'indoor_fireplace', label: 'Fireplace reface', sizeLabel: 'Stone surround', sizeHint: 'The stone on the existing fireplace only. Small is the insert surround. Large is a floor-to-ceiling wall.', defaultSqft: 65, place: 'indoor' },
   { id: 'indoor_hearth', label: 'Hearth', sizeLabel: 'Hearth slab', sizeHint: 'A stone slab at the floor. It does not include the firebox.', defaultSqft: 18, place: 'indoor' },
@@ -266,8 +266,42 @@ const BED_FACE_PER_LF = 1.5;
 /** Tread plus riser for one 4-foot-wide step. */
 const SQFT_PER_STEP = 8;
 export const KITCHEN_INSERTS_NOTE = 'Stone/timber build only — grill, fridge and appliance inserts not included.';
-/** Veneer on an outdoor kitchen, per foot of island. */
-const KITCHEN_VENEER_PER_FT = 5.5;
+/**
+ * Stone on a freestanding outdoor kitchen island, 3 ft high and 2.5 ft deep, all four sides.
+ * Straight: 2 × 3 × (length + 2.5). L-shaped (12 ft or more, with a 6 ft return): 2 × 3 × (length + 6).
+ */
+export function sqftForKitchen(lengthFt: number): number {
+  const length = Math.max(1, Math.round(lengthFt));
+  return length >= 12 ? 6 * (length + 6) : Math.round(6 * (length + 2.5));
+}
+
+/**
+ * Island frame, base, and counter allowance by island length, set so the cultured-stone totals are
+ * 6 ft $7,700–13,900, 8 ft $8,700–14,900, and 12 ft L $11,200–17,400 including the return.
+ * Straight islands run in a straight line from 6 ft to 8 ft (and on to 11 ft).
+ */
+function kitchenFrameAllowance(lengthFt: number): [number, number] {
+  if (lengthFt >= 12) return [5300, 7650];
+  const straight = Math.max(4, lengthFt);
+  return [5850 + 300 * (straight - 6), 10950 + 150 * (straight - 6)];
+}
+
+/** Island length from the size picked, or worked out from its square footage for older leads that did not store it. */
+function kitchenLengthOf(scope: ProjectScope): number {
+  if (scope.lengthFt) return Math.round(scope.lengthFt);
+  if (scope.sqft) {
+    for (let length = 4; length <= 30; length++) {
+      if (sqftForKitchen(length) === Math.round(scope.sqft) || Math.round(length * 5.5) === Math.round(scope.sqft)) return length;
+    }
+  }
+  return scope.band === 's' ? 6 : scope.band === 'l' ? 12 : 8;
+}
+
+/** Kitchens saved before the four-side square footage keep the earlier frame allowance, so their price does not change. */
+function kitchenIsOlderSqft(scope: ProjectScope): boolean {
+  const length = kitchenLengthOf(scope);
+  return Boolean(scope.sqft) && Math.round(scope.sqft) !== sqftForKitchen(length) && Math.round(scope.sqft) === Math.round(length * 5.5);
+}
 
 export const SIZE_OPTIONS: Record<StoneJob, SizeOption[]> = {
   patio: [
@@ -307,10 +341,10 @@ export const SIZE_OPTIONS: Record<StoneJob, SizeOption[]> = {
     { band: 'custom', label: 'Custom', detail: 'Enter the bed wall in linear feet', sqft: 24 * BED_FACE_PER_LF, linearFt: 24 },
   ],
   outdoor_kitchen: [
-    { band: 's', label: 'Small', detail: '6 ft island', sqft: Math.round(6 * KITCHEN_VENEER_PER_FT), lengthFt: 6 },
-    { band: 'm', label: 'Medium', detail: '8 ft island', sqft: Math.round(8 * KITCHEN_VENEER_PER_FT), lengthFt: 8 },
-    { band: 'l', label: 'Large', detail: '12 ft island with a return', sqft: Math.round(12 * KITCHEN_VENEER_PER_FT), lengthFt: 12 },
-    { band: 'custom', label: 'Custom', detail: 'Enter the island length in feet', sqft: Math.round(8 * KITCHEN_VENEER_PER_FT), lengthFt: 8 },
+    { band: 's', label: 'Small', detail: '6 ft island', sqft: sqftForKitchen(6), lengthFt: 6 },
+    { band: 'm', label: 'Medium', detail: '8 ft island', sqft: sqftForKitchen(8), lengthFt: 8 },
+    { band: 'l', label: 'Large', detail: '12 ft island with a return', sqft: sqftForKitchen(12), lengthFt: 12 },
+    { band: 'custom', label: 'Custom', detail: 'Enter the island length in feet', sqft: sqftForKitchen(8), lengthFt: 8 },
   ],
   fireplace: [
     { band: 's', label: 'Small', detail: 'A compact surround', sqft: 35 },
@@ -384,9 +418,6 @@ export function sqftForBeds(linearFt: number): number {
   return Math.max(1, Math.round(linearFt * BED_FACE_PER_LF));
 }
 
-export function sqftForKitchen(lengthFt: number): number {
-  return Math.max(1, Math.round(lengthFt * KITCHEN_VENEER_PER_FT));
-}
 
 /** Large simple pads spread delivery and setup. See docs/pricing.md. */
 export function pavingVolumeFactor(sqft: number): number {
@@ -899,7 +930,7 @@ function areaBand(sqft: number, lowRate: number, highRate: number, floor: boolea
 
 function scopeLines(scope: ProjectScope, input: EstimateInput): RangeLine[] {
   const rate = stoneRate(scope.stone);
-  const sqft = Math.max(20, Math.round(scope.sqft || defaultSqftFor(scope.job)));
+  const sqft = Math.max(1, Math.round(scope.sqft || defaultSqftFor(scope.job)));
   const jobLabel = STONE_JOBS.find((job) => job.id === scope.job)?.label ?? scope.job;
   const lines: RangeLine[] = [];
 
@@ -957,7 +988,7 @@ function scopeLines(scope: ProjectScope, input: EstimateInput): RangeLine[] {
       });
     }
   } else if (scope.job === 'outdoor_kitchen') {
-    const [kitLow, kitHigh] = band(KITCHEN_LOW, KITCHEN_HIGH);
+    const [kitLow, kitHigh] = kitchenIsOlderSqft(scope) ? band(KITCHEN_LOW, KITCHEN_HIGH) : band(...kitchenFrameAllowance(kitchenLengthOf(scope)));
     const [veneerLow, veneerHigh] = areaBand(sqft, rate.low, rate.high, false);
     const wide = (scope.lengthFt ?? 0) >= 12 || normalizeKitchenLayout(input.kitchenLayout) === L_KITCHEN;
     lines.push({
@@ -1143,14 +1174,15 @@ export function calculateEstimate(input: EstimateInput): Estimate {
       job: primary,
       band: 'custom',
       stone: input.stone,
-      sqft: Math.max(20, Math.round(input.projectSqft || defaultSqftFor(primary))),
+      sqft: Math.max(1, Math.round(input.projectSqft || defaultSqftFor(primary))),
     }];
   const accents = input.timberAccents.length > 0
     ? input.timberAccents
     : input.selectedJobs.filter((job): job is TimberAccent => isTimberAccent(job));
   const lines: RangeLine[] = scopes.flatMap((scope) => scopeLines(scope, input));
+  const hasPatio = scopes.some((scope) => scope.job === 'patio');
   const sqft = scopes.reduce((sum, scope) => (
-    scope.job === 'indoor_hearth' ? sum : sum + Math.max(20, Math.round(scope.sqft || 0))
+    scope.job === 'indoor_hearth' || (scope.job === 'firepit' && hasPatio) ? sum : sum + Math.max(1, Math.round(scope.sqft || 0))
   ), 0);
   if (scopes.some((scope) => scope.job === 'indoor_fireplace' || scope.job === 'indoor_hearth')) {
     lines.push({
