@@ -84,3 +84,19 @@ export const INDOOR_HEARTH_RATES = {
 } as const;
 
 export const GARDEN_BED_FACTOR = 0.75;
+
+/**
+ * Brian's installed rates (CAD, before GST). Estimates use low and high; mid is stored for reference and not used yet.
+ * Patio, walkway, retaining wall, garden beds and stone steps have a $1,800–$2,800 job minimum (mobilization).
+ */
+export const INSTALLED_RATES = {
+  patio: { low: 33, mid: 50, high: 70 },
+  walkway: { low: 33, mid: 52, high: 72 },
+  stoneVeneer: { low: 33, mid: 52, high: 82 },
+  retainingWall: { low: 30, mid: 60, high: 85 },
+  gardenBed: { low: 28, mid: 55, high: 75 },
+  indoorReface: { low: 40, mid: 65, high: 100 },
+  outdoorKitchen: { low: 65, mid: 105, high: 165 },
+  stoneStepsPerStep: { low: 425, mid: 725, high: 1225 },
+  outdoorFireplace: { low: 8500, mid: 15500, high: 30000 },
+} as const;

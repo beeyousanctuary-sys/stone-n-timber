@@ -70,8 +70,8 @@ function priceJob(job: StoneJob, sqft: number, stone: StoneType, accents: Timber
 }
 
 const patio = priceJob('patio', 250, 'BC Basalt Flagstone');
-assertEqual('basalt patio low', patio.low, 14_500);
-assertEqual('basalt patio high', patio.high, 20_500);
+assertEqual('basalt patio low', patio.low, 8_250);
+assertEqual('basalt patio high', patio.high, 17_500);
 assertEqual('basalt patio stone low', patio.stoneLow, patio.low);
 assertEqual('basalt patio stone high', patio.stoneHigh, patio.high);
 assertEqual('basalt patio timber', patio.timberHigh, 0);
@@ -343,7 +343,7 @@ if (soft.blocked) throw new Error('a soft photo must still be allowed');
 if (!soft.warning) throw new Error('a soft photo should warn');
 if (reviewPhoto(1600, 1200, 20).warning) throw new Error('a clear large photo needs no warning');
 
-const patioScope = { ...scopeFromBand('patio', 'm', 'BC Basalt Flagstone'), stone: 'BC Basalt Flagstone' as const };
+const patioScope = { ...scopeFromBand('patio', 'l', 'BC Basalt Flagstone'), stone: 'BC Basalt Flagstone' as const };
 const pitScope = { ...scopeFromBand('firepit', 'm', 'BC Basalt Flagstone'), stone: 'BC Basalt Flagstone' as const };
 const overPlan: EstimateInput = {
   craft: 'stone',
@@ -496,8 +496,8 @@ if (traded['Timber work'] !== '$12,000 – $25,000') throw new Error(`timber wor
 if (traded['Gazebo'] !== 'Cedar gazebo, Size not specified, Western Red Cedar, Natural Cedar tone') throw new Error(`gazebo with trades: ${JSON.stringify(traded)}`);
 
 const indoor = priceJob('indoor_fireplace', 65, 'Basalt Thin Veneer');
-assertEqual('indoor reface low', indoor.low, 3_900);
-assertEqual('indoor reface high', indoor.high, 7_550);
+assertEqual('indoor reface low', indoor.low, 3_400);
+assertEqual('indoor reface high', indoor.high, 9_000);
 assertEqual('indoor reface is stone', indoor.timberHigh, 0);
 const surroundIds = stonesForJob('indoor_fireplace').map((stone) => stone.id);
 for (const id of ['Basalt Thin Veneer', 'Slate Ledger Veneer', 'BC Fieldstone Veneer', 'Rundle Thin Veneer']) {
@@ -1214,8 +1214,8 @@ const veneerEstimate = calculateEstimate({
   },
   projects: [{ job: 'house_veneer', band: 'm', stone: 'Basalt Thin Veneer', sqft: 100, veneerArea: 'wainscot' }],
 });
-assertEqual('house veneer medium low', veneerEstimate.low, 4_800);
-assertEqual('house veneer medium high', veneerEstimate.high, 7_800);
+assertEqual('house veneer medium low', veneerEstimate.low, 3_300);
+assertEqual('house veneer medium high', veneerEstimate.high, 8_200);
 assertEqual('house veneer is stone work', veneerEstimate.stoneLow, veneerEstimate.low);
 if (veneerEstimate.timberHigh !== 0) throw new Error('house veneer must not add a timber price');
 const smallVeneer = calculateEstimate({
@@ -1237,8 +1237,8 @@ const smallVeneer = calculateEstimate({
   privacyScreenLf: 16,
   timberStepCount: 4,
 });
-assertEqual('cultured veneer small low', smallVeneer.low, 1_450);
-assertEqual('cultured veneer small high', smallVeneer.high, 2_300);
+assertEqual('cultured veneer small low', smallVeneer.low, 1_300);
+assertEqual('cultured veneer small high', smallVeneer.high, 3_300);
 const veneerPrefs = materialPrefsForLead({
   jobs: ['house_veneer'],
   projects: [{ job: 'house_veneer', sqft: 100, stone: 'Basalt Thin Veneer', veneerArea: 'chimney', band: 'custom' }],
@@ -1409,9 +1409,9 @@ if (!appSource.includes("project.job === 'house_veneer' && project.band === 'cus
   if (!kitchenLine || !kitchenLine.detail.includes('Stone/timber build only — grill, fridge and appliance inserts not included.')) {
     throw new Error('the kitchen estimate line must say inserts are not included');
   }
-  // Kitchen: four-side stone area and the cultured-stone totals approved for now.
+  // Kitchen: four-side stone area priced at Brian's outdoor kitchen base rate (65-165 per sq ft of face).
   const kitchenResults: string[] = [];
-  for (const [bandName, wantSqft, wantPrice] of [['s', 51, '7700-13900'], ['m', 63, '8700-14900'], ['l', 108, '11200-17400']] as const) {
+  for (const [bandName, wantSqft, wantPrice] of [['s', 51, '3300-8400'], ['m', 63, '4100-10400'], ['l', 108, '7000-17800']] as const) {
     const scope = { ...scopeFromBand('outdoor_kitchen', bandName), stone: 'Cultured Stone Veneer' as StoneType };
     const e = calculateEstimate({
       craft: 'stone', projectType: 'outdoor_kitchen', selectedJobs: ['outdoor_kitchen'], stone: 'Cultured Stone Veneer', pavingType: 'Cultured Stone Veneer',

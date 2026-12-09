@@ -2,10 +2,9 @@ import { computeCommission, dollarsToCents, centsToDollars, STONE_TIMBER_FEE } f
 import { STONE_COLOURS } from '../../supabase/functions/gemini-transform/stoneColour.ts';
 import {
   FIXED_ALLOWANCES,
-  GARDEN_BED_FACTOR,
   INDOOR_HEARTH_RATES,
-  INDOOR_STYLE_RATES,
   MANTEL_STYLE_RATES,
+  INSTALLED_RATES,
   SCREEN_RATE_PER_LF,
   STONE_RATE_NUMBERS,
   TIMBER_FLAT,
@@ -686,12 +685,6 @@ export const KITCHEN_STONE_OPTIONS = STONE_OPTIONS;
 // Fixed allowances. Numbers live in pricingConfig.ts. See docs/pricing.md.
 const FIREPIT_LOW = FIXED_ALLOWANCES.firepit[0];
 const FIREPIT_HIGH = FIXED_ALLOWANCES.firepit[1];
-const KITCHEN_LOW = FIXED_ALLOWANCES.kitchen[0];
-const KITCHEN_HIGH = FIXED_ALLOWANCES.kitchen[1];
-const KITCHEN_L_LOW = FIXED_ALLOWANCES.kitchenReturn[0];
-const KITCHEN_L_HIGH = FIXED_ALLOWANCES.kitchenReturn[1];
-const FIREPLACE_LOW = FIXED_ALLOWANCES.fireplace[0];
-const FIREPLACE_HIGH = FIXED_ALLOWANCES.fireplace[1];
 const MANTEL_LOW = FIXED_ALLOWANCES.outdoorMantel[0];
 const MANTEL_HIGH = FIXED_ALLOWANCES.outdoorMantel[1];
 const HEARTH_LOW = FIXED_ALLOWANCES.outdoorHearth[0];
@@ -728,7 +721,6 @@ const BENCH_LOW = TIMBER_FLAT.bench.low;
 const BENCH_HIGH = TIMBER_FLAT.bench.high;
 const MOBILIZATION_LOW = FIXED_ALLOWANCES.mobilization[0];
 const MOBILIZATION_HIGH = FIXED_ALLOWANCES.mobilization[1];
-const GARDEN_FACTOR = GARDEN_BED_FACTOR;
 
 const NO_MANTEL: MantelType = 'Full Stone / No Mantel';
 const NO_HEARTH: HearthType = 'None / Flush Floor';
@@ -935,7 +927,8 @@ function scopeLines(scope: ProjectScope, input: EstimateInput): RangeLine[] {
   const lines: RangeLine[] = [];
 
   if (scope.job === 'patio' || scope.job === 'pathway') {
-    const [low, high] = areaBand(sqft, rate.low, rate.high, true, pavingVolumeFactor(sqft));
+    const pavingRate = scope.job === 'pathway' ? INSTALLED_RATES.walkway : INSTALLED_RATES.patio;
+    const [low, high] = areaBand(sqft, pavingRate.low, pavingRate.high, true, pavingVolumeFactor(sqft));
     const discount = pavingVolumeFactor(sqft);
     lines.push({
       label: `${rate.id} ${jobLabel.toLowerCase()}`,
@@ -947,7 +940,7 @@ function scopeLines(scope: ProjectScope, input: EstimateInput): RangeLine[] {
       trade: 'stone',
     });
   } else if (scope.job === 'retaining_wall') {
-    const [low, high] = areaBand(sqft, rate.low, rate.high, true);
+    const [low, high] = areaBand(sqft, INSTALLED_RATES.retainingWall.low, INSTALLED_RATES.retainingWall.high, true);
     lines.push({
       label: `${rate.id} retaining wall`,
       detail: `${sqft} sq ft of face, including drainage allowance. Engineering over 4 ft is extra.`,
@@ -956,7 +949,7 @@ function scopeLines(scope: ProjectScope, input: EstimateInput): RangeLine[] {
       trade: 'stone',
     });
   } else if (scope.job === 'garden_beds') {
-    const [low, high] = areaBand(sqft, rate.low * GARDEN_FACTOR, rate.high * GARDEN_FACTOR, true);
+    const [low, high] = areaBand(sqft, INSTALLED_RATES.gardenBed.low, INSTALLED_RATES.gardenBed.high, true);
     lines.push({
       label: `${rate.id} garden beds`,
       detail: scope.linearFt ? `${scope.linearFt} linear ft of bed wall` : `${sqft} sq ft of bed-wall face`,
@@ -965,7 +958,8 @@ function scopeLines(scope: ProjectScope, input: EstimateInput): RangeLine[] {
       trade: 'stone',
     });
   } else if (scope.job === 'stone_steps') {
-    const [low, high] = areaBand(sqft, rate.low, rate.high, true);
+    const steps = Math.max(1, Math.round(scope.stepCount || sqft / SQFT_PER_STEP));
+    const [low, high] = areaBand(steps, INSTALLED_RATES.stoneStepsPerStep.low, INSTALLED_RATES.stoneStepsPerStep.high, true);
     lines.push({
       label: `${rate.id}`,
       detail: scope.stepCount ? `${scope.stepCount} steps` : `${sqft} sq ft of treads and risers`,
@@ -988,26 +982,18 @@ function scopeLines(scope: ProjectScope, input: EstimateInput): RangeLine[] {
       });
     }
   } else if (scope.job === 'outdoor_kitchen') {
-    const [kitLow, kitHigh] = kitchenIsOlderSqft(scope) ? band(KITCHEN_LOW, KITCHEN_HIGH) : band(...kitchenFrameAllowance(kitchenLengthOf(scope)));
-    const [veneerLow, veneerHigh] = areaBand(sqft, rate.low, rate.high, false);
     const wide = (scope.lengthFt ?? 0) >= 12 || normalizeKitchenLayout(input.kitchenLayout) === L_KITCHEN;
+    const [low, high] = areaBand(sqft, INSTALLED_RATES.outdoorKitchen.low, INSTALLED_RATES.outdoorKitchen.high, false);
     lines.push({
       label: 'Island frame, base, and counter',
       detail: `${wide ? 'L-shaped kitchen with bar seating' : (scope.lengthFt ? `${scope.lengthFt} ft island` : input.kitchenLayout)}. ${KITCHEN_INSERTS_NOTE}`,
-      low: kitLow,
-      high: kitHigh,
+      low,
+      high,
       trade: 'stone',
     });
-    lines.push({ label: `${rate.id}`, detail: `${sqft} sq ft of veneer`, low: veneerLow, high: veneerHigh, trade: 'stone' });
-    if (wide) {
-      const [extraLow, extraHigh] = band(KITCHEN_L_LOW, KITCHEN_L_HIGH);
-      lines.push({ label: 'L-shaped return', detail: 'Extra counter and stone', low: extraLow, high: extraHigh, trade: 'stone' });
-    }
   } else if (scope.job === 'fireplace') {
-    const [boxLow, boxHigh] = band(FIREPLACE_LOW, FIREPLACE_HIGH);
-    const [veneerLow, veneerHigh] = areaBand(sqft, rate.low, rate.high, false);
+    const [boxLow, boxHigh] = band(INSTALLED_RATES.outdoorFireplace.low, INSTALLED_RATES.outdoorFireplace.high);
     lines.push({ label: 'Firebox and structure', detail: 'One outdoor fireplace', low: boxLow, high: boxHigh, trade: 'stone' });
-    lines.push({ label: `${rate.id}`, detail: `${sqft} sq ft of stone face`, low: veneerLow, high: veneerHigh, trade: 'stone' });
     if (input.mantel !== NO_MANTEL) {
       const [mantelLow, mantelHigh] = band(MANTEL_LOW, MANTEL_HIGH);
       lines.push({ label: `Mantel — ${input.mantel}`, detail: 'Beam and install', low: mantelLow, high: mantelHigh, trade: 'timber' });
@@ -1018,13 +1004,7 @@ function scopeLines(scope: ProjectScope, input: EstimateInput): RangeLine[] {
     }
   } else if (scope.job === 'indoor_fireplace') {
     const style = input.indoorStyle ?? 'stacked';
-    const installed = style === 'ashlar'
-      ? { low: INDOOR_STYLE_RATES.ashlar.low, high: INDOOR_STYLE_RATES.ashlar.high }
-      : style === 'fullbed'
-        ? { low: INDOOR_STYLE_RATES.fullbed.low, high: INDOOR_STYLE_RATES.fullbed.high }
-        : style === 'fieldstone'
-          ? { low: Math.max(rate.low, INDOOR_STYLE_RATES.fieldstoneFloor.low), high: Math.max(rate.high, INDOOR_STYLE_RATES.fieldstoneFloor.high) }
-          : { low: rate.low, high: rate.high };
+    const installed = INSTALLED_RATES.indoorReface;
     const [low, high] = areaBand(sqft, installed.low, installed.high, false);
     lines.push({
       label: `${rate.id} fireplace reface`,
@@ -1051,7 +1031,7 @@ function scopeLines(scope: ProjectScope, input: EstimateInput): RangeLine[] {
       });
     }
   } else if (scope.job === 'house_veneer') {
-    const [low, high] = areaBand(sqft, rate.low, rate.high, false);
+    const [low, high] = areaBand(sqft, INSTALLED_RATES.stoneVeneer.low, INSTALLED_RATES.stoneVeneer.high, false);
     const area = scope.veneerArea === 'accent'
       ? 'Accent wall or entry section'
       : scope.veneerArea === 'chimney'
