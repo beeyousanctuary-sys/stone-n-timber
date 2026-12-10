@@ -711,7 +711,6 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
             address: lead.tradesAddress || '',
           }]).map((trade) => (
             <div key={trade.role} className="space-y-1">
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-stone-300">{trade.role}</h4>
               {trade.company && <p className="text-sm">{trade.company}</p>}
               {trade.phone && <p className="text-sm"><a className="text-amber-300" href={`tel:${trade.phone}`}>{trade.phone}</a></p>}
               {trade.email && <p className="text-sm"><a className="text-amber-300" href={`mailto:${trade.email}`}>{trade.email}</a></p>}
