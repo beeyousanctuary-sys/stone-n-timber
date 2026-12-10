@@ -117,6 +117,26 @@ Deno.serve(async (req: Request) => {
       phone: String(updated.carpenter_phone || ""),
     });
   }
+  // Assigned builder's saved contact (admin-only table, service role). Falls back to the contact typed in the quote form.
+  const builderId = String(updated.builder_id ?? "").trim();
+  if (builderId) {
+    try {
+      const headers = { Authorization: `Bearer ${key}`, apikey: key };
+      const [builderRes, privateRes] = await Promise.all([
+        fetch(`${url}/rest/v1/builders?id=eq.${encodeURIComponent(builderId)}&select=business_name`, { headers }),
+        fetch(`${url}/rest/v1/builder_private?builder_id=eq.${encodeURIComponent(builderId)}&select=phone,email`, { headers }),
+      ]);
+      const builderRows = builderRes.ok ? await builderRes.json() : [];
+      const privateRows = privateRes.ok ? await privateRes.json() : [];
+      const contact = Array.isArray(privateRows) ? privateRows[0] : null;
+      if (contact && (contact.phone || contact.email)) {
+        const company = Array.isArray(builderRows) && builderRows[0]?.business_name ? String(builderRows[0].business_name) : trades[0].company;
+        trades[0] = { role: "Mason", company, email: String(contact.email ?? ""), phone: String(contact.phone ?? "") };
+      }
+    } catch {
+      // Keep the typed contact.
+    }
+  }
   const jobs = Array.isArray(updated.jobs) ? updated.jobs.map((job: unknown) => String(job).replaceAll("_", " ")).join(", ") : "";
   await deliverClientMail(bookedLetter({
     email: String(updated.email),

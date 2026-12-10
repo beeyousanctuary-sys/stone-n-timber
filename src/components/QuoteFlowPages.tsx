@@ -3,8 +3,9 @@ import { BrandLogo } from '@/components/BrandLogo';
 import { quoteWorkflow } from '@/services/quoteApi';
 import { supabase } from '@/lib/supabase';
 import { EmailSignIn } from '@/components/EmailSignIn';
-import { absoluteAppLink, balanceHeading, clientCanSeeQuote, DEPOSIT_ESTIMATE_NOTE, DIRECT_PAY_NOTE, isAdminEmail, leadStatusLabel, MANUAL_EMAIL_NOTE, MASON_ESTIMATE_NOTE, PARTNER_TERMS, PREPARING_QUOTE, PROJECT_DEPOSIT_LINE, quoteClosedMessage, quoteRequestHeading, SUPPORT_EMAIL, TRADES_TEAM_HEADING, TRADES_TEAM_NOTE, validContactEmail, validPhone } from '@/lib/quoteFlow';
+import { absoluteAppLink, balanceHeading, clientCanSeeQuote, DIRECT_PAY_NOTE, isAdminEmail, leadStatusLabel, CLIENT_ESTIMATE_DISCLAIMER, MANUAL_EMAIL_NOTE, MASON_ESTIMATE_NOTE, PARTNER_TERMS, PREPARING_QUOTE, quoteClosedMessage, quoteRequestHeading, SUPPORT_EMAIL, validContactEmail, validPhone } from '@/lib/quoteFlow';
 import { jobTypeLabel, type JobType } from '@/lib/pricing';
+import { builderEstimate, centsLabel, type BuilderListItem, type PublicBuilder } from '@/lib/builders';
 import { ConceptDisclaimer } from './ConceptDisclaimer';
 
 interface LeadCard {
@@ -57,6 +58,9 @@ interface LeadCard {
   quoteTimberCents?: number | null;
   jobs?: string[];
   partnerTermsAgreed?: boolean;
+  builderId?: string;
+  builder?: PublicBuilder | null;
+  builderContact?: { phone: string; email: string } | null;
 }
 
 const previewLead = (kind: 'admin' | 'quote' | 'project'): LeadCard => ({
@@ -85,7 +89,49 @@ const previewLead = (kind: 'admin' | 'quote' | 'project'): LeadCard => ({
   clientPhone: kind === 'admin' ? '250-555-0100' : '',
   connectUrl: kind === 'admin' ? '/connect/preview' : '',
   partnerTermsAgreed: kind === 'admin',
+  builder: kind === 'project' ? previewBuilders[0] : null,
 });
+
+const previewBuilders: BuilderListItem[] = [{
+  id: 'rockstar-masonry',
+  businessName: 'Rockstar Masonry',
+  contactName: 'Brian',
+  experience: '30+ years of experience',
+  logoUrl: '/builders/rockstar-masonry/logo.webp',
+  photoUrls: ['patio', 'fireplace', 'outdoor-kitchen', 'stone-steps'].map((name) => `/builders/rockstar-masonry/${name}.webp`),
+}];
+
+/** Client page top: builder logo, "Estimate received from {contact} at {business}", experience, 4 work photos in a 2x2 grid. Public fields only. */
+function BuilderHeader({ builder }: { builder: PublicBuilder }) {
+  const [hidden, setHidden] = useState<Record<string, boolean>>({});
+  const hide = (url: string) => setHidden((current) => ({ ...current, [url]: true }));
+  const photos = builder.photoUrls.filter((url) => !hidden[url]);
+  const received = builder.contactName
+    ? `Estimate received from ${builder.contactName} at ${builder.businessName}`
+    : `Estimate received from ${builder.businessName}`;
+  return (
+    <div className="space-y-3" data-testid="builder-header">
+      <div className="flex items-center gap-4">
+        {builder.logoUrl && !hidden[builder.logoUrl] && (
+          <div className="shrink-0 rounded-2xl bg-[#FAF8F2] p-2 shadow-sm">
+            <img src={builder.logoUrl} alt={`${builder.businessName} logo`} className="h-20 w-20 rounded-xl object-contain" onError={() => hide(builder.logoUrl)} />
+          </div>
+        )}
+        <div className="space-y-1">
+          <h2 className="font-serif text-xl font-bold text-stone-100 leading-snug">{received}</h2>
+          {builder.experience && <p className="text-sm text-amber-300">{builder.experience}</p>}
+        </div>
+      </div>
+      {photos.length > 0 && (
+        <div className="grid grid-cols-2 gap-2 max-w-[520px]">
+          {photos.map((url, index) => (
+            <img key={url} src={url} alt={`${builder.businessName} work ${index + 1}`} loading="lazy" decoding="async" className="w-full max-w-[256px] h-40 sm:h-48 object-cover rounded-2xl bg-[#0B0C0E]" onError={() => hide(url)} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function CopyLinkButton({ label, url }: { label: string; url: string }) {
   const field = useRef<HTMLInputElement>(null);
@@ -347,6 +393,12 @@ export const AdminLeadPage: React.FC<{ leadId: string; email: string | null; rol
         setLead((current) => current ? { ...current, clientRequestedChanges: value } : current);
         if (!preview) void quoteWorkflow('setClientRequestedChanges', { leadId, clientRequestedChanges: value }, true).catch(() => undefined);
       }} />
+      {lead.builder && (
+        <p className="text-xs text-stone-300" data-testid="admin-builder">
+          Builder: {lead.builder.businessName}
+          {lead.builderContact && (lead.builderContact.phone || lead.builderContact.email) ? ` · ${[lead.builderContact.phone, lead.builderContact.email].filter(Boolean).join(' · ')}` : ''}
+        </p>
+      )}
       {lead.clientEmail && <p className="text-xs text-stone-400">Client: {lead.clientEmail}{lead.clientPhone ? ` · ${lead.clientPhone}` : ''}</p>}
       <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-3">
         <h3 className="text-sm font-semibold">Assign trades</h3>
@@ -379,6 +431,25 @@ export const QuotePage: React.FC<{ token: string }> = ({ token }) => {
   const [sent, setSent] = useState(false);
   const [terms, setTerms] = useState(false);
   const [coversTimber, setCoversTimber] = useState<'yes' | 'no' | ''>('');
+  const [builders, setBuilders] = useState<BuilderListItem[]>(preview ? previewBuilders : []);
+  const [builderId, setBuilderId] = useState('');
+
+  useEffect(() => {
+    if (preview) return;
+    // Signed-in admins also get the builder's private phone and email. Everyone else gets public fields.
+    void quoteWorkflow<{ builders: BuilderListItem[] }>('builderList', {}, true).then((payload) => setBuilders(payload.builders ?? [])).catch(() => setBuilders([]));
+  }, [preview]);
+
+  useEffect(() => {
+    if (builderId || builders.length === 0 || !lead) return;
+    const saved = builders.find((item) => item.id === lead.builderId);
+    setBuilderId((saved ?? builders[0]).id);
+  }, [builderId, builders, lead]);
+
+  const chosenBuilder = builders.find((item) => item.id === builderId) ?? null;
+  useEffect(() => {
+    if (chosenBuilder && !company.trim()) setCompany(chosenBuilder.businessName);
+  }, [chosenBuilder, company]);
 
   useEffect(() => {
     if (preview) return;
@@ -412,6 +483,7 @@ export const QuotePage: React.FC<{ token: string }> = ({ token }) => {
         phone,
         address,
         termsAccepted: true,
+        ...(builderId ? { builderId } : {}),
       });
       setSent(true);
       setEditing(false);
@@ -476,8 +548,32 @@ export const QuotePage: React.FC<{ token: string }> = ({ token }) => {
             </div>
           </div>
         )}
-        <label className="block text-[11px] text-stone-400">{lead.hasTimber ? 'Stone price (CAD)' : 'Your price (CAD)'}<input value={stone} onChange={(event) => setStone(event.target.value)} inputMode="decimal" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>
+        {builders.length > 0 && (
+          <div className="space-y-2">
+            <label className="block text-[11px] text-stone-400">Assigned builder
+              <select value={builderId} onChange={(event) => setBuilderId(event.target.value)} className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm text-stone-100">
+                {builders.map((item) => <option key={item.id} value={item.id}>{item.businessName}</option>)}
+              </select>
+            </label>
+            {chosenBuilder?.contact && (chosenBuilder.contact.phone || chosenBuilder.contact.email) && (
+              <p className="rounded-xl border border-white/10 bg-[#21252D] px-3 py-2 text-[11px] leading-relaxed text-stone-300" data-testid="builder-private-contact">
+                Private, only you see this. {chosenBuilder.contactName}: {chosenBuilder.contact.phone}{chosenBuilder.contact.phone && chosenBuilder.contact.email ? ' · ' : ''}{chosenBuilder.contact.email}
+              </p>
+            )}
+          </div>
+        )}
+        <label className="block text-[11px] text-stone-400">{lead.hasTimber ? 'Stone price (CAD)' : chosenBuilder ? "Builder's price (CAD)" : 'Your price (CAD)'}<input value={stone} onChange={(event) => setStone(event.target.value)} inputMode="decimal" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>
         {lead.hasTimber && coversTimber === 'yes' && <label className="block text-[11px] text-stone-400">Timber price (CAD)<input value={timber} onChange={(event) => setTimber(event.target.value)} inputMode="decimal" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>}
+        {chosenBuilder && (() => {
+          const estimate = builderEstimate(Number(stone || 0) + (lead.hasTimber && coversTimber !== 'no' ? Number(timber || 0) : 0));
+          if (estimate.priceCents <= 0) return null;
+          return (
+            <div className="rounded-xl border border-amber-500/30 bg-[#21252D] px-3 py-3 space-y-1" data-testid="builder-estimate">
+              <p className="text-sm text-stone-200">Project deposit (6%) <span className="float-right font-semibold text-amber-200" data-testid="estimate-deposit">{centsLabel(estimate.depositCents)}</span></p>
+              <p className="text-sm text-stone-200">Project total <span className="float-right font-semibold text-amber-300" data-testid="estimate-total">{centsLabel(estimate.totalCents)}</span></p>
+            </div>
+          );
+        })()}
         <label className="block text-[11px] text-stone-400">Earliest start<input value={startDate} onChange={(event) => setStartDate(event.target.value)} type="date" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>
         <label className="block text-[11px] text-stone-400">Company name<input value={company} onChange={(event) => setCompany(event.target.value)} autoComplete="organization" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>
         <label className="block text-[11px] text-stone-400">Contact email<input value={contactEmail} onChange={(event) => setContactEmail(event.target.value)} type="email" autoComplete="email" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" /></label>
@@ -561,8 +657,9 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
   const quoteReady = clientCanSeeQuote(lead.status ?? '');
   return (
     <Shell>
+      {quoteReady && lead.builder && <BuilderHeader builder={lead.builder} />}
       {lead.paid ? (
-        <h2 className="font-serif text-2xl font-bold text-emerald-200 leading-snug">Deposit received. Your spot is secured. You&apos;ll get an email shortly with your builder&apos;s contact details.</h2>
+        <h2 className="font-serif text-2xl font-bold text-emerald-200 leading-snug">Deposit received. Your spot is secured. Your builder&apos;s contact details are below.</h2>
       ) : quoteReady ? (
         <div className="space-y-2">
           <h2 className="font-serif text-2xl font-bold text-stone-100">Reserve your spot</h2>
@@ -585,12 +682,10 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
         <p className="text-sm text-stone-200 leading-relaxed">{lead.summary}</p>
         {quoteReady && lead.quoteNotes && <p className="text-sm text-stone-300 leading-relaxed">{lead.quoteNotes}</p>}
         {quoteReady && lead.startDate && <p className="text-sm text-stone-300">Earliest start {lead.startDate}</p>}
-        {quoteReady && <p className="text-xs text-stone-400 leading-relaxed">Your builder confirms the final price after a site visit.</p>}
         {lead.needsCustomReview && <p className="rounded-xl border border-[#C5A059] bg-[#C5A059]/10 px-3 py-2 text-[11px] leading-relaxed text-amber-100">Your budget range and render assume a basic ground-level layout. Raised areas, grade changes and custom add-ons are not included in the budget range or the image, and may cost more. Your connected tradesperson can discuss and price them with you.</p>}
         {quoteReady && lead.depositLabel && (
           <>
-            <p className="font-serif text-xl font-bold text-amber-200">Project deposit {lead.depositLabel}</p>
-            <p className="text-xs text-stone-400 leading-relaxed">{PROJECT_DEPOSIT_LINE}</p>
+            <p className="font-serif text-xl font-bold text-amber-200"><span>{lead.paid ? 'Deposit paid' : 'Pay 6% to secure your spot'}</span> <span className="whitespace-nowrap" data-testid="deposit-amount">{lead.depositLabel}</span></p>
           </>
         )}
         {quoteReady && (lead.balances?.length ?? 0) > 0 && (
@@ -601,13 +696,13 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
               : <p className="text-sm text-stone-300">{lead.balances?.[0]?.amountLabel}</p>}
           </div>
         )}
-        {quoteReady && <p className="text-xs text-stone-400 leading-relaxed">{DEPOSIT_ESTIMATE_NOTE}</p>}
+        {quoteReady && <p className="text-xs text-stone-400 leading-relaxed" data-testid="client-disclaimer">{CLIENT_ESTIMATE_DISCLAIMER}</p>}
         <p className="text-xs text-stone-400 leading-relaxed">Questions? Email <a className="text-amber-300" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a></p>
       </div>
       {lead.paid && (lead.trades?.length || lead.tradesCompany || lead.tradesName || lead.tradesEmail) && (
         <div className="bg-[#121316] rounded-3xl p-5 border border-emerald-500/30 space-y-3">
-          <h3 className="text-sm font-semibold text-emerald-200">{TRADES_TEAM_HEADING}</h3>
-          <p className="text-[11px] text-stone-400 leading-relaxed">{TRADES_TEAM_NOTE}</p>
+          <h3 className="text-sm font-semibold text-emerald-200">Contact your builder</h3>
+          <p className="text-[11px] text-stone-400 leading-relaxed">Call or email {lead.builder?.contactName || 'your builder'} to book your site visit.</p>
           {(lead.trades?.length ? lead.trades : [{
             role: 'Mason',
             company: lead.tradesCompany || lead.tradesName || '',
@@ -616,20 +711,16 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
             address: lead.tradesAddress || '',
           }]).map((trade) => (
             <div key={trade.role} className="space-y-1">
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-stone-300">{trade.role}</h4>
               {trade.company && <p className="text-sm">{trade.company}</p>}
-              {trade.email && <p className="text-sm"><a className="text-amber-300" href={`mailto:${trade.email}`}>{trade.email}</a></p>}
               {trade.phone && <p className="text-sm"><a className="text-amber-300" href={`tel:${trade.phone}`}>{trade.phone}</a></p>}
+              {trade.email && <p className="text-sm"><a className="text-amber-300" href={`mailto:${trade.email}`}>{trade.email}</a></p>}
               {trade.address && <p className="text-sm text-stone-300">{trade.address}</p>}
             </div>
           ))}
         </div>
       )}
       {quoteReady && <a href={`/?revise=${token}`} className="w-full min-h-12 rounded-2xl bg-[#21252D] border border-white/10 text-stone-100 font-semibold text-sm flex items-center justify-center">Adjust my design within this price</a>}
-      {quoteReady && !lead.paid && <button type="button" onClick={() => void pay()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm">{lead.depositLabel ? `Pay ${lead.depositLabel} project deposit` : 'Pay the project deposit'}</button>}
-      {quoteReady && !lead.paid && (
-        <p className="text-[11px] text-stone-500 leading-relaxed">If you or your builder need to step back, your deposit is credited toward any project you design with us within 12 months. If you would prefer a refund, contact us and we will review it.</p>
-      )}
+      {quoteReady && !lead.paid && <button type="button" onClick={() => void pay()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm">{lead.depositLabel ? `Secure my spot – ${lead.depositLabel}` : 'Secure my spot'}</button>}
       {quoteReady && !lead.paid && (
         <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-2">
           <h3 className="text-sm font-semibold text-stone-200">What happens next</h3>

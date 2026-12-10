@@ -3,6 +3,7 @@ import { labelForJob } from "./jobLabels.ts";
 import { deliverClientMail, priceReadyLetter } from "./clientMail.ts";
 import { conceptPath, storageSignUrl } from "./signedPhoto.ts";
 import { parseMasonContact, tradesForClient } from "./contact.ts";
+import { builderContact, publicBuilder } from "./builders.ts";
 import { appOrigin, escapeHtml, money, sendMail } from "./mail.ts";
 import { stripeProvider } from "./payments.ts";
 import {
@@ -111,6 +112,39 @@ async function patchLead(id: string, patch: Record<string, unknown>) {
     body: JSON.stringify(patch),
   });
   return Array.isArray(rows) ? rows[0] : rows;
+}
+
+/** Builder lookups never break the quote flow. If the builders table is not applied yet, they return nothing. */
+async function loadBuilders(): Promise<Record<string, unknown>[]> {
+  try {
+    const rows = await rest("builders?active=eq.true&select=*&order=sort_order.asc,created_at.asc");
+    return Array.isArray(rows) ? rows : [];
+  } catch {
+    return [];
+  }
+}
+
+async function loadBuilder(id: unknown): Promise<Record<string, unknown> | null> {
+  const key = String(id ?? "").trim();
+  if (!key) return null;
+  try {
+    const rows = await rest(`builders?id=eq.${encodeURIComponent(key)}&select=*`);
+    return Array.isArray(rows) && rows[0] ? rows[0] : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Phone and email. Called only after isAdmin() passed. */
+async function loadBuilderContact(id: unknown): Promise<{ phone: string; email: string }> {
+  const key = String(id ?? "").trim();
+  if (!key) return { phone: "", email: "" };
+  try {
+    const rows = await rest(`builder_private?builder_id=eq.${encodeURIComponent(key)}&select=phone,email`);
+    return builderContact(Array.isArray(rows) ? rows[0] : null);
+  } catch {
+    return { phone: "", email: "" };
+  }
 }
 
 async function signPhoto(path: string | null): Promise<string> {
@@ -247,11 +281,15 @@ async function present(lead: Record<string, unknown>, audience: "admin" | "quote
     paid,
     revisionNote: lead.revision_note ?? "",
     clientRequestedChanges: lead.client_requested_changes === true || (lead.brief as Record<string, unknown> | null)?.clientRequestedChanges === true,
+    builderId: String(lead.builder_id ?? ""),
     needsCustomReview: lead.needs_custom_review === true || (lead.brief as Record<string, unknown> | null)?.needsCustomReview === true,
   };
   if (audience === "admin") {
+    const builderRow = await loadBuilder(lead.builder_id);
     return {
       ...base,
+      builder: publicBuilder(builderRow),
+      builderContact: builderRow ? await loadBuilderContact(builderRow.id) : null,
       ...tradesForClient(true, lead),
       clientEmail: lead.email,
       clientPhone: lead.phone ?? "",
@@ -338,11 +376,28 @@ async function present(lead: Record<string, unknown>, audience: "admin" | "quote
       paymentsOpen: false,
     };
   }
+  const builderRow = await loadBuilder(lead.builder_id);
+  const trades = tradesForClient(paid, lead);
+  // After a confirmed server-side paid status only: the assigned builder's private contact replaces the mason row.
+  if (paid && builderRow) {
+    const contact = await loadBuilderContact(builderRow.id);
+    if (contact.phone || contact.email) {
+      const company = String(builderRow.business_name ?? "");
+      const mason = { role: "Mason" as const, company, email: contact.email, phone: contact.phone, address: "" };
+      trades.trades = [mason, ...trades.trades.filter((row) => row.role !== "Mason")];
+      trades.tradesCompany = company;
+      trades.tradesName = company;
+      trades.tradesEmail = contact.email;
+      trades.tradesPhone = contact.phone;
+      trades.tradesAddress = "";
+    }
+  }
   return {
     ...base,
     stoneLabel: "",
     timberLabel: "",
-    ...tradesForClient(paid, lead),
+    builder: publicBuilder(builderRow),
+    ...trades,
     paymentsOpen: stripeProvider().configured,
   };
 }
@@ -359,6 +414,17 @@ Deno.serve(async (req: Request) => {
     const action = String(body.action ?? "");
     const origin = appOrigin(req);
     const adminEmail = Deno.env.get("LEAD_NOTIFY_EMAIL") || "rockstarmasonryltd@gmail.com";
+
+    if (action === "builderList") {
+      // Public fields for everyone. Phone and email only for a signed-in admin.
+      const rows = await loadBuilders();
+      const admin = isAdmin(await caller(req));
+      const builders = await Promise.all(rows.map(async (row) => ({
+        ...publicBuilder(row),
+        ...(admin ? { contact: await loadBuilderContact(row.id) } : {}),
+      })));
+      return json({ builders });
+    }
 
     if (action === "adminList" || action === "adminGet" || action === "assign" || action === "approve") {
       const user = await caller(req);
@@ -473,6 +539,9 @@ Deno.serve(async (req: Request) => {
       if (body.termsAccepted !== true) return json({ error: "Agree to the partner terms before sending the quote." }, 400);
       const contact = parseMasonContact(body);
       if (!contact.ok) return json({ error: contact.error }, 400);
+      const builderId = String(body.builderId ?? "").trim();
+      const builderRow = builderId ? await loadBuilder(builderId) : null;
+      if (builderId && (!builderRow || builderRow.active === false)) return json({ error: "Choose a builder from the list." }, 400);
       const hasTimber = leadHasTimber(lead);
       if (hasTimber && body.coversTimber !== true && body.coversTimber !== false) {
         return json({ error: "Say whether you can also build the timber items." }, 400);
@@ -493,7 +562,9 @@ Deno.serve(async (req: Request) => {
         tradesperson_address: contact.contact.address || null,
         quoted_at: lead.quoted_at || now,
         quote_terms_accepted_at: now,
+        ...(builderRow ? { builder_id: String(builderRow.id) } : {}),
       };
+      const builderLine = builderRow ? ` Builder ${escapeHtml(String(builderRow.business_name ?? ""))}.` : "";
       const adminLink = `${origin}/admin/leads/${lead.id}`;
       if (coversTimber === false) {
         const updated = await patchLead(String(lead.id), {
@@ -511,7 +582,7 @@ Deno.serve(async (req: Request) => {
           to: [adminEmail],
           subject: `Masonry bid received for ${lead.name}`,
           html: `<h2>A mason priced the stone only</h2>
-            <p>Stone ${escapeHtml(money(stone))}. Copy the carpenter quote link from the admin page. The client does not see a price until you approve the full package.</p>
+            <p>Stone ${escapeHtml(money(stone))}.${builderLine} Copy the carpenter quote link from the admin page. The client does not see a price until you approve the full package.</p>
             <p><a href="${adminLink}">Review in admin</a></p>`,
         });
         return json(masonSafe({ ok: true, lead: await present(updated, "quote", origin) }));
@@ -533,7 +604,7 @@ Deno.serve(async (req: Request) => {
         to: [adminEmail],
         subject: `Quote sent for ${lead.name}`,
         html: `<h2>A mason sent a quote</h2>
-          <p>Quoted price ${escapeHtml(money(total))}. Project total ${escapeHtml(money(total + fees.depositCents))}. Project deposit ${escapeHtml(money(fees.depositCents))}. Open the admin page to copy the client project link.</p>
+          <p>Quoted price ${escapeHtml(money(total))}.${builderLine} Project total ${escapeHtml(money(total + fees.depositCents))}. Project deposit ${escapeHtml(money(fees.depositCents))}. Open the admin page to copy the client project link.</p>
           <p><a href="${adminLink}">Review in admin</a></p>`,
       });
       await deliverClientMail(readyLetter(updated, `${origin}/project/${updated.project_token}`));
