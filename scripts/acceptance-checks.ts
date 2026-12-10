@@ -991,7 +991,7 @@ const projectSource = pagesSource.slice(pagesSource.indexOf('export const Projec
 if (projectSource.includes('Stone work:') || projectSource.includes('Timber work:')) {
   throw new Error('the client project page still shows a category price');
 }
-if (!projectSource.includes('Project deposit {lead.depositLabel}') || !projectSource.includes('PROJECT_DEPOSIT_LINE') || !projectSource.includes('depositLabel') || !PROJECT_DEPOSIT_NAME.includes('credited in full')) {
+if (!projectSource.includes('Initial project deposit {lead.depositLabel}') || !projectSource.includes('INITIAL_DEPOSIT_LINE') || /fee/i.test(projectSource.slice(projectSource.indexOf('Initial project deposit'), projectSource.indexOf('Initial project deposit') + 200)) || !projectSource.includes('depositLabel') || !PROJECT_DEPOSIT_NAME.includes('credited in full')) {
   throw new Error('the client project page must keep the deposit');
 }
 for (const letter of [preparing, ready, reminder]) {
@@ -1471,7 +1471,9 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
   if (builderContact({ phone: 'a', email: 'b' }).phone !== 'a') throw new Error('builderContact should read the private row');
   const workflowText = readFileSync(join(repoRoot, 'supabase/functions/lead-workflow/index.ts'), 'utf8');
   const presentProject = workflowText.slice(workflowText.indexOf('const visible = clientCanSeeQuote'), workflowText.indexOf('function timberJobIdsFrom'));
-  if (/builderContact|builder_private|loadBuilderContact/.test(presentProject)) throw new Error('the client project payload must never include the builder private contact');
+  const paidGate = presentProject.indexOf('if (paid && builderRow)');
+  if (paidGate < 0 || (presentProject.indexOf('loadBuilderContact') >= 0 && presentProject.indexOf('loadBuilderContact') < paidGate)) throw new Error('the client project payload may carry the builder contact only after a server-side paid status');
+  if (/builderContact\b|builder_private/.test(presentProject)) throw new Error('the client project payload must not expose the private object');
   const adminPart = workflowText.slice(workflowText.indexOf('if (audience === "admin")'), workflowText.indexOf('if (audience === "connect")'));
   if (!adminPart.includes('loadBuilderContact')) throw new Error('the admin payload carries the builder contact');
   const listPart = workflowText.slice(workflowText.indexOf('action === "builderList"'), workflowText.indexOf('action === "adminList"'));

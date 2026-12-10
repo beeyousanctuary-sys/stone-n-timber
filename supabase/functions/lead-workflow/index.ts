@@ -376,12 +376,28 @@ async function present(lead: Record<string, unknown>, audience: "admin" | "quote
       paymentsOpen: false,
     };
   }
+  const builderRow = await loadBuilder(lead.builder_id);
+  const trades = tradesForClient(paid, lead);
+  // After a confirmed server-side paid status only: the assigned builder's private contact replaces the mason row.
+  if (paid && builderRow) {
+    const contact = await loadBuilderContact(builderRow.id);
+    if (contact.phone || contact.email) {
+      const company = String(builderRow.business_name ?? "");
+      const mason = { role: "Mason" as const, company, email: contact.email, phone: contact.phone, address: "" };
+      trades.trades = [mason, ...trades.trades.filter((row) => row.role !== "Mason")];
+      trades.tradesCompany = company;
+      trades.tradesName = company;
+      trades.tradesEmail = contact.email;
+      trades.tradesPhone = contact.phone;
+      trades.tradesAddress = "";
+    }
+  }
   return {
     ...base,
     stoneLabel: "",
     timberLabel: "",
-    builder: publicBuilder(await loadBuilder(lead.builder_id)),
-    ...tradesForClient(paid, lead),
+    builder: publicBuilder(builderRow),
+    ...trades,
     paymentsOpen: stripeProvider().configured,
   };
 }

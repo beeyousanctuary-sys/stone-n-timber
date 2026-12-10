@@ -3,7 +3,7 @@ import { BrandLogo } from '@/components/BrandLogo';
 import { quoteWorkflow } from '@/services/quoteApi';
 import { supabase } from '@/lib/supabase';
 import { EmailSignIn } from '@/components/EmailSignIn';
-import { absoluteAppLink, balanceHeading, clientCanSeeQuote, DEPOSIT_ESTIMATE_NOTE, DIRECT_PAY_NOTE, isAdminEmail, leadStatusLabel, MANUAL_EMAIL_NOTE, MASON_ESTIMATE_NOTE, PARTNER_TERMS, PREPARING_QUOTE, PROJECT_DEPOSIT_LINE, quoteClosedMessage, quoteRequestHeading, SUPPORT_EMAIL, TRADES_TEAM_HEADING, TRADES_TEAM_NOTE, validContactEmail, validPhone } from '@/lib/quoteFlow';
+import { absoluteAppLink, balanceHeading, clientCanSeeQuote, DEPOSIT_ESTIMATE_NOTE, DIRECT_PAY_NOTE, isAdminEmail, leadStatusLabel, MANUAL_EMAIL_NOTE, MASON_ESTIMATE_NOTE, PARTNER_TERMS, PREPARING_QUOTE, INITIAL_DEPOSIT_LINE, quoteClosedMessage, quoteRequestHeading, SUPPORT_EMAIL, TRADES_TEAM_HEADING, TRADES_TEAM_NOTE, validContactEmail, validPhone } from '@/lib/quoteFlow';
 import { jobTypeLabel, type JobType } from '@/lib/pricing';
 import { builderEstimate, centsLabel, type BuilderListItem, type PublicBuilder } from '@/lib/builders';
 import { ConceptDisclaimer } from './ConceptDisclaimer';
@@ -122,9 +122,9 @@ function BuilderProfile({ builder }: { builder: PublicBuilder }) {
         </div>
       </div>
       {photos.length > 0 && (
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2 max-w-[520px]">
           {photos.map((url, index) => (
-            <img key={url} src={url} alt={`${builder.businessName} work ${index + 1}`} loading="lazy" decoding="async" className="w-full h-32 object-cover rounded-2xl bg-[#0B0C0E]" onError={() => hide(url)} />
+            <img key={url} src={url} alt={`${builder.businessName} work ${index + 1}`} loading="lazy" decoding="async" className="w-full max-w-[256px] h-32 sm:h-40 object-cover rounded-2xl bg-[#0B0C0E]" onError={() => hide(url)} />
           ))}
         </div>
       )}
@@ -684,8 +684,8 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
         {lead.needsCustomReview && <p className="rounded-xl border border-[#C5A059] bg-[#C5A059]/10 px-3 py-2 text-[11px] leading-relaxed text-amber-100">Your budget range and render assume a basic ground-level layout. Raised areas, grade changes and custom add-ons are not included in the budget range or the image, and may cost more. Your connected tradesperson can discuss and price them with you.</p>}
         {quoteReady && lead.depositLabel && (
           <>
-            <p className="font-serif text-xl font-bold text-amber-200">Project deposit {lead.depositLabel}</p>
-            <p className="text-xs text-stone-400 leading-relaxed">{PROJECT_DEPOSIT_LINE}</p>
+            <p className="font-serif text-xl font-bold text-amber-200">Initial project deposit {lead.depositLabel}</p>
+            <p className="text-xs text-stone-400 leading-relaxed">{INITIAL_DEPOSIT_LINE}</p>
           </>
         )}
         {quoteReady && (lead.balances?.length ?? 0) > 0 && (
@@ -722,7 +722,7 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
         </div>
       )}
       {quoteReady && <a href={`/?revise=${token}`} className="w-full min-h-12 rounded-2xl bg-[#21252D] border border-white/10 text-stone-100 font-semibold text-sm flex items-center justify-center">Adjust my design within this price</a>}
-      {quoteReady && !lead.paid && <button type="button" onClick={() => void pay()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm">{lead.depositLabel ? `Pay ${lead.depositLabel} project deposit` : 'Pay the project deposit'}</button>}
+      {quoteReady && !lead.paid && <button type="button" onClick={() => void pay()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm">{lead.depositLabel ? `Pay ${lead.depositLabel} initial deposit` : 'Pay the project deposit'}</button>}
       {quoteReady && !lead.paid && (
         <p className="text-[11px] text-stone-500 leading-relaxed">If you or your builder need to step back, your deposit is credited toward any project you design with us within 12 months. If you would prefer a refund, contact us and we will review it.</p>
       )}
