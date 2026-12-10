@@ -120,3 +120,19 @@ Stone-only jobs stay one mason quote. On a harmonized job, the mason says whethe
 ## Redeploy after the pathway layout and the design check
 
 Redeploy `gemini-transform` only. The function now draws a pathway as its own walk, checks that every scoped piece is present, and redraws up to twice when the check names what is wrong. No new migration. `submit-lead`, `lead-workflow`, and `stripe-webhook` do not need another deploy.
+
+## Builder profiles (Rockstar Masonry)
+
+Apply `supabase/migrations/20261209120000_builders.sql` in the SQL editor first. It adds `public.builders` (public profile fields), `public.builder_private` (phone and email, admin only) and `leads.builder_id`. Both tables have RLS forced, no policies and no grants to `anon` or `authenticated`. Only the `lead-workflow` edge function reads them, with the service role. The migration seeds only the public fields of the first builder.
+
+**Private contact is not in this repo.** The repo is public, so the migration holds no phone or email. Add them once in the SQL editor:
+
+```sql
+insert into public.builder_private (builder_id, phone, email)
+values ('rockstar-masonry', '<phone>', '<email>')
+on conflict (builder_id) do update set phone = excluded.phone, email = excluded.email, updated_at = now();
+```
+
+Then redeploy `lead-workflow` with JWT verification ON. No other function changes. To add another builder later, insert a row into `public.builders` (and its contact into `public.builder_private`), and add its image files under `public/builders/<id>/`.
+
+Phone and email reach only a signed-in admin: the Assigned builder box on the quote page and the admin lead page. The client project page gets the public fields only.

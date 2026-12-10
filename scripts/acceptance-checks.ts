@@ -11,6 +11,8 @@ import { designShareUrl } from '../src/lib/shareDesign.ts';
 import { DAILY_DESIGN_LIMIT_COPY, DESIGN_REQUEST_TIMEOUT_MS, DESIGN_TIMEOUT_COPY, IP_BACKSTOP_COPY, isDailyDesignLimit, isIpBackstop } from '../src/lib/designLimit.ts';
 import { briefForLead, JOB_LABEL, materialPrefsForLead } from '../supabase/functions/submit-lead/leadPrefs.ts';
 import { JOB_LABEL as workflowJobLabels, labelForJob } from '../supabase/functions/lead-workflow/jobLabels.ts';
+import { builderContact, builderQuote, publicBuilder } from '../supabase/functions/lead-workflow/builders.ts';
+import { builderEstimate } from '../src/lib/builders.ts';
 import { clientCanSeeQuote as edgeCanSeeQuote } from '../supabase/functions/lead-workflow/clientQuote.ts';
 import { clientBidHeadline as edgeBidHeadline, clientPackage as edgePackage, scrubTradePayload, timberItems, packageReady } from '../supabase/functions/lead-workflow/bids.ts';
 import { canTransition, clientCanSeeQuote, clientBidHeadline, clientPackage, depositForQuote, checkoutOffer, leadStatusLabel, masonCanQuote, quoteClosedMessage, quoteRequestHeading, authRedirect, absoluteAppLink, isAdminEmail, parseAllowlist, PARTNER_TERMS, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL, validContactEmail, validPhone, impliedDepositCopy, INITIAL_DEPOSIT_LINE, balanceHeading, PREPARING_QUOTE, PROJECT_DEPOSIT_NAME, PROJECT_DEPOSIT_LINE, TRADES_TEAM_HEADING, TRADES_TEAM_NOTE, DIRECT_PAY_NOTE, MASONRY_WAITING, CARPENTER_WAITING, BIDS_PREPARING } from '../src/lib/quoteFlow.ts';
@@ -1450,4 +1452,56 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
   });
   if (combo.sqft !== 250) throw new Error(`patio + fire pit project size should be 250 sq ft, got ${combo.sqft}`);
   console.log('cleanup checks: disclaimer tail, initial deposit line, steps hint, 18 sq ft beds, patio + fire pit 250 sq ft OK');
+}
+
+// Builder profile: the deposit is 6% of the builder's price, the total is price + deposit, and phone and email stay private.
+{
+  const example = builderQuote(2_000_000);
+  if (example.depositCents !== 120_000 || example.totalCents !== 2_120_000) throw new Error('a $20,000 builder price must give a $1,200 deposit and a $21,200 total');
+  const client = builderEstimate(20_000);
+  if (client.depositCents !== 120_000 || client.totalCents !== 2_120_000) throw new Error('the portal estimate must match: $20,000, $1,200, $21,200');
+  for (const cents of [0, 1, 99_999, 1_234_567, 2_000_000]) {
+    const edge = builderQuote(cents);
+    const stripeCents = depositForQuote(cents).depositCents;
+    if (edge.depositCents !== stripeCents || edge.totalCents !== cents + stripeCents) throw new Error(`builder deposit must equal the Stripe deposit at ${cents}`);
+  }
+  const row = { id: 'x', business_name: 'B', contact_first_name: 'N', experience_label: 'E', logo_path: '/l.webp', photo_paths: ['/a.webp'], phone: 'PHONE-SENTINEL', email: 'EMAIL-SENTINEL', extra: 'EXTRA-SENTINEL' };
+  const shown = JSON.stringify(publicBuilder(row));
+  if (/SENTINEL/.test(shown)) throw new Error('the public builder profile must copy named public fields only');
+  if (builderContact({ phone: 'a', email: 'b' }).phone !== 'a') throw new Error('builderContact should read the private row');
+  const workflowText = readFileSync(join(repoRoot, 'supabase/functions/lead-workflow/index.ts'), 'utf8');
+  const presentProject = workflowText.slice(workflowText.indexOf('const visible = clientCanSeeQuote'), workflowText.indexOf('function timberJobIdsFrom'));
+  if (/builderContact|builder_private|loadBuilderContact/.test(presentProject)) throw new Error('the client project payload must never include the builder private contact');
+  const adminPart = workflowText.slice(workflowText.indexOf('if (audience === "admin")'), workflowText.indexOf('if (audience === "connect")'));
+  if (!adminPart.includes('loadBuilderContact')) throw new Error('the admin payload carries the builder contact');
+  const listPart = workflowText.slice(workflowText.indexOf('action === "builderList"'), workflowText.indexOf('action === "adminList"'));
+  if (!/isAdmin\(await caller\(req\)\)/.test(listPart) || !/admin \? \{ contact/.test(listPart)) throw new Error('builderList must return the private contact to an admin only');
+  const migration = readFileSync(join(repoRoot, 'supabase/migrations/20261209120000_builders.sql'), 'utf8');
+  if (!/alter table public\.builder_private enable row level security/i.test(migration) || !/revoke all on public\.builder_private from anon, authenticated/i.test(migration) || /create policy/i.test(migration)) {
+    throw new Error('builder_private must have RLS on, no policies and no browser grants');
+  }
+  if (/insert into public\.builder_private/i.test(migration)) throw new Error('the migration must not seed private contact details into the public repo');
+  // Anything shipped to the browser: no private table name, no contact fields from builder rows.
+  const shipped: string[] = [];
+  const walk = (dir: string) => { for (const name of readdirSync(dir)) { const full = join(dir, name); if (statSync(full).isDirectory()) walk(full); else if (/\.(ts|tsx)$/.test(name)) shipped.push(full); } };
+  walk(join(repoRoot, 'src'));
+  for (const file of shipped) {
+    if (/builder_private/.test(readFileSync(file, 'utf8'))) throw new Error(`${file} must not reference the private builder table`);
+  }
+  // Optional: set BUILDER_PRIVATE_VALUES="phone;email" to scan the repo and dist for the real values.
+  const secrets = (process.env.BUILDER_PRIVATE_VALUES ?? '').split(';').map((item) => item.trim()).filter(Boolean);
+  if (secrets.length > 0) {
+    const scan = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        if (name === 'node_modules' || name === '.git') continue;
+        const full = join(dir, name);
+        if (statSync(full).isDirectory()) { scan(full); continue; }
+        if (!/\.(ts|tsx|js|css|html|json|md|sql|toml|svg|txt)$/.test(name)) continue;
+        const text = readFileSync(full, 'utf8');
+        for (const secret of secrets) if (text.includes(secret)) throw new Error(`a private builder value appears in ${full}`);
+      }
+    };
+    scan(repoRoot);
+  }
+  console.log('builder profile checks: $20,000 -> $1,200 -> $21,200, matches Stripe deposit, private contact stays admin only OK');
 }
