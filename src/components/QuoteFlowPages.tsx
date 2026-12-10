@@ -3,7 +3,7 @@ import { BrandLogo } from '@/components/BrandLogo';
 import { quoteWorkflow } from '@/services/quoteApi';
 import { supabase } from '@/lib/supabase';
 import { EmailSignIn } from '@/components/EmailSignIn';
-import { absoluteAppLink, balanceHeading, clientCanSeeQuote, DEPOSIT_ESTIMATE_NOTE, DIRECT_PAY_NOTE, isAdminEmail, leadStatusLabel, MANUAL_EMAIL_NOTE, MASON_ESTIMATE_NOTE, PARTNER_TERMS, PREPARING_QUOTE, INITIAL_DEPOSIT_LINE, quoteClosedMessage, quoteRequestHeading, SUPPORT_EMAIL, TRADES_TEAM_HEADING, TRADES_TEAM_NOTE, validContactEmail, validPhone } from '@/lib/quoteFlow';
+import { absoluteAppLink, balanceHeading, clientCanSeeQuote, DIRECT_PAY_NOTE, isAdminEmail, leadStatusLabel, CLIENT_ESTIMATE_DISCLAIMER, MANUAL_EMAIL_NOTE, MASON_ESTIMATE_NOTE, PARTNER_TERMS, PREPARING_QUOTE, quoteClosedMessage, quoteRequestHeading, SUPPORT_EMAIL, TRADES_TEAM_HEADING, TRADES_TEAM_NOTE, validContactEmail, validPhone } from '@/lib/quoteFlow';
 import { jobTypeLabel, type JobType } from '@/lib/pricing';
 import { builderEstimate, centsLabel, type BuilderListItem, type PublicBuilder } from '@/lib/builders';
 import { ConceptDisclaimer } from './ConceptDisclaimer';
@@ -101,30 +101,31 @@ const previewBuilders: BuilderListItem[] = [{
   photoUrls: ['patio', 'fireplace', 'outdoor-kitchen', 'stone-steps'].map((name) => `/builders/rockstar-masonry/${name}.webp`),
 }];
 
-/** Client-facing builder profile. Public fields only. A missing image hides itself. */
-function BuilderProfile({ builder }: { builder: PublicBuilder }) {
+/** Client page top: builder logo, "Estimate received from {contact} at {business}", experience, 4 work photos in a 2x2 grid. Public fields only. */
+function BuilderHeader({ builder }: { builder: PublicBuilder }) {
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
   const hide = (url: string) => setHidden((current) => ({ ...current, [url]: true }));
   const photos = builder.photoUrls.filter((url) => !hidden[url]);
+  const received = builder.contactName
+    ? `Estimate received from ${builder.contactName} at ${builder.businessName}`
+    : `Estimate received from ${builder.businessName}`;
   return (
-    <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-3" data-testid="builder-profile">
-      <p className="text-[11px] uppercase tracking-wider text-stone-400">Your builder</p>
+    <div className="space-y-3" data-testid="builder-header">
       <div className="flex items-center gap-4">
         {builder.logoUrl && !hidden[builder.logoUrl] && (
           <div className="shrink-0 rounded-2xl bg-[#FAF8F2] p-2 shadow-sm">
             <img src={builder.logoUrl} alt={`${builder.businessName} logo`} className="h-20 w-20 rounded-xl object-contain" onError={() => hide(builder.logoUrl)} />
           </div>
         )}
-        <div className="space-y-0.5">
-          <h3 className="font-serif text-xl font-bold text-stone-100">{builder.businessName}</h3>
-          {builder.contactName && <p className="text-sm text-stone-300">{builder.contactName}</p>}
+        <div className="space-y-1">
+          <h2 className="font-serif text-xl font-bold text-stone-100 leading-snug">{received}</h2>
           {builder.experience && <p className="text-sm text-amber-300">{builder.experience}</p>}
         </div>
       </div>
       {photos.length > 0 && (
         <div className="grid grid-cols-2 gap-2 max-w-[520px]">
           {photos.map((url, index) => (
-            <img key={url} src={url} alt={`${builder.businessName} work ${index + 1}`} loading="lazy" decoding="async" className="w-full max-w-[256px] h-32 sm:h-40 object-cover rounded-2xl bg-[#0B0C0E]" onError={() => hide(url)} />
+            <img key={url} src={url} alt={`${builder.businessName} work ${index + 1}`} loading="lazy" decoding="async" className="w-full max-w-[256px] h-40 sm:h-48 object-cover rounded-2xl bg-[#0B0C0E]" onError={() => hide(url)} />
           ))}
         </div>
       )}
@@ -656,8 +657,9 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
   const quoteReady = clientCanSeeQuote(lead.status ?? '');
   return (
     <Shell>
+      {quoteReady && lead.builder && <BuilderHeader builder={lead.builder} />}
       {lead.paid ? (
-        <h2 className="font-serif text-2xl font-bold text-emerald-200 leading-snug">Deposit received. Your spot is secured. You&apos;ll get an email shortly with your builder&apos;s contact details.</h2>
+        <h2 className="font-serif text-2xl font-bold text-emerald-200 leading-snug">Deposit received. Your spot is secured. Your builder&apos;s contact details are below.</h2>
       ) : quoteReady ? (
         <div className="space-y-2">
           <h2 className="font-serif text-2xl font-bold text-stone-100">Reserve your spot</h2>
@@ -680,12 +682,10 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
         <p className="text-sm text-stone-200 leading-relaxed">{lead.summary}</p>
         {quoteReady && lead.quoteNotes && <p className="text-sm text-stone-300 leading-relaxed">{lead.quoteNotes}</p>}
         {quoteReady && lead.startDate && <p className="text-sm text-stone-300">Earliest start {lead.startDate}</p>}
-        {quoteReady && <p className="text-xs text-stone-400 leading-relaxed">Your builder confirms the final price after a site visit.</p>}
         {lead.needsCustomReview && <p className="rounded-xl border border-[#C5A059] bg-[#C5A059]/10 px-3 py-2 text-[11px] leading-relaxed text-amber-100">Your budget range and render assume a basic ground-level layout. Raised areas, grade changes and custom add-ons are not included in the budget range or the image, and may cost more. Your connected tradesperson can discuss and price them with you.</p>}
         {quoteReady && lead.depositLabel && (
           <>
-            <p className="font-serif text-xl font-bold text-amber-200">Initial project deposit {lead.depositLabel}</p>
-            <p className="text-xs text-stone-400 leading-relaxed">{INITIAL_DEPOSIT_LINE}</p>
+            <p className="font-serif text-xl font-bold text-amber-200"><span>Pay 6% to secure your spot</span> <span className="whitespace-nowrap" data-testid="deposit-amount">{lead.depositLabel}</span></p>
           </>
         )}
         {quoteReady && (lead.balances?.length ?? 0) > 0 && (
@@ -696,10 +696,9 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
               : <p className="text-sm text-stone-300">{lead.balances?.[0]?.amountLabel}</p>}
           </div>
         )}
-        {quoteReady && <p className="text-xs text-stone-400 leading-relaxed">{DEPOSIT_ESTIMATE_NOTE}</p>}
+        {quoteReady && <p className="text-xs text-stone-400 leading-relaxed" data-testid="client-disclaimer">{CLIENT_ESTIMATE_DISCLAIMER}</p>}
         <p className="text-xs text-stone-400 leading-relaxed">Questions? Email <a className="text-amber-300" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a></p>
       </div>
-      {quoteReady && lead.builder && <BuilderProfile builder={lead.builder} />}
       {lead.paid && (lead.trades?.length || lead.tradesCompany || lead.tradesName || lead.tradesEmail) && (
         <div className="bg-[#121316] rounded-3xl p-5 border border-emerald-500/30 space-y-3">
           <h3 className="text-sm font-semibold text-emerald-200">{TRADES_TEAM_HEADING}</h3>
@@ -723,9 +722,6 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
       )}
       {quoteReady && <a href={`/?revise=${token}`} className="w-full min-h-12 rounded-2xl bg-[#21252D] border border-white/10 text-stone-100 font-semibold text-sm flex items-center justify-center">Adjust my design within this price</a>}
       {quoteReady && !lead.paid && <button type="button" onClick={() => void pay()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm">{lead.depositLabel ? `Pay ${lead.depositLabel} initial deposit` : 'Pay the project deposit'}</button>}
-      {quoteReady && !lead.paid && (
-        <p className="text-[11px] text-stone-500 leading-relaxed">If you or your builder need to step back, your deposit is credited toward any project you design with us within 12 months. If you would prefer a refund, contact us and we will review it.</p>
-      )}
       {quoteReady && !lead.paid && (
         <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-2">
           <h3 className="text-sm font-semibold text-stone-200">What happens next</h3>

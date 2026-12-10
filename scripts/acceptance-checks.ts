@@ -991,7 +991,7 @@ const projectSource = pagesSource.slice(pagesSource.indexOf('export const Projec
 if (projectSource.includes('Stone work:') || projectSource.includes('Timber work:')) {
   throw new Error('the client project page still shows a category price');
 }
-if (!projectSource.includes('Initial project deposit {lead.depositLabel}') || !projectSource.includes('INITIAL_DEPOSIT_LINE') || /fee/i.test(projectSource.slice(projectSource.indexOf('Initial project deposit'), projectSource.indexOf('Initial project deposit') + 200)) || !projectSource.includes('depositLabel') || !PROJECT_DEPOSIT_NAME.includes('credited in full')) {
+if (!projectSource.includes('Pay 6% to secure your spot</span>') || !projectSource.includes('{CLIENT_ESTIMATE_DISCLAIMER}') || /fee/i.test(projectSource.slice(projectSource.indexOf('Initial project deposit'), projectSource.indexOf('Initial project deposit') + 200)) || !projectSource.includes('depositLabel') || !PROJECT_DEPOSIT_NAME.includes('credited in full')) {
   throw new Error('the client project page must keep the deposit');
 }
 for (const letter of [preparing, ready, reminder]) {
@@ -1506,4 +1506,22 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
     scan(repoRoot);
   }
   console.log('builder profile checks: $20,000 -> $1,200 -> $21,200, matches Stripe deposit, private contact stays admin only OK');
+}
+
+// Client page part two: builder header on top, one estimate disclaimer, paid-state line, no "engineering for walls over 4 ft" in the estimate disclaimer.
+{
+  const order = ['<BuilderHeader builder={lead.builder}', 'Reserve your spot</h2>'].map((needle) => projectSource.indexOf(needle));
+  if (order[0] < 0 || order[1] < 0 || order[0] > order[1]) throw new Error('the builder header must come above "Reserve your spot"');
+  if (projectSource.includes('<BuilderProfile')) throw new Error('the builder profile must not be shown twice');
+  if (!projectSource.includes('Your builder&apos;s contact details are below.') || projectSource.includes('email shortly')) throw new Error('the paid-state line must say the contact details are below');
+  for (const old of ['Your builder confirms the final price after a site visit.', 'step back', 'DEPOSIT_ESTIMATE_NOTE', 'INITIAL_DEPOSIT_LINE']) {
+    if (projectSource.includes(old)) throw new Error(`the client project page still repeats: ${old}`);
+  }
+  const wanted = 'This is an estimate. Your builder confirms the final price at the site walkthrough. Your deposit is part of your project total and is credited in full toward your final price. If a cancellation happens, your deposit can be credited toward another design within 12 months, or you can contact us to request a refund, which we review.';
+  const flowSource = readFileSync(join(repoRoot, 'src/lib/quoteFlow.ts'), 'utf8');
+  if (!flowSource.includes(`CLIENT_ESTIMATE_DISCLAIMER = '${wanted}'`)) throw new Error('the client estimate disclaimer must match the requested text exactly');
+  const pricingSource = readFileSync(join(repoRoot, 'src/lib/pricing.ts'), 'utf8');
+  const disclaimer = pricingSource.slice(pricingSource.indexOf('export const ESTIMATE_DISCLAIMER ='), pricingSource.indexOf('export interface AutoSelection'));
+  if (/engineering/i.test(disclaimer)) throw new Error('the estimate disclaimer must not mention engineering for walls over 4 ft');
+  console.log('client page part two checks: builder header on top, one disclaimer, paid line, estimate disclaimer without engineering OK');
 }

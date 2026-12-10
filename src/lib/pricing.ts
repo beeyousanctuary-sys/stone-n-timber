@@ -1331,7 +1331,7 @@ export const PREVIEW_PLACEMENT_NOTE =
   'This preview shows the layout and style. Your local mason will fine-tune placement with you on the site walkthrough, keeping roughly the same size and square footage, before any work starts.';
 
 export const ESTIMATE_DISCLAIMER =
-  'This is an estimate to plan the design. The final quote is confirmed after a site visit. It does not include GST, permits, or engineering for walls over 4 ft. When your builder confirms a price, the project total is that price plus the project deposit, credited in full toward your build. The balance is paid directly to your builder.';
+  'This is an estimate to plan the design. The final quote is confirmed after a site visit. It does not include GST or permits. When your builder confirms a price, the project total is that price plus the project deposit, credited in full toward your build. The balance is paid directly to your builder.';
 
 export interface AutoSelection {
   craft: Craft;

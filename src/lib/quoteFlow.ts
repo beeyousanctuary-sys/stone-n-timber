@@ -52,6 +52,8 @@ export const MASON_REVIEW = 'Your mason has sent a quote, final review in progre
 
 export const DEPOSIT_ESTIMATE_NOTE = "Your local mason's price is an estimate. The final price is confirmed after the on-site walkthrough and signed contract. Your project deposit is credited in full toward your build.";
 
+export const CLIENT_ESTIMATE_DISCLAIMER = 'This is an estimate. Your builder confirms the final price at the site walkthrough. Your deposit is part of your project total and is credited in full toward your final price. If a cancellation happens, your deposit can be credited toward another design within 12 months, or you can contact us to request a refund, which we review.';
+
 export const PREPARING_QUOTE = 'Your local mason is preparing your quote';
 
 export function impliedDepositAmount(lowDollars: number, highDollars: number): string {
