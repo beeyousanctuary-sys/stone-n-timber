@@ -126,7 +126,7 @@ import { HomeownerForm } from '@/components/HomeownerForm';
 import { AdminHome, AdminLeadPage, CarpenterQuotePage, ConnectPage, ProjectPage, QuotePage } from '@/components/QuoteFlowPages';
 import { quoteWorkflow } from '@/services/quoteApi';
 import { designShareUrl, DESIGN_SHARE_TEXT } from '@/lib/shareDesign';
-import { DIRECT_PAY_NOTE, impliedDepositAmount, INITIAL_DEPOSIT_LINE, isAdminEmail, PROJECT_DEPOSIT_LINE } from '@/lib/quoteFlow';
+import { DIRECT_PAY_NOTE, impliedDepositAmount, isAdminEmail, PROJECT_DEPOSIT_LINE } from '@/lib/quoteFlow';
 import { clearAuthReturn, destinationAfterAuth, establishSession, hasAuthCallback, peekAuthReturn } from '@/lib/authCallback';
 import type { Session } from '@supabase/supabase-js';
 import { EmailSignIn } from '@/components/EmailSignIn';
@@ -1346,9 +1346,6 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
         </div>
         <h3 className="font-serif text-2xl font-bold text-amber-300">{formatRange(estimate.low, estimate.high)}</h3>
         <p className="text-base font-semibold text-stone-100">{impliedDepositAmount(estimate.low, estimate.high)}</p>
-        <p className="text-sm text-stone-200 leading-relaxed -mt-2">{INITIAL_DEPOSIT_LINE}</p>
-        <p className="text-sm text-stone-200 leading-relaxed -mt-2">{PROJECT_DEPOSIT_LINE}</p>
-        <p className="text-xs text-stone-400 leading-relaxed">{BUILDER_CONFIRMS_PRICE}</p>
         {projects.some((project) => project.job === 'outdoor_kitchen') && <p className="text-xs text-stone-300 leading-relaxed">{KITCHEN_INSERTS_NOTE}</p>}
         {customReview && <HigherCostNote />}
         {overBudget && <p className="text-[11px] text-amber-200 leading-relaxed">This estimate is above your {comfortBudgetLabel(comfortBudget)} budget. Everything you chose is still in your design.</p>}
@@ -1377,14 +1374,13 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
           className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none" />
         <input value={clientEmail} onChange={(e) => setClientEmail(e.target.value)} type="email" placeholder="you@email.com"
           className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none" />
-        <p className="text-[11px] text-stone-500">A phone number is optional until a deposit is paid. Your uploaded photo of the space is kept as the reference for this brief.</p>
+        <p className="text-[11px] text-stone-500">Your uploaded photo of the space is kept as the reference for this brief.</p>
       </div>
 
       <div className="bg-gradient-to-br from-amber-950/30 to-[#121316] rounded-3xl p-5 border border-amber-500/20 space-y-3">
         <div className="flex items-start gap-3">
           <Rocket size={20} className="text-amber-400 shrink-0 mt-0.5" />
           <div>
-            <h4 className="text-sm font-semibold text-amber-200">Request a verified trades bid</h4>
             <p className="text-[11px] text-stone-400 mt-1 leading-relaxed">We will send your concept, the photo of your space, and your brief to a local mason for review.</p>
           </div>
         </div>
@@ -1410,6 +1406,7 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
           {submitBusy ? 'Sending your brief…' : submitError ? 'Try again' : 'Request a verified trades bid'}
           {!submitBusy && <ArrowRight size={16} />}
         </button>
+        <p className="text-center text-[11px] text-stone-400 leading-relaxed">A local mason reviews your design and you&apos;ll get your estimate by email, usually within 1–2 days.</p>
         {!canSubmit && <p className="text-center text-[11px] text-stone-500">Enter your name and a valid email to send this brief.</p>}
       </div>
 

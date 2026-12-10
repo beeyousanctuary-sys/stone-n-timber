@@ -61,7 +61,7 @@ export function impliedDepositAmount(lowDollars: number, highDollars: number): s
   const high = depositForQuote(Math.round(highDollars * 100)).depositCents;
   const fmt = (cents: number) => `$${Math.round(cents / 100).toLocaleString('en-CA')}`;
   const range = low === high ? fmt(low) : `${fmt(low)} – ${fmt(high)}`;
-  return `Initial project deposit ${range}`;
+  return `Deposit to secure your spot (6%) ${range}`;
 }
 
 export function impliedDepositCopy(lowDollars: number, highDollars: number): string {

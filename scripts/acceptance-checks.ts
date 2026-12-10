@@ -15,6 +15,7 @@ import { builderContact, builderQuote, publicBuilder } from '../supabase/functio
 import { builderEstimate } from '../src/lib/builders.ts';
 import { clientCanSeeQuote as edgeCanSeeQuote } from '../supabase/functions/lead-workflow/clientQuote.ts';
 import { clientBidHeadline as edgeBidHeadline, clientPackage as edgePackage, scrubTradePayload, timberItems, packageReady } from '../supabase/functions/lead-workflow/bids.ts';
+import { impliedDepositAmount } from '../src/lib/quoteFlow.ts';
 import { canTransition, clientCanSeeQuote, clientBidHeadline, clientPackage, depositForQuote, checkoutOffer, leadStatusLabel, masonCanQuote, quoteClosedMessage, quoteRequestHeading, authRedirect, absoluteAppLink, isAdminEmail, parseAllowlist, PARTNER_TERMS, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL, validContactEmail, validPhone, impliedDepositCopy, INITIAL_DEPOSIT_LINE, balanceHeading, PREPARING_QUOTE, PROJECT_DEPOSIT_NAME, PROJECT_DEPOSIT_LINE, TRADES_TEAM_HEADING, TRADES_TEAM_NOTE, DIRECT_PAY_NOTE, MASONRY_WAITING, CARPENTER_WAITING, BIDS_PREPARING } from '../src/lib/quoteFlow.ts';
 import { planClientMail, preparingLetter, priceReadyLetter, reminderLetter, bookedLetter, depositCentsFromQuote } from '../supabase/functions/lead-workflow/clientMail.ts';
 import { parseMasonContact, tradesForClient, validContactEmail as edgeEmail, validPhone as edgePhone } from '../supabase/functions/lead-workflow/contact.ts';
@@ -717,7 +718,7 @@ if (balanceHeading(1) !== 'Balance paid directly to your builder' || balanceHead
   throw new Error('the balance line drifted');
 }
 const implied = impliedDepositCopy(12_000, 20_000);
-if (!implied.startsWith('Initial project deposit $720 – $1,200\n') || !implied.includes('Credited in full toward your final build.') || /\bfee\b/i.test(implied)) {
+if (!implied.startsWith('Deposit to secure your spot (6%) $720 – $1,200\n') || !implied.includes('Credited in full toward your final build.') || /\bfee\b/i.test(implied)) {
   throw new Error(`the concept screen should show the 6% deposit range: ${implied}`);
 }
 const ready = priceReadyLetter({ email: 'alex@example.com', projectUrl: 'https://example.com/project/abc', depositCents: depositCentsFromQuote(1_200_000) });
@@ -966,7 +967,7 @@ const submittedSource = appSource.slice(appSource.indexOf('const SubmittedStatus
 if (conceptSource.includes('lineItems') || conceptSource.includes('tradeSplitLines') || submittedSource.includes('tradeSplitLines')) {
   throw new Error('the client concept and confirmation must not show a price breakdown');
 }
-if (!conceptSource.includes('BUILDER_CONFIRMS_PRICE') || !conceptSource.includes('<ConceptDisclaimer />')) {
+if (!conceptSource.includes('ESTIMATE_DISCLAIMER}') || !conceptSource.includes('<ConceptDisclaimer />')) {
   throw new Error('the client concept is missing the price note or the render note');
 }
 if (BUILDER_CONFIRMS_PRICE !== 'Your builder confirms the final price after a site visit.') throw new Error('builder price note drifted');
@@ -991,7 +992,7 @@ const projectSource = pagesSource.slice(pagesSource.indexOf('export const Projec
 if (projectSource.includes('Stone work:') || projectSource.includes('Timber work:')) {
   throw new Error('the client project page still shows a category price');
 }
-if (!projectSource.includes('Pay 6% to secure your spot</span>') || !projectSource.includes('{CLIENT_ESTIMATE_DISCLAIMER}') || /fee/i.test(projectSource.slice(projectSource.indexOf('Initial project deposit'), projectSource.indexOf('Initial project deposit') + 200)) || !projectSource.includes('depositLabel') || !PROJECT_DEPOSIT_NAME.includes('credited in full')) {
+if (!projectSource.includes("'Pay 6% to secure your spot'}") || !projectSource.includes('{CLIENT_ESTIMATE_DISCLAIMER}') || /fee/i.test(projectSource.slice(projectSource.indexOf('Initial project deposit'), projectSource.indexOf('Initial project deposit') + 200)) || !projectSource.includes('depositLabel') || !PROJECT_DEPOSIT_NAME.includes('credited in full')) {
   throw new Error('the client project page must keep the deposit');
 }
 for (const letter of [preparing, ready, reminder]) {
@@ -1132,14 +1133,11 @@ if (twoTeam.trades.map((row) => row.role).join(',') !== 'Mason,Carpenter') throw
 
 if (PROJECT_DEPOSIT_NAME !== 'Project deposit — credited in full toward your build') throw new Error('the project deposit name drifted');
 if (PROJECT_DEPOSIT_LINE !== 'Reserves your design and your local builder. Credited in full toward your final build.') throw new Error('the project deposit line drifted');
-if (TRADES_TEAM_HEADING !== 'Your local curated trades team' || TRADES_TEAM_NOTE !== 'Your tradespeople will call you soon. If not, you can reach them here.') {
-  throw new Error('the trades team heading drifted');
-}
 if (!DIRECT_PAY_NOTE.startsWith('The client pays you your quoted price directly.')) throw new Error('the direct-pay note drifted');
 if (/\bfee\b/i.test(PROJECT_DEPOSIT_NAME + PROJECT_DEPOSIT_LINE + implied + ready.html + reminder.html)) {
   throw new Error('client copy must not call the deposit a fee');
 }
-if (!ready.html.includes('Project deposit $720') || !ready.html.includes(PROJECT_DEPOSIT_LINE) || !reminder.html.includes('Project deposit $') || !reminder.html.includes(PROJECT_DEPOSIT_LINE)) {
+if (!ready.html.includes('Deposit to secure your spot (6%) $720') || !ready.html.includes(PROJECT_DEPOSIT_LINE) || !reminder.html.includes('Deposit to secure your spot (6%) $') || !reminder.html.includes(PROJECT_DEPOSIT_LINE)) {
   throw new Error('client emails must use the project deposit name');
 }
 const bookedMail = bookedLetter({
@@ -1174,7 +1172,7 @@ const singleMail = bookedLetter({
 if (singleMail.html.includes('Carpenter') || !singleMail.html.includes('Balance paid directly to your builder')) {
   throw new Error('a single-trade receipt shows only that tradesperson');
 }
-if (!projectSource.includes('TRADES_TEAM_HEADING') || !projectSource.includes('TRADES_TEAM_NOTE') || !projectSource.includes('Project total')) {
+if (!projectSource.includes('Contact your builder') || !projectSource.includes('Project total')) {
   throw new Error('the client project page must show the project total and the trades team');
 }
 if (/6% fee|design & reservation deposit/i.test(projectSource)) throw new Error('the client project page still uses the old deposit name');
@@ -1434,7 +1432,7 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
   const disclaimerSource = readFileSync(join(repoRoot, 'src/components/ConceptDisclaimer.tsx'), 'utf8');
   if (!disclaimerSource.includes('{after}')) throw new Error('the disclaimer must show the words after the email link');
   const appSource = readFileSync(join(repoRoot, 'src/components/StoneAndTimberApp.tsx'), 'utf8');
-  if (!appSource.includes('{INITIAL_DEPOSIT_LINE}') || INITIAL_DEPOSIT_LINE !== 'To secure your spot and start your build.') throw new Error('the results screen must say "To secure your spot and start your build."');
+  if (appSource.includes('{INITIAL_DEPOSIT_LINE}') || appSource.includes('{PROJECT_DEPOSIT_LINE}</p>\n        <p className="text-xs text-stone-400 leading-relaxed">{BUILDER_CONFIRMS_PRICE}')) throw new Error('the results screen must not stack the old deposit lines');
   if (!STONE_JOBS.find((job) => job.id === 'stone_steps')?.sizeHint.includes('about five steps is 40 sq ft')) throw new Error('the steps hint must say five steps is 40 sq ft');
   const smallBeds = { ...scopeFromBand('garden_beds', 's') };
   const bedsEstimate = calculateEstimate({
@@ -1524,4 +1522,28 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
   const disclaimer = pricingSource.slice(pricingSource.indexOf('export const ESTIMATE_DISCLAIMER ='), pricingSource.indexOf('export interface AutoSelection'));
   if (/engineering/i.test(disclaimer)) throw new Error('the estimate disclaimer must not mention engineering for walls over 4 ft');
   console.log('client page part two checks: builder header on top, one disclaimer, paid line, estimate disclaimer without engineering OK');
+}
+
+// Review round (t158u): deposit naming, paid page, contact box, results trim, lead line, portal summary, receipt contact.
+{
+  const appSource2 = readFileSync(join(repoRoot, 'src/components/StoneAndTimberApp.tsx'), 'utf8');
+  const concept = appSource2.slice(appSource2.indexOf('<span className="text-[10px] bg-amber-500/15'), appSource2.indexOf('Share this design'));
+  for (const gone of ['INITIAL_DEPOSIT_LINE', 'PROJECT_DEPOSIT_LINE', 'BUILDER_CONFIRMS_PRICE']) {
+    if (concept.includes(gone)) throw new Error(`the results estimate card still stacks ${gone}`);
+  }
+  if (!concept.includes('impliedDepositAmount(estimate.low, estimate.high)')) throw new Error('the results estimate card keeps the deposit amount');
+  if (impliedDepositAmount(12_000, 20_000) !== 'Deposit to secure your spot (6%) $720 – $1,200') throw new Error('results deposit label');
+  if ((appSource2.match(/Request a verified trades bid/g) ?? []).length !== 1) throw new Error('the gold heading above the send button must be removed, the button stays');
+  if (appSource2.includes('A phone number is optional until a deposit is paid')) throw new Error('the confusing phone line must be removed');
+  if (!appSource2.includes('A local mason reviews your design and you&apos;ll get your estimate by email, usually within 1–2 days.')) throw new Error('the next-step line near the send button is missing');
+  if (!projectSource.includes("lead.paid ? 'Deposit paid' : 'Pay 6% to secure your spot'")) throw new Error('paid client page must say Deposit paid');
+  if (!projectSource.includes('Secure my spot – ${lead.depositLabel}')) throw new Error('the pay button must read "Secure my spot – $X"');
+  if (!projectSource.includes('Call or email {lead.builder?.contactName || \'your builder\'} to book your site visit.')) throw new Error('paid contact box text');
+  const contactBox = projectSource.slice(projectSource.indexOf('Contact your builder'));
+  if (contactBox.indexOf('tel:${trade.phone}') > contactBox.indexOf('mailto:${trade.email}')) throw new Error('phone must come before email in the contact box');
+  if (projectSource.includes('{chosenBuilder && (!lead.hasTimber || coversTimber === \'yes\')')) throw new Error('portal summary must show before the timber question');
+  const webhook = readFileSync(join(repoRoot, 'supabase/functions/stripe-webhook/index.ts'), 'utf8');
+  if (!webhook.includes('builder_private?builder_id=eq.') || !webhook.includes('builders?id=eq.')) throw new Error('the receipt email must read the saved builder contact');
+  if (/fee/i.test(projectSource.slice(projectSource.indexOf('Pay 6% to secure your spot'), projectSource.indexOf('Pay 6% to secure your spot') + 300))) throw new Error('deposit must not be called a fee');
+  console.log('review round checks: deposit naming, paid page, contact box, results trim, lead line, portal summary, receipt contact OK');
 }

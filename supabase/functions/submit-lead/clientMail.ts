@@ -108,10 +108,10 @@ export function priceReadyLetter(input: {
   const totals = packageLines(input.totalCents, input.depositCents, input.balances);
   return {
     clientEmail: input.email,
-    subject: `Your price is ready: ${amount} project deposit`,
+    subject: `Your price is ready: ${amount} deposit to secure your spot`,
     html: `<h2>Your price is ready</h2>
       ${totals}
-      <p><strong>Project deposit ${escapeHtml(amount)}</strong></p>
+      <p><strong>Deposit to secure your spot (6%) ${escapeHtml(amount)}</strong></p>
       <p>Reserves your design and your local builder. Credited in full toward your final build.</p>
       <p>Your local mason's price is an estimate. The final price is confirmed after the on-site walkthrough and signed contract.</p>
       <p><a href="${link}">Open your project</a></p>
@@ -133,10 +133,10 @@ export function reminderLetter(input: {
     : "";
   return {
     clientEmail: input.email,
-    subject: `Reminder: ${amount} project deposit`,
+    subject: `Reminder: ${amount} deposit to secure your spot`,
     html: `<h2>Your price is still waiting</h2>
       ${totals}
-      <p><strong>Project deposit ${escapeHtml(amount)}</strong></p>
+      <p><strong>Deposit to secure your spot (6%) ${escapeHtml(amount)}</strong></p>
       <p>Reserves your design and your local builder. Credited in full toward your final build.</p>
       <p><a href="${link}">Open your project</a></p>
       <p>Questions? Email stoneandtimbermarketplace@gmail.com</p>`,
@@ -155,12 +155,12 @@ export function bookedLetter(input: {
 }): ClientLetter {
   const link = escapeHtml(input.projectUrl);
   const team = input.trades.map((trade) => `<h4>${escapeHtml(trade.role)}</h4>
-      <p>${escapeHtml(trade.company)}<br/>${escapeHtml(trade.email)}<br/>${escapeHtml(trade.phone)}</p>`).join("");
+      <p>${escapeHtml(trade.company)}<br/>${escapeHtml(trade.phone)}<br/>${escapeHtml(trade.email)}</p>`).join("");
   return {
     clientEmail: input.email,
-    subject: "Your project deposit is received",
-    html: `<h2>Your project deposit is received</h2>
-      <p><strong>Project deposit ${escapeHtml(money(input.depositCents))}</strong></p>
+    subject: "Your deposit to secure your spot is received",
+    html: `<h2>Your deposit to secure your spot is received</h2>
+      <p><strong>Deposit to secure your spot (6%) ${escapeHtml(money(input.depositCents))}</strong></p>
       <p>Reserves your design and your local builder. Credited in full toward your final build.</p>
       ${packageLines(input.totalCents, input.depositCents, input.balances)}
       ${input.summary ? `<p>${escapeHtml(input.summary)}</p>` : ""}
