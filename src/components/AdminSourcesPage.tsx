@@ -44,9 +44,10 @@ export const AdminSourcesPage: React.FC<{ email: string | null; role: string | n
       .catch((err) => setMessage(err instanceof Error ? err.message : 'Could not load sources.'));
   }, [admin]);
 
-  const rows = windows.find((window) => window.days === days)?.rows ?? [];
-  const dropoff = summarizeBriefDropoff(steps, Date.now(), days, source);
-  const sources = ['all', ...new Set(steps.map((row) => (row.source || 'direct').trim().toLowerCase()))];
+  const rows = (windows.find((window) => window.days === days)?.rows ?? []).filter((row) => row.source !== 'test');
+  const visibleSteps = steps.filter((row) => (row.source || 'direct').trim().toLowerCase() !== 'test');
+  const dropoff = summarizeBriefDropoff(visibleSteps, Date.now(), days, source);
+  const sources = ['all', ...new Set(visibleSteps.map((row) => (row.source || 'direct').trim().toLowerCase()))];
 
   return (
     <div className="min-h-screen bg-[#0B0C0E] text-stone-100 font-sans pb-16">

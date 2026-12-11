@@ -1,4 +1,5 @@
 import { anonymousSessionId, type AttributionStore } from '@/lib/adSource';
+import { isInternalVisitor } from '@/lib/internalVisitor';
 import { touchBriefDraftStep } from '@/lib/briefDraft';
 import { BRIEF_STEPS } from '@/lib/briefDropoff';
 import { currentBriefSource } from '@/lib/recordAdVisit';
@@ -41,7 +42,7 @@ function sessionStore(): AttributionStore {
 /** First reach of a step for this browser tab. Failures stay silent. */
 export function recordBriefStep(key: string): void {
   const step = briefStepByKey(key);
-  if (!step || typeof window === 'undefined') return;
+  if (!step || typeof window === 'undefined' || isInternalVisitor()) return;
   if (sent.has(step.key)) return;
   const store = sessionStore();
   const already = rememberedSteps(store);
