@@ -446,7 +446,7 @@ export const PALETTES: PaletteInfo[] = [
   { id: 'warm', label: 'Warm buff', blurb: 'Warm tan', swatch: '/stones/tones/warm-buff.jpg' },
   { id: 'cool', label: 'Ash grey', blurb: 'Medium grey', swatch: '/stones/tones/ash-grey.jpg' },
   { id: 'heritage', label: 'Light grey', blurb: 'Pale grey', swatch: '/stones/tones/light-grey.jpg' },
-  { id: 'coastal', label: 'Mixed', blurb: 'A blend of these tones', swatch: '/stones/tones/mixed.jpg' },
+  { id: 'coastal', label: 'Mixed', blurb: 'A blend of these tones', swatch: '/stones/river-rock.jpg' },
 ];
 
 export const COMFORT_BUDGETS: { id: ComfortBudget; label: string; high: number }[] = [
@@ -665,8 +665,8 @@ export function normalizeKitchenLayout(value: string | undefined | null): Kitche
 }
 
 export const COUNTERTOP_OPTIONS: { label: CountertopType; title: string; detail: string; image: string }[] = [
-  { label: 'Flamed Black Granite', title: 'Dark stone top', detail: 'A dark stone slab on the island', image: '/stones/granite-veneer.jpg' },
-  { label: 'Poured Concrete Counter', title: 'Concrete top', detail: 'A smooth poured top', image: '/stones/concrete-steps.jpg' },
+  { label: 'Flamed Black Granite', title: 'Black granite top', detail: 'A solid dark granite slab', image: '/stones/black-granite-top.jpg' },
+  { label: 'Poured Concrete Counter', title: 'Concrete top', detail: 'A smooth poured top', image: '/stones/concrete-countertop.jpg' },
 ];
 
 export const TIMBER_OPTIONS: { label: TimberType; thumbnail?: string }[] = [
@@ -1323,7 +1323,7 @@ export const INDOOR_PREP_NOTE =
   'The old face may need to come off, or we may add cement board. That is in the demo and prep line.';
 
 export const ESTIMATE_DISCLAIMER_INDOOR =
-  'This is an estimate to plan the design. The final quote is confirmed after a site visit. It does not include GST. When your builder confirms the price, the deposit you\'ve already paid comes off your project total, and the remaining balance is paid directly to your builder.';
+  'This estimate is to plan your design. The final quote is confirmed at a site visit and does not include GST or permits. When your builder confirms the price, you pay a deposit to secure your spot. That deposit comes off your project total at the site walkthrough, and the remaining balance is paid directly to your builder.';
 
 export const INDOOR_PHOTO_GUIDANCE =
   'Stand back so the whole fireplace wall is in frame, straight on, lights on.';
@@ -1332,7 +1332,7 @@ export const PREVIEW_PLACEMENT_NOTE =
   'This preview shows the layout and style. Your local mason will fine-tune placement with you on the site walkthrough, keeping roughly the same size and square footage, before any work starts.';
 
 export const ESTIMATE_DISCLAIMER =
-  'This is an estimate to plan the design. The final quote is confirmed after a site visit. It does not include GST or permits. When your builder confirms the price, the deposit you\'ve already paid comes off your project total, and the remaining balance is paid directly to your builder.';
+  'This estimate is to plan your design. The final quote is confirmed at a site visit and does not include GST or permits. When your builder confirms the price, you pay a deposit to secure your spot. That deposit comes off your project total at the site walkthrough, and the remaining balance is paid directly to your builder.';
 
 export interface AutoSelection {
   craft: Craft;
