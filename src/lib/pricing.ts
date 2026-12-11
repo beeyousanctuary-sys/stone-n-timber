@@ -185,17 +185,17 @@ export const CEILING_HEIGHTS: { id: CeilingHeight; label: string; sqft: number }
   { id: 'vaulted', label: 'Vaulted', sqft: 150 },
 ];
 
-export const INDOOR_STONE_STYLES: { id: IndoorStoneStyle; label: string; detail: string }[] = [
-  { id: 'stacked', label: 'Stacked ledgestone', detail: 'Thin veneer, modern' },
-  { id: 'fieldstone', label: 'Natural fieldstone', detail: 'Random, rustic' },
-  { id: 'ashlar', label: 'Cut / ashlar', detail: 'Clean rectangular' },
-  { id: 'fullbed', label: 'Full-bed stone', detail: 'Needs structural support' },
+export const INDOOR_STONE_STYLES: { id: IndoorStoneStyle; label: string; detail: string; image: string }[] = [
+  { id: 'stacked', label: 'Thin veneer', detail: 'Thin stone facing over the existing wall', image: '/stones/basalt-veneer.jpg' },
+  { id: 'fieldstone', label: 'Irregular stones', detail: 'Uneven pieces, a rustic face', image: '/stones/basalt-flagstone.jpg' },
+  { id: 'ashlar', label: 'Cut blocks', detail: 'Even rectangular pieces', image: '/stones/haddington-ashlar.jpg' },
+  { id: 'fullbed', label: 'Full-bed stone', detail: 'Solid stone, built from the ground up', image: '/stones/basalt-wall.jpg' },
 ];
 
-export const HEARTH_KINDS: { id: HearthKind; label: string }[] = [
-  { id: 'none', label: 'None' },
-  { id: 'flush', label: 'Flush hearth' },
-  { id: 'raised', label: 'Raised hearth' },
+export const HEARTH_KINDS: { id: HearthKind; label: string; detail: string }[] = [
+  { id: 'none', label: 'No hearth', detail: 'Leave the floor as it is' },
+  { id: 'flush', label: 'Flush hearth', detail: 'A stone slab level with the floor' },
+  { id: 'raised', label: 'Raised hearth', detail: 'A low stone step in front of the fire' },
 ];
 
 export const MANTEL_STYLES: { id: MantelStyle; label: string; timber: TimberType }[] = [
@@ -440,12 +440,13 @@ export interface PaletteInfo {
   swatch: string;
 }
 
+/** Display names only. Ids still drive stoneForPalette and the render colour text. */
 export const PALETTES: PaletteInfo[] = [
-  { id: 'dark', label: 'Dark charcoal', blurb: 'Modern, nearly black stone', swatch: '/stones/basalt-flagstone.jpg' },
-  { id: 'warm', label: 'Warm buff', blurb: 'Earthy gold and tan', swatch: '/stones/rundle-flagstone.jpg' },
-  { id: 'cool', label: 'Cool grey', blurb: 'Blue-grey slate and granite', swatch: '/stones/slate-flagstone.jpg' },
-  { id: 'coastal', label: 'Mixed coastal', blurb: 'River rock, buff, and charcoal together', swatch: '/stones/river-rock.jpg' },
-  { id: 'heritage', label: 'Heritage grey', blurb: 'Island andesite when the budget allows', swatch: '/stones/haddington-flagstone.jpg' },
+  { id: 'dark', label: 'Dark charcoal', blurb: 'Nearly black', swatch: '/stones/tones/dark-charcoal.jpg' },
+  { id: 'warm', label: 'Warm buff', blurb: 'Warm tan', swatch: '/stones/tones/warm-buff.jpg' },
+  { id: 'cool', label: 'Ash grey', blurb: 'Medium grey', swatch: '/stones/tones/ash-grey.jpg' },
+  { id: 'heritage', label: 'Light grey', blurb: 'Pale grey', swatch: '/stones/tones/light-grey.jpg' },
+  { id: 'coastal', label: 'Mixed', blurb: 'A blend of these tones', swatch: '/stones/tones/mixed.jpg' },
 ];
 
 export const COMFORT_BUDGETS: { id: ComfortBudget; label: string; high: number }[] = [
@@ -663,9 +664,9 @@ export function normalizeKitchenLayout(value: string | undefined | null): Kitche
   return DEFAULT_KITCHEN_LAYOUT;
 }
 
-export const COUNTERTOP_OPTIONS: { label: CountertopType }[] = [
-  { label: 'Flamed Black Granite' },
-  { label: 'Poured Concrete Counter' },
+export const COUNTERTOP_OPTIONS: { label: CountertopType; title: string; detail: string; image: string }[] = [
+  { label: 'Flamed Black Granite', title: 'Dark stone top', detail: 'A dark stone slab on the island', image: '/stones/granite-veneer.jpg' },
+  { label: 'Poured Concrete Counter', title: 'Concrete top', detail: 'A smooth poured top', image: '/stones/concrete-steps.jpg' },
 ];
 
 export const TIMBER_OPTIONS: { label: TimberType; thumbnail?: string }[] = [
@@ -674,17 +675,17 @@ export const TIMBER_OPTIONS: { label: TimberType; thumbnail?: string }[] = [
   { label: 'Modern Boxed White Oak', thumbnail: '/mantel-white-oak.webp' },
 ];
 
-export const MANTEL_OPTIONS: { label: MantelType; thumbnail?: string }[] = [
-  { label: 'Rough-Sawn Douglas Fir (6x8)', thumbnail: '/mantel-douglas-fir.webp' },
-  { label: 'Live-Edge Western Red Cedar', thumbnail: '/mantel-cedar.webp' },
-  { label: 'Modern Boxed White Oak', thumbnail: '/mantel-white-oak.webp' },
-  { label: 'Full Stone / No Mantel' },
+export const MANTEL_OPTIONS: { label: MantelType; title: string; detail: string; image: string }[] = [
+  { label: 'Rough-Sawn Douglas Fir (6x8)', title: 'Thick timber beam', detail: 'A heavy squared mantel', image: '/mantel-douglas-fir.webp' },
+  { label: 'Live-Edge Western Red Cedar', title: 'Live-edge timber', detail: 'A natural wood slab', image: '/mantel-cedar.webp' },
+  { label: 'Modern Boxed White Oak', title: 'Clean timber beam', detail: 'A straight, even mantel', image: '/mantel-white-oak.webp' },
+  { label: 'Full Stone / No Mantel', title: 'Stone only', detail: 'No timber mantel', image: '/stones/basalt-veneer.jpg' },
 ];
 
-export const HEARTH_OPTIONS: { label: HearthType; thumbnail?: string }[] = [
-  { label: 'Flamed Black Basalt Slab', thumbnail: '/hearth-basalt-slab.webp' },
-  { label: 'Raised Slate Ledger', thumbnail: '/hearth-slate.webp' },
-  { label: 'None / Flush Floor' },
+export const HEARTH_OPTIONS: { label: HearthType; title: string; detail: string; image?: string }[] = [
+  { label: 'Flamed Black Basalt Slab', title: 'Stone slab', detail: 'A dark stone hearth at the base', image: '/hearth-basalt-slab.webp' },
+  { label: 'Raised Slate Ledger', title: 'Raised hearth', detail: 'A low stone step in front', image: '/hearth-slate.webp' },
+  { label: 'None / Flush Floor', title: 'No extra hearth', detail: 'The floor stays as it is' },
 ];
 
 export const COLOR_PROFILES: { label: ColorProfile; swatch: string; swatch2: string }[] = [

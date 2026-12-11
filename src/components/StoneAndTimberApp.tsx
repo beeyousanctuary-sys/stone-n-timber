@@ -128,7 +128,7 @@ import { AdminSourcesPage } from '@/components/AdminSourcesPage';
 import { AdminHome, AdminLeadPage, CarpenterQuotePage, ConnectPage, ProjectPage, QuotePage } from '@/components/QuoteFlowPages';
 import { quoteWorkflow } from '@/services/quoteApi';
 import { designShareUrl, DESIGN_SHARE_TEXT } from '@/lib/shareDesign';
-import { DIRECT_PAY_NOTE, impliedDepositAmount, isAdminEmail, PROJECT_DEPOSIT_LINE } from '@/lib/quoteFlow';
+import { DIRECT_PAY_NOTE, isAdminEmail, PROJECT_DEPOSIT_LINE } from '@/lib/quoteFlow';
 import { clearAuthReturn, destinationAfterAuth, establishSession, hasAuthCallback, peekAuthReturn } from '@/lib/authCallback';
 import type { Session } from '@supabase/supabase-js';
 import { EmailSignIn } from '@/components/EmailSignIn';
@@ -1197,18 +1197,20 @@ const GeneratingLoader: React.FC<{ messageIndex: number; messages: string[] }> =
     <div className="brand-loader fixed inset-0 z-[60] flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#0B0C0E]/98 px-6 text-center backdrop-blur-xl">
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(217,119,6,0.08),transparent_38%)]" />
       <div className="relative z-10 flex flex-col items-center">
-        <div className="relative mb-8 flex h-20 w-20 items-center justify-center rounded-full border-2 border-amber-500/40 bg-black/60 shadow-[0_0_25px_rgba(217,119,6,0.2)] [perspective:900px]">
+        <div className="relative mb-6 flex h-20 w-20 items-center justify-center rounded-full border-2 border-amber-500/40 bg-black/60 shadow-[0_0_25px_rgba(217,119,6,0.2)] [perspective:900px]">
           <div className="brand-spinner flex h-14 w-14 items-center justify-center">
             <STMonogram className="h-14 w-14" />
           </div>
         </div>
-        <BrandLogo centered />
-        <p className="brand-loading-copy mt-7 font-serif text-lg text-stone-200">Preparing your design</p>
-        <p className="mt-2 max-w-xs text-xs leading-relaxed text-[#A0A5B1]">{msg}</p>
+        <div className="w-full max-w-[22rem] sm:max-w-[26rem]">
+          <BrandLogo prominent centered />
+        </div>
+        <p className="brand-loading-copy mt-6 font-serif text-3xl text-stone-100">Preparing your design</p>
+        <p className="mt-3 max-w-sm text-lg leading-relaxed text-stone-100">{msg}</p>
         <div className="mt-8 h-1.5 w-56 overflow-hidden rounded-full bg-white/10">
           <div className="h-full rounded-full bg-gradient-to-r from-amber-600 to-amber-400 transition-all duration-1000" style={{ width: `${Math.min((messageIndex + 1) / messages.length * 100, 95)}%` }} />
         </div>
-        <p className="mt-4 text-[10px] uppercase tracking-[0.22em] text-stone-600">Stone &amp; Timber</p>
+        <p className="mt-5 text-base uppercase tracking-[0.18em] text-stone-200">Stone &amp; Timber</p>
       </div>
     </div>
   );
@@ -1355,7 +1357,6 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
           <span className="text-[10px] bg-amber-500/15 text-amber-200 font-bold uppercase tracking-wider px-2.5 py-1 rounded-full">Estimate</span>
         </div>
         <h3 className="font-serif text-2xl font-bold text-amber-300">{formatRange(estimate.low, estimate.high)}</h3>
-        <p className="text-base font-semibold text-stone-100">{impliedDepositAmount(estimate.low, estimate.high)}</p>
         {projects.some((project) => project.job === 'outdoor_kitchen') && <p className="text-xs text-stone-300 leading-relaxed">{KITCHEN_INSERTS_NOTE}</p>}
         {customReview && <HigherCostNote />}
         {overBudget && <p className="text-[11px] text-amber-200 leading-relaxed">This estimate is above your {comfortBudgetLabel(comfortBudget)} budget. Everything you chose is still in your design.</p>}

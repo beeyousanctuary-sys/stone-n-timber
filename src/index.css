@@ -87,24 +87,6 @@ h3.font-semibold svg {
   height: 1.25rem;
 }
 
-/* The preparing screen keeps its original type. */
-.brand-loader .text-xs {
-  font-size: 0.75rem;
-  line-height: 1rem;
-}
-
-.brand-loader .text-lg {
-  font-size: 1.125rem;
-  line-height: 1.75rem;
-}
-
-.brand-loader .text-\[10px\] {
-  font-size: 10px;
-  line-height: 1.25;
-  letter-spacing: 0.22em;
-  overflow-wrap: normal;
-}
-
 @keyframes gentle-spin {
   from { transform: rotateY(0deg); }
   to { transform: rotateY(360deg); }
