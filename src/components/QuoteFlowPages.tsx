@@ -301,7 +301,10 @@ export const AdminHome: React.FC<{ email: string | null; role: string | null; au
 
   return (
     <Shell>
-      <h2 className="font-serif text-xl font-bold">Leads</h2>
+      <div className="flex items-end justify-between gap-3">
+        <h2 className="font-serif text-xl font-bold">Leads</h2>
+        <a href="/admin/sources" className="text-[11px] text-amber-300">Sources</a>
+      </div>
       {leads.length === 0 && <p className="text-sm text-stone-400">{message || 'No leads yet.'}</p>}
       {leads.map((lead) => (
         <div key={lead.id} className="bg-[#121316] rounded-3xl p-4 border border-white/10 space-y-3">

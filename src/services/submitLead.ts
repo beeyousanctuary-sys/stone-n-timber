@@ -1,3 +1,4 @@
+import { currentBriefSource } from '@/lib/recordAdVisit';
 import { requireSupabase } from '@/lib/supabase';
 import type { Lead } from '@/lib/pricing';
 import { briefForLead, materialPrefsForLead } from '../../supabase/functions/submit-lead/leadPrefs';
@@ -26,6 +27,7 @@ export async function submitLeadToServer(input: SubmitLeadInput): Promise<Submit
   const apiUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/submit-lead`;
 
   const { lead, clientEmail, estimateLowCents, estimateHighCents, beforeImageBase64, conceptImageBase64 } = input;
+  const source = currentBriefSource();
 
   const response = await fetch(apiUrl, {
     method: 'POST',
@@ -112,6 +114,9 @@ export async function submitLeadToServer(input: SubmitLeadInput): Promise<Submit
       }, { jobs: lead.selectedJobs, craft: lead.craftMode, setting: lead.setting }),
       beforeImageBase64,
       conceptImageBase64,
+      utmSource: source.utm_source,
+      utmMedium: source.utm_medium,
+      utmCampaign: source.utm_campaign,
     }),
   });
 

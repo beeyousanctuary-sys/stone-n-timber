@@ -123,6 +123,7 @@ import { featureLimitState } from '@/lib/featureLimits';
 import { transformRoomImage } from '@/services/geminiImage';
 import { BrandLogo, STMonogram } from '@/components/BrandLogo';
 import { HomeownerForm } from '@/components/HomeownerForm';
+import { AdminSourcesPage } from '@/components/AdminSourcesPage';
 import { AdminHome, AdminLeadPage, CarpenterQuotePage, ConnectPage, ProjectPage, QuotePage } from '@/components/QuoteFlowPages';
 import { quoteWorkflow } from '@/services/quoteApi';
 import { designShareUrl, DESIGN_SHARE_TEXT } from '@/lib/shareDesign';
@@ -132,6 +133,7 @@ import type { Session } from '@supabase/supabase-js';
 import { EmailSignIn } from '@/components/EmailSignIn';
 import { isContactReady } from '@/lib/validation';
 import { isStaffRole, isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { recordBriefStart, recordLandingVisit } from '@/lib/recordAdVisit';
 import { submitLeadToServer } from '@/services/submitLead';
 import { fetchPartnerLeads, updatePartnerLead } from '@/services/partnerLeads';
 import { formatCadFromCents } from '@/lib/commissionMath';
@@ -315,6 +317,7 @@ export const StoneAndTimberApp: React.FC = () => {
   }), [primary, selectedJobs, leadStone, kitchenLayout, countertopType, mantel, hearth, timberType, crossCraftAddOn, activeProjects, pricedAccents, craftMode, privacyScreenLf, timberStepCount, timberSizes, setting, stoneStyle, hearthKind, mantelStyle]);
 
   useEffect(() => { void loadLeads().then(setLeads); }, []);
+  useEffect(() => { void recordLandingVisit(); }, []);
   useEffect(() => { void loadTodaysDesigns().then((rows) => setDesigns((current) => (current.length > 0 ? current : rows))); }, []);
   useEffect(() => { setDesignTotal(designTotalFor(clientEmail)); }, [clientEmail]);
 
@@ -645,6 +648,7 @@ export const StoneAndTimberApp: React.FC = () => {
     setTransformedImage(null);
     setVerification(null);
     if (!planFits) return;
+    void recordBriefStart();
     const messages = buildLoaderMessages(designProjects.map((project) => projectTypeLabel(project.job).toLowerCase()).join(' and ') || 'stonework', setting === 'indoor');
     setLoaderMessages(messages);
     loaderTimerRef.current = setInterval(() => setLoaderMsgIndex((prev) => prev + 1), 2500);
@@ -873,6 +877,9 @@ export const StoneAndTimberApp: React.FC = () => {
     );
   }
 
+  if (path === '/admin/sources') {
+    return <AdminSourcesPage email={staffEmail} role={staffRole} authChecking={authChecking} />;
+  }
   if (path === '/admin') {
     return <AdminHome email={staffEmail} role={staffRole} authChecking={authChecking} />;
   }

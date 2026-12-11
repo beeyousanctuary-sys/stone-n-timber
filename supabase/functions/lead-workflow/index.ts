@@ -4,6 +4,7 @@ import { deliverClientMail, priceReadyLetter } from "./clientMail.ts";
 import { conceptPath, storageSignUrl } from "./signedPhoto.ts";
 import { parseMasonContact, tradesForClient } from "./contact.ts";
 import { builderContact, publicBuilder } from "./builders.ts";
+import { adSourceWindows } from "./adSources.ts";
 import { appOrigin, escapeHtml, money, sendMail } from "./mail.ts";
 import { stripeProvider } from "./payments.ts";
 import {
@@ -424,6 +425,20 @@ Deno.serve(async (req: Request) => {
         ...(admin ? { contact: await loadBuilderContact(row.id) } : {}),
       })));
       return json({ builders });
+    }
+
+    if (action === "adminAdSources") {
+      const user = await caller(req);
+      if (!isAdmin(user)) return json({ error: "Sign in as an admin to review leads." }, 401);
+      const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+      const stamp = encodeURIComponent(since);
+      const [visits, leads] = await Promise.all([
+        rest(`ad_visits?select=event,utm_source,utm_campaign,created_at&created_at=gte.${stamp}&order=created_at.desc&limit=10000`),
+        rest(`leads?select=utm_source,utm_campaign,created_at&created_at=gte.${stamp}&order=created_at.desc&limit=10000`),
+      ]);
+      return json({
+        windows: adSourceWindows(Array.isArray(visits) ? visits : [], Array.isArray(leads) ? leads : []),
+      });
     }
 
     if (action === "adminList" || action === "adminGet" || action === "assign" || action === "approve") {

@@ -23,6 +23,8 @@ import { adminConnectMail, adminRecipients } from '../supabase/functions/stripe-
 import { destinationAfterAuth, readAuthCallback } from '../src/lib/authCallback.ts';
 import { commitCustomMeasure } from '../src/lib/customSize.ts';
 import { conceptPath, storageSignUrl } from '../supabase/functions/lead-workflow/signedPhoto.ts';
+import { anonymousSessionId, landingPath, rememberAdSource, shouldRecordLanding, sourceFromLanding, type AttributionStore } from '../src/lib/adSource.ts';
+import { summarizeAdSources } from '../supabase/functions/lead-workflow/adSources.ts';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -1546,4 +1548,67 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
   if (!webhook.includes('builder_private?builder_id=eq.') || !webhook.includes('builders?id=eq.')) throw new Error('the receipt email must read the saved builder contact');
   if (/fee/i.test(projectSource.slice(projectSource.indexOf('Pay 6% to secure your spot'), projectSource.indexOf('Pay 6% to secure your spot') + 300))) throw new Error('deposit must not be called a fee');
   console.log('review round checks: deposit naming, paid page, contact box, results trim, lead line, portal summary, receipt contact OK');
+}
+
+{
+  const memory = () => {
+    const data = new Map<string, string>();
+    const store: AttributionStore = {
+      get: (key) => data.get(key) ?? null,
+      set: (key, value) => { data.set(key, value); },
+      remove: (key) => { data.delete(key); },
+    };
+    return store;
+  };
+  const store = memory();
+  const first = rememberAdSource('?utm_source=Craigslist&utm_campaign=test', '', 'stoneandtimbermarketplace.bolt.host', store, 1_000);
+  if (first.visit.utm_source !== 'craigslist' || first.visit.utm_campaign !== 'test' || first.brief.utm_source !== 'craigslist') {
+    throw new Error('a landing query must be stored as the brief source');
+  }
+  const later = rememberAdSource('', 'https://facebook.com/groups/123', 'stoneandtimbermarketplace.bolt.host', store, 1_000 + 60_000);
+  if (later.visit.utm_source !== 'facebook.com' || later.brief.utm_source !== 'craigslist' || later.brief.utm_campaign !== 'test') {
+    throw new Error('a later visit keeps the first source for the brief and records its own landing source');
+  }
+  const expired = rememberAdSource('?utm_source=nextdoor&utm_medium=post', '', 'stoneandtimbermarketplace.bolt.host', store, 1_000 + 31 * 24 * 60 * 60 * 1000);
+  if (expired.brief.utm_source !== 'nextdoor' || expired.brief.utm_medium !== 'post') {
+    throw new Error('a source older than 30 days must be replaced');
+  }
+  const direct = sourceFromLanding('', 'https://stoneandtimbermarketplace.bolt.host/admin', 'www.stoneandtimbermarketplace.bolt.host');
+  if (direct.utm_source !== 'direct') throw new Error('a same-site referrer is direct');
+  const referred = sourceFromLanding('', 'https://www.used.ca/listing', 'stoneandtimbermarketplace.bolt.host');
+  if (referred.utm_source !== 'used.ca') throw new Error('a referrer domain is the fallback source');
+  if (landingPath('/?utm_source=craigslist') !== '/' || shouldRecordLanding('/admin/sources') || !shouldRecordLanding('/')) {
+    throw new Error('staff pages are not counted, and the landing path drops the query');
+  }
+  const session = memory();
+  const id = anonymousSessionId(session);
+  if (anonymousSessionId(session) !== id) throw new Error('a session id stays the same for the tab');
+  const now = Date.parse('2026-12-10T00:00:00.000Z');
+  const day = 24 * 60 * 60 * 1000;
+  const totals = summarizeAdSources(
+    [
+      { event: 'visit', utm_source: 'craigslist', utm_campaign: 'test', created_at: new Date(now - 2 * day).toISOString() },
+      { event: 'visit', utm_source: 'craigslist', utm_campaign: 'test', created_at: new Date(now - 10 * day).toISOString() },
+      { event: 'brief_started', utm_source: 'craigslist', utm_campaign: 'test', created_at: new Date(now - 2 * day).toISOString() },
+      { event: 'visit', utm_source: 'direct', utm_campaign: null, created_at: new Date(now - 20 * day).toISOString() },
+    ],
+    [
+      { utm_source: 'craigslist', utm_campaign: 'test', created_at: new Date(now - 2 * day).toISOString() },
+    ],
+    now,
+    7,
+  );
+  const craig = totals.find((row) => row.source === 'craigslist');
+  if (!craig || craig.visits !== 1 || craig.started !== 1 || craig.submitted !== 1 || craig.conversion !== 1) {
+    throw new Error('a 7 day window must count one visit, one start, and one submitted brief');
+  }
+  if (totals.some((row) => row.source === 'direct')) throw new Error('a 20 day old visit must stay out of the 7 day window');
+  const month = summarizeAdSources(
+    [{ event: 'visit', utm_source: 'direct', utm_campaign: null, created_at: new Date(now - 20 * day).toISOString() }],
+    [],
+    now,
+    30,
+  );
+  if (month[0]?.visits !== 1 || month[0]?.conversion !== 0) throw new Error('a visit with no brief converts at 0');
+  console.log('ad source checks: 30 day first touch, referrer fallback, 7/30 day totals OK');
 }
