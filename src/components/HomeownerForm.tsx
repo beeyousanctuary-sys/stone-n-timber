@@ -220,36 +220,28 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
           })}
         </div>
         {projects.map((project) => (
-          <ProjectSizeCard key={project.job} project={project} updateProject={updateProject} showStones={showStones && project.job !== 'indoor_fireplace'} ceiling={ceiling} setCeiling={setCeiling} stoneStyle={stoneStyle} setStoneStyle={setStoneStyle} />
+          <ProjectSizeCard key={project.job} project={project} updateProject={updateProject} showStones={showStones} ceiling={ceiling} setCeiling={setCeiling} stoneStyle={stoneStyle} setStoneStyle={setStoneStyle} />
         ))}
         {indoor && projects.some((project) => project.job === 'indoor_fireplace') && (
           <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-2">
+            <p className="text-base font-semibold text-stone-100">Hearth</p>
+            <div className="grid gap-2">
               {HEARTH_KINDS.map((item) => (
-                <button key={item.id} type="button" onClick={() => setHearthKind(item.id)}
-                  className={`min-h-11 rounded-xl border px-2 py-2 text-[11px] font-medium ${hearthKind === item.id ? 'border-amber-500 text-amber-300 bg-amber-600/15' : 'border-white/10 text-stone-400'}`}>
-                  {item.label}
-                </button>
+                <ChoiceTile key={item.id} plain selected={hearthKind === item.id} title={item.label} detail={item.detail} onClick={() => setHearthKind(item.id)} />
               ))}
             </div>
-            {hearthKind !== 'none' && (
-              <div className="flex flex-wrap gap-2">
-                {stonesForJob('indoor_hearth').map((stone) => (
-                  <span key={stone.id} className="text-[11px] text-stone-300">{stone.id}</span>
-                ))}
-              </div>
-            )}
-            <div className="flex flex-wrap gap-2">
+            <p className="text-base font-semibold text-stone-100">The fire</p>
+            <div className="grid grid-cols-2 gap-2">
               {FIREBOX_KINDS.map((item) => (
                 <button key={item.id} type="button" onClick={() => setFirebox(item.id)}
-                  className={`min-h-11 rounded-xl border px-3 py-2 text-[11px] font-medium ${firebox === item.id ? 'border-amber-500 text-amber-300 bg-amber-600/15' : 'border-white/10 text-stone-400'}`}>
+                  className={`min-h-12 rounded-2xl border px-3 py-3 text-base font-medium ${firebox === item.id ? 'border-amber-500 text-amber-200 bg-amber-600/15' : 'border-white/10 text-stone-200'}`}>
                   {item.label}
                 </button>
               ))}
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => setExistingFire(true)} className={`min-h-11 rounded-xl border px-2 py-2 text-[11px] ${existingFire ? 'border-amber-500 text-amber-300' : 'border-white/10 text-stone-400'}`}>Existing fireplace</button>
-              <button type="button" onClick={() => setExistingFire(false)} className={`min-h-11 rounded-xl border px-2 py-2 text-[11px] ${!existingFire ? 'border-amber-500 text-amber-300' : 'border-white/10 text-stone-400'}`}>New build-out</button>
+              <button type="button" onClick={() => setExistingFire(true)} className={`min-h-12 rounded-2xl border px-3 py-3 text-base font-medium ${existingFire ? 'border-amber-500 text-amber-200 bg-amber-600/15' : 'border-white/10 text-stone-200'}`}>Existing fireplace</button>
+              <button type="button" onClick={() => setExistingFire(false)} className={`min-h-12 rounded-2xl border px-3 py-3 text-base font-medium ${!existingFire ? 'border-amber-500 text-amber-200 bg-amber-600/15' : 'border-white/10 text-stone-200'}`}>New build-out</button>
             </div>
           </div>
         )}
@@ -322,25 +314,33 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
 
       {projects.some((project) => project.job === 'fireplace') && (
         <Section title="Fireplace details" icon={<Hammer size={14} className="text-amber-500" />}>
-          <select value={mantel} onChange={(e) => setMantel(e.target.value as MantelType)} className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm">
-            {MANTEL_OPTIONS.map((opt) => <option key={opt.label}>{opt.label}</option>)}
-          </select>
-          <select value={hearth} onChange={(e) => setHearth(e.target.value as HearthType)} className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm">
-            {HEARTH_OPTIONS.map((opt) => <option key={opt.label}>{opt.label}</option>)}
-          </select>
+          <p className="text-base font-semibold text-stone-100">Mantel</p>
+          <div className="grid gap-2">
+            {MANTEL_OPTIONS.map((opt) => (
+              <ChoiceTile key={opt.label} selected={mantel === opt.label} title={opt.title} detail={opt.detail} image={opt.image} onClick={() => setMantel(opt.label)} />
+            ))}
+          </div>
+          <p className="text-base font-semibold text-stone-100">Hearth</p>
+          <div className="grid gap-2">
+            {HEARTH_OPTIONS.map((opt) => (
+              <ChoiceTile key={opt.label} selected={hearth === opt.label} title={opt.title} detail={opt.detail} image={opt.image} onClick={() => setHearth(opt.label)} />
+            ))}
+          </div>
         </Section>
       )}
       {projects.some((project) => project.job === 'outdoor_kitchen') && (
-        <Section title="Kitchen details" icon={<Hammer size={14} className="text-amber-500" />}>
-          <p className="text-xs text-stone-300">Layout: {kitchenLayoutLabel(projects.find((project) => project.job === 'outdoor_kitchen')?.lengthFt)}. Change the kitchen size above to change the layout.</p>
-          <select value={countertopType} onChange={(e) => setCountertopType(e.target.value as CountertopType)} className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm">
-            {COUNTERTOP_OPTIONS.map((opt) => <option key={opt.label}>{opt.label}</option>)}
-          </select>
+        <Section title="Kitchen top" icon={<Hammer size={14} className="text-amber-500" />}>
+          <p className="text-base leading-snug text-stone-200">Layout: {kitchenLayoutLabel(projects.find((project) => project.job === 'outdoor_kitchen')?.lengthFt)}. Change the kitchen size above to change the layout.</p>
+          <div className="grid gap-2">
+            {COUNTERTOP_OPTIONS.map((opt) => (
+              <ChoiceTile key={opt.label} selected={countertopType === opt.label} title={opt.title} detail={opt.detail} image={opt.image} onClick={() => setCountertopType(opt.label)} />
+            ))}
+          </div>
         </Section>
       )}
 
       <Section title="Colour" icon={<Palette size={14} className="text-amber-500" />}>
-        <p className="text-[11px] text-stone-500 leading-relaxed -mt-1">We match a local stone to this colour, the project, and your budget.</p>
+        <p className="text-base leading-snug text-stone-200 -mt-1">A colour tone. Every picture is the same flagstone. We match a local stone to it.</p>
         <div className="grid grid-cols-2 gap-2">
           {PALETTES.map((item) => (
             <button key={item.id} type="button" onClick={() => setPalette(item.id)}
@@ -478,21 +478,18 @@ const ProjectSizeCard: React.FC<{
         </div>
       )}
       {indoorFace && setStoneStyle && (
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className="grid gap-2">
+          <p className="text-base font-semibold text-stone-100">How the stone is built</p>
           {INDOOR_STONE_STYLES.map((item) => (
-            <button key={item.id} type="button" onClick={() => {
+            <ChoiceTile key={item.id} selected={stoneStyle === item.id} title={item.label} detail={item.detail} image={item.image} onClick={() => {
               setStoneStyle(item.id);
               const nextStone = stonesForIndoorStyle(item.id)[0];
               if (nextStone) updateProject(project.job, { stone: nextStone, stoneLocked: true });
-            }}
-              className={`min-h-11 rounded-xl border px-2 py-2 text-left text-[10px] ${stoneStyle === item.id ? 'border-amber-500 text-amber-300' : 'border-white/10 text-stone-400'}`}>
-              <span className="block font-medium">{item.label}</span>
-              <span className="block opacity-80">{item.detail}</span>
-            </button>
+            }} />
           ))}
         </div>
       )}
-      {indoorFace && styleStones.length > 0 && (
+      {indoorFace && showStones && styleStones.length > 0 && (
         <div className="grid grid-cols-2 gap-2">
           {styleStones.map((id) => {
             const stone = stoneRate(id);
@@ -714,6 +711,17 @@ const FeatureCounter: React.FC<{ count: string }> = ({ count }) => (
 
 const FeatureLimitNote: React.FC<{ text: string }> = ({ text }) => (
   <p data-testid="feature-limit-message" className="rounded-xl border border-amber-500/30 bg-amber-950/30 px-3 py-2 text-[11px] leading-relaxed text-amber-100">{text}</p>
+);
+
+const ChoiceTile: React.FC<{ selected: boolean; title: string; detail?: string; image?: string; plain?: boolean; onClick: () => void }> = ({ selected, title, detail, image, plain = false, onClick }) => (
+  <button type="button" onClick={onClick}
+    className={`flex w-full min-h-12 items-center gap-3 rounded-2xl border p-2 text-left ${selected ? 'border-amber-500 bg-amber-600/15' : 'border-white/10 bg-[#1C1F25]'}`}>
+    {!plain && (image ? <img src={image} alt="" className="h-16 w-16 shrink-0 rounded-xl object-cover" /> : <span className="h-16 w-16 shrink-0 rounded-xl bg-[#2a2e36]" aria-hidden />)}
+    <span className="min-w-0">
+      <span className={`block text-base font-semibold leading-snug ${selected ? 'text-amber-100' : 'text-stone-100'}`}>{title}</span>
+      {detail && <span className="mt-0.5 block text-sm leading-snug text-stone-300">{detail}</span>}
+    </span>
+  </button>
 );
 
 const Trust: React.FC<{ label: string }> = ({ label }) => (

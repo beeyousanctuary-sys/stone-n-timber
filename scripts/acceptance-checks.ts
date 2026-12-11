@@ -1533,7 +1533,7 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
   for (const gone of ['INITIAL_DEPOSIT_LINE', 'PROJECT_DEPOSIT_LINE', 'BUILDER_CONFIRMS_PRICE']) {
     if (concept.includes(gone)) throw new Error(`the results estimate card still stacks ${gone}`);
   }
-  if (!concept.includes('impliedDepositAmount(estimate.low, estimate.high)')) throw new Error('the results estimate card keeps the deposit amount');
+  if (concept.includes('impliedDepositAmount')) throw new Error('the results estimate card must not show the deposit line');
   if (impliedDepositAmount(12_000, 20_000) !== 'Deposit to secure your spot (6%) $720 – $1,200') throw new Error('results deposit label');
   if ((appSource2.match(/Request a verified trades bid/g) ?? []).length !== 1) throw new Error('the gold heading above the send button must be removed, the button stays');
   if (appSource2.includes('A phone number is optional until a deposit is paid')) throw new Error('the confusing phone line must be removed');
