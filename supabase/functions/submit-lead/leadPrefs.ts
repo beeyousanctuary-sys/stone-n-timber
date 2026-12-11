@@ -30,9 +30,9 @@ export const JOB_LABEL: Record<string, string> = {
 const PALETTE_LABEL: Record<string, string> = {
   dark: "Dark charcoal",
   warm: "Warm buff",
-  cool: "Cool grey",
-  coastal: "Mixed coastal",
-  heritage: "Heritage grey",
+  cool: "Ash grey",
+  heritage: "Light grey",
+  coastal: "Mixed",
 };
 
 const BUDGET_LABEL: Record<string, string> = {
@@ -77,9 +77,9 @@ const COVERAGE_LABEL: Record<string, string> = {
   custom: "Custom",
 };
 const STYLE_LABEL: Record<string, string> = {
-  stacked: "Stacked ledgestone",
-  fieldstone: "Natural fieldstone",
-  ashlar: "Cut / ashlar",
+  stacked: "Thin veneer",
+  fieldstone: "Irregular stones",
+  ashlar: "Cut blocks",
   fullbed: "Full-bed stone",
 };
 const HEARTH_KIND_LABEL: Record<string, string> = {
