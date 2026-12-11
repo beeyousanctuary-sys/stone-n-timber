@@ -1610,6 +1610,13 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
     30,
   );
   if (month[0]?.visits !== 1 || month[0]?.conversion !== 0) throw new Error('a visit with no brief converts at 0');
+  const hidden = summarizeAdSources(
+    [{ event: 'visit', utm_source: 'test', utm_campaign: 'deploycheck', created_at: new Date(now - day).toISOString() }],
+    [{ utm_source: 'test', utm_campaign: null, created_at: new Date(now - day).toISOString() }],
+    now,
+    7,
+  );
+  if (hidden.length !== 0) throw new Error('source test must stay out of the sources table');
   console.log('ad source checks: 30 day first touch, referrer fallback, 7/30 day totals OK');
 }
 {

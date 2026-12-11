@@ -134,6 +134,7 @@ import type { Session } from '@supabase/supabase-js';
 import { EmailSignIn } from '@/components/EmailSignIn';
 import { isContactReady } from '@/lib/validation';
 import { isStaffRole, isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { markInternalVisitor } from '@/lib/internalVisitor';
 import { recordBriefStart, recordLandingVisit } from '@/lib/recordAdVisit';
 import { markBriefDraftSubmitted } from '@/lib/briefDraft';
 import { recordBriefStep } from '@/lib/briefSteps';
@@ -321,6 +322,10 @@ export const StoneAndTimberApp: React.FC = () => {
 
   useEffect(() => { void loadLeads().then(setLeads); }, []);
   useEffect(() => { void recordLandingVisit(); }, []);
+  useEffect(() => {
+    if (!path.startsWith('/admin')) return;
+    if (isAdminEmail(staffEmail, import.meta.env.VITE_ADMIN_EMAILS ?? '', staffRole)) markInternalVisitor();
+  }, [path, staffEmail, staffRole]);
   useEffect(() => { void loadTodaysDesigns().then((rows) => setDesigns((current) => (current.length > 0 ? current : rows))); }, []);
   useEffect(() => { setDesignTotal(designTotalFor(clientEmail)); }, [clientEmail]);
 

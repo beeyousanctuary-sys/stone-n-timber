@@ -33,6 +33,7 @@ export function summarizeAdSources(visits: AdVisitRow[], leads: AdLeadRow[], now
   const groups = new Map<string, AdSourceTotal>();
   const bucket = (source: string | null, campaign: string | null) => {
     const name = clean(source) ?? "direct";
+    if (name === "test") return null;
     const camp = clean(campaign) ?? "";
     const key = `${name}\u0000${camp}`;
     const found = groups.get(key);
@@ -45,13 +46,15 @@ export function summarizeAdSources(visits: AdVisitRow[], leads: AdLeadRow[], now
     const at = Date.parse(visit.created_at);
     if (!Number.isFinite(at) || at < since) continue;
     const row = bucket(visit.utm_source, visit.utm_campaign);
+    if (!row) continue;
     if (visit.event === "brief_started") row.started += 1;
     else if (visit.event === "visit") row.visits += 1;
   }
   for (const lead of leads) {
     const at = Date.parse(lead.created_at);
     if (!Number.isFinite(at) || at < since) continue;
-    bucket(lead.utm_source, lead.utm_campaign).submitted += 1;
+    const row = bucket(lead.utm_source, lead.utm_campaign);
+    if (row) row.submitted += 1;
   }
   for (const row of groups.values()) {
     row.conversion = row.visits > 0 ? row.submitted / row.visits : null;

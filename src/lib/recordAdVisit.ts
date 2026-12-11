@@ -1,4 +1,5 @@
 import { anonymousSessionId, landingPath, rememberAdSource, shouldRecordLanding, type AdSource, type AttributionStore } from '@/lib/adSource';
+import { isInternalVisitor } from '@/lib/internalVisitor';
 
 function memoryStore(): AttributionStore {
   const data = new Map<string, string>();
@@ -50,6 +51,7 @@ async function insertEvent(event: 'visit' | 'brief_started'): Promise<void> {
   const url = import.meta.env.VITE_SUPABASE_URL;
   const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
   if (!url || !anonKey || typeof window === 'undefined') return;
+  if (isInternalVisitor()) return;
   if (event === 'visit' && !shouldRecordLanding(window.location.pathname)) return;
   const attributed = rememberAdSource(window.location.search, document.referrer, window.location.hostname, localStore());
   const source = event === 'visit' ? attributed.visit : attributed.brief;
