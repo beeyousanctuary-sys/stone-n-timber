@@ -1323,7 +1323,7 @@ export const INDOOR_PREP_NOTE =
   'The old face may need to come off, or we may add cement board. That is in the demo and prep line.';
 
 export const ESTIMATE_DISCLAIMER_INDOOR =
-  'This estimate is to plan your design. The final quote is confirmed at a site visit and does not include GST or permits. When your builder confirms the price, you pay a deposit to secure your spot. That deposit comes off your project total at the site walkthrough, and the remaining balance is paid directly to your builder.';
+  'This estimate is to plan your design. The final quote is confirmed at a site visit and does not include GST or permits. When your builder confirms your estimate range and is available to take on your build, you pay a deposit to secure your spot. That deposit comes off your project total at the site walkthrough, and the remaining balance is paid directly to your builder.';
 
 export const INDOOR_PHOTO_GUIDANCE =
   'Stand back so the whole fireplace wall is in frame, straight on, lights on.';
@@ -1332,7 +1332,7 @@ export const PREVIEW_PLACEMENT_NOTE =
   'This preview shows the layout and style. Your local mason will fine-tune placement with you on the site walkthrough, keeping roughly the same size and square footage, before any work starts.';
 
 export const ESTIMATE_DISCLAIMER =
-  'This estimate is to plan your design. The final quote is confirmed at a site visit and does not include GST or permits. When your builder confirms the price, you pay a deposit to secure your spot. That deposit comes off your project total at the site walkthrough, and the remaining balance is paid directly to your builder.';
+  'This estimate is to plan your design. The final quote is confirmed at a site visit and does not include GST or permits. When your builder confirms your estimate range and is available to take on your build, you pay a deposit to secure your spot. That deposit comes off your project total at the site walkthrough, and the remaining balance is paid directly to your builder.';
 
 export interface AutoSelection {
   craft: Craft;
