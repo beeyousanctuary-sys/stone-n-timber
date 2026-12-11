@@ -7,6 +7,7 @@ import { absoluteAppLink, balanceHeading, clientCanSeeQuote, DIRECT_PAY_NOTE, is
 import { jobTypeLabel, type JobType } from '@/lib/pricing';
 import { builderEstimate, centsLabel, type BuilderListItem, type PublicBuilder } from '@/lib/builders';
 import { ConceptDisclaimer } from './ConceptDisclaimer';
+import { FeedbackAdmin } from './FeedbackPrompt';
 
 interface LeadCard {
   id?: string;
@@ -313,6 +314,7 @@ export const AdminHome: React.FC<{ email: string | null; role: string | null; au
           <LeadLinks quoteUrl={lead.quoteUrl} projectUrl={lead.projectUrl} connectUrl={lead.connectUrl} carpenterQuoteUrl={lead.carpenterQuoteUrl} carpenterConnectUrl={lead.carpenterConnectUrl} />
         </div>
       ))}
+      <FeedbackAdmin />
     </Shell>
   );
 };

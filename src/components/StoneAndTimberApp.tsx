@@ -117,6 +117,7 @@ import {
 } from '@/lib/pricing';
 import { BUILDER_CONFIRMS_PRICE, HIGHER_COST_NOTE, ROUGH_CONCEPT_NOTE, notesNeedCustomReview } from '@/lib/customReview';
 import { ConceptDisclaimer } from './ConceptDisclaimer';
+import { FeedbackPrompt } from './FeedbackPrompt';
 import { defaultTimberSize, displayOutdoorTimber, isTimberItem, timberSizeSummary, type TimberItemId, type TimberSizeChoice } from '@/lib/timberSizes';
 import { loadLeads, addLead, updateLeadInStorage } from '@/lib/storage';
 import { featureLimitState } from '@/lib/featureLimits';
@@ -1306,6 +1307,8 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
         {roughConcept && <p className="text-xs text-stone-300 leading-relaxed">{ROUGH_CONCEPT_NOTE}</p>}
         {stepsOmitted && <p className="text-xs text-stone-200 leading-relaxed rounded-xl border border-amber-500/30 bg-amber-950/40 p-3">{STEPS_OMITTED_CLIENT_NOTE}</p>}
       </div>
+
+      {transformedImage && <FeedbackPrompt />}
 
       <div className="bg-[#121316] rounded-2xl p-4 border border-white/10 space-y-3">
         <h4 className="text-[11px] text-stone-400 uppercase tracking-wider">Stone for this design · {paletteLabel(palette)}</h4>
