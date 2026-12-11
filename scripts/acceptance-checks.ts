@@ -1612,3 +1612,29 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
   if (month[0]?.visits !== 1 || month[0]?.conversion !== 0) throw new Error('a visit with no brief converts at 0');
   console.log('ad source checks: 30 day first touch, referrer fallback, 7/30 day totals OK');
 }
+{
+  const { summarizeBriefDropoff } = await import('../src/lib/briefDropoff.ts');
+  const now = Date.parse('2026-12-11T00:00:00.000Z');
+  const day = 24 * 60 * 60 * 1000;
+  const rows = [
+    { session_id: 'a', source: 'devtest', campaign: null, step_key: 'photo', step_index: 0, created_at: new Date(now - day).toISOString() },
+    { session_id: 'a', source: 'devtest', campaign: null, step_key: 'project', step_index: 1, created_at: new Date(now - day).toISOString() },
+    { session_id: 'b', source: 'devtest', campaign: null, step_key: 'photo', step_index: 0, created_at: new Date(now - day).toISOString() },
+    { session_id: 'b', source: 'devtest', campaign: null, step_key: 'project', step_index: 1, created_at: new Date(now - day).toISOString() },
+    { session_id: 'b', source: 'devtest', campaign: null, step_key: 'colour', step_index: 2, created_at: new Date(now - day).toISOString() },
+    { session_id: 'b', source: 'devtest', campaign: null, step_key: 'send', step_index: 3, created_at: new Date(now - day).toISOString() },
+    { session_id: 'c', source: 'other', campaign: null, step_key: 'photo', step_index: 0, created_at: new Date(now - 20 * day).toISOString() },
+  ];
+  const drop = summarizeBriefDropoff(rows, now, 7, 'devtest');
+  const photo = drop.find((row) => row.key === 'photo');
+  const project = drop.find((row) => row.key === 'project');
+  const colour = drop.find((row) => row.key === 'colour');
+  if (!photo || photo.reached !== 2 || photo.stopped !== 0) throw new Error('photo reach count drifted');
+  if (!project || project.reached !== 2 || project.stopped !== 1) throw new Error('one session must stop at project');
+  if (!colour || colour.reached !== 1 || colour.stopped !== 0) throw new Error('colour reach count drifted');
+  const month = summarizeBriefDropoff(rows, now, 30, null);
+  const filtered = summarizeBriefDropoff(rows, now, 30, 'devtest');
+  if (month.find((row) => row.key === 'photo')?.reached !== 3) throw new Error('a 30 day window must include every source');
+  if (filtered.find((row) => row.key === 'photo')?.reached !== 2) throw new Error('source filter leaked another source');
+  console.log('brief step drop-off checks OK');
+}

@@ -1,4 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { designChoiceSummary, saveBriefDraft } from '@/lib/briefDraft';
+import { recordBriefStep } from '@/lib/briefSteps';
+import { validContactEmail } from '@/lib/quoteFlow';
 import { commitCustomMeasure } from '@/lib/customSize';
 import {
   Upload, X, Image as ImageIcon, Hammer, Mountain, TreePine, Palette, Ruler,
@@ -117,6 +120,37 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
   // Later steps only light up once a photo is in, so the bar never runs ahead of the client.
   const done = [Boolean(photo), Boolean(photo) && projects.length > 0, Boolean(photo) && projects.length > 0, canGenerate];
 
+  useEffect(() => {
+    const nodes = document.querySelectorAll<HTMLElement>('[data-brief-step]');
+    if (nodes.length === 0) return;
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.intersectionRatio < 0.4) continue;
+        const key = (entry.target as HTMLElement).dataset.briefStep;
+        if (key) recordBriefStep(key);
+      }
+    }, { threshold: [0.4] });
+    nodes.forEach((node) => observer.observe(node));
+    return () => observer.disconnect();
+  }, []);
+
+  const draftSummary = designChoiceSummary({
+    setting,
+    craftMode,
+    projects,
+    timberAccents,
+    palette,
+    comfortBudget,
+  });
+
+  useEffect(() => {
+    if (!validContactEmail(clientEmail)) return;
+    const timer = window.setTimeout(() => {
+      saveBriefDraft({ name: clientName, email: clientEmail, summary: draftSummary, lastStepKey: 'send' });
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [clientEmail, clientName, draftSummary]);
+
   return (
     <>
       {sharedVisit && (
@@ -155,7 +189,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
         </div>
       )}
 
-      <Section title="Upload your space" icon={<Upload size={14} className="text-amber-500" />}>
+      <Section step="photo" title="Upload your space" icon={<Upload size={14} className="text-amber-500" />}>
         <p className="text-[11px] text-stone-400 leading-relaxed -mt-1">{indoor ? INDOOR_PHOTO_GUIDANCE : 'Photograph the exact area to be built. Hold steady, in daylight, landscape if you can. Include a door, the fence, or a chair so the size is clear.'}</p>
         {projects.some((project) => project.job === 'house_veneer') && <p className="text-[11px] text-amber-200 leading-relaxed">{VENEER_PHOTO_NOTE}</p>}
         <input ref={fileInputRef} type="file" accept="image/*" className="hidden"
@@ -196,7 +230,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
         </div>
       </Section>
 
-      <Section title={indoor ? 'Indoor fireplace' : 'Stone projects'} icon={<Mountain size={14} className="text-amber-500" />} aside={<FeatureCounter count={featureCountLabel(featureLimits)} />}>
+      <Section step="project" title={indoor ? 'Indoor fireplace' : 'Stone projects'} icon={<Mountain size={14} className="text-amber-500" />} aside={<FeatureCounter count={featureCountLabel(featureLimits)} />}>
         <div className="grid grid-cols-2 gap-2">
           {(['outdoor', 'indoor'] as const).map((place) => (
             <button key={place} type="button" onClick={() => setSetting(place)}
@@ -339,7 +373,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
         </Section>
       )}
 
-      <Section title="Colour" icon={<Palette size={14} className="text-amber-500" />}>
+      <Section step="colour" title="Colour" icon={<Palette size={14} className="text-amber-500" />}>
         <p className="text-[11px] text-stone-500 leading-relaxed -mt-1">We match a local stone to this colour, the project, and your budget.</p>
         <div className="grid grid-cols-2 gap-2">
           {PALETTES.map((item) => (
@@ -379,7 +413,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
         {(notesNeedCustomReview(notes) || projects.some((project) => project.job === 'house_veneer' && project.band === 'custom')) && <HigherCostNote />}
       </Section>
 
-      <Section title="Where to reach you" icon={<MapPin size={14} className="text-amber-500" />}>
+      <Section step="send" title="Where to reach you" icon={<MapPin size={14} className="text-amber-500" />}>
         <div className="space-y-3">
           <div className="relative">
             <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-500 pointer-events-none" />
@@ -389,9 +423,9 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
             </select>
             <ChevronRight size={14} className="absolute right-3 top-1/2 -translate-y-1/2 rotate-90 text-stone-500 pointer-events-none" />
           </div>
-          <input value={clientName} onChange={(e) => setClientName(e.target.value)} placeholder="Your full name" autoComplete="name"
+          <input value={clientName} onChange={(e) => setClientName(e.target.value)} onBlur={() => saveBriefDraft({ name: clientName, email: clientEmail, summary: draftSummary, lastStepKey: 'send' })} placeholder="Your full name" autoComplete="name"
             className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
-          <input value={clientEmail} onChange={(e) => setClientEmail(e.target.value)} type="email" autoComplete="email" placeholder="Email"
+          <input value={clientEmail} onChange={(e) => setClientEmail(e.target.value)} onBlur={() => saveBriefDraft({ name: clientName, email: clientEmail, summary: draftSummary, lastStepKey: 'send' })} type="email" autoComplete="email" placeholder="Email"
             className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
           <input value={phone} onChange={(e) => setPhone(e.target.value)} type="tel" autoComplete="tel" placeholder="Phone, optional until deposit"
             className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
@@ -696,8 +730,8 @@ const NumberField: React.FC<{ label: string; value: number; min: number; max: nu
   );
 };
 
-const Section: React.FC<{ title: string; icon: React.ReactNode; children: React.ReactNode; aside?: React.ReactNode }> = ({ title, icon, children, aside }) => (
-  <div className="bg-[#121316] rounded-3xl p-6 border border-white/10 space-y-4">
+const Section: React.FC<{ title: string; icon: React.ReactNode; children: React.ReactNode; aside?: React.ReactNode; step?: string }> = ({ title, icon, children, aside, step }) => (
+  <div data-brief-step={step} className="bg-[#121316] rounded-3xl p-6 border border-white/10 space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
       <h3 className="text-lg font-semibold text-stone-100 flex items-center gap-2">{icon}{title}</h3>
       {aside}

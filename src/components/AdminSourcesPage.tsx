@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BrandLogo } from '@/components/BrandLogo';
 import { EmailSignIn } from '@/components/EmailSignIn';
+import { summarizeBriefDropoff, type BriefStepRow } from '@/lib/briefSteps';
 import { isAdminEmail } from '@/lib/quoteFlow';
 import { supabase } from '@/lib/supabase';
 import { quoteWorkflow } from '@/services/quoteApi';
@@ -28,17 +29,24 @@ export const AdminSourcesPage: React.FC<{ email: string | null; role: string | n
   const allow = import.meta.env.VITE_ADMIN_EMAILS ?? '';
   const admin = isAdminEmail(email, allow, role);
   const [windows, setWindows] = useState<SourceWindow[]>([]);
+  const [steps, setSteps] = useState<BriefStepRow[]>([]);
   const [days, setDays] = useState(7);
+  const [source, setSource] = useState('all');
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (!admin) return;
-    void quoteWorkflow<{ windows: SourceWindow[] }>('adminAdSources', {}, true)
-      .then((payload) => setWindows(payload.windows ?? []))
+    void quoteWorkflow<{ windows: SourceWindow[]; steps?: BriefStepRow[] }>('adminAdSources', {}, true)
+      .then((payload) => {
+        setWindows(payload.windows ?? []);
+        setSteps(payload.steps ?? []);
+      })
       .catch((err) => setMessage(err instanceof Error ? err.message : 'Could not load sources.'));
   }, [admin]);
 
   const rows = windows.find((window) => window.days === days)?.rows ?? [];
+  const dropoff = summarizeBriefDropoff(steps, Date.now(), days, source);
+  const sources = ['all', ...new Set(steps.map((row) => (row.source || 'direct').trim().toLowerCase()))];
 
   return (
     <div className="min-h-screen bg-[#0B0C0E] text-stone-100 font-sans pb-16">
@@ -79,7 +87,7 @@ export const AdminSourcesPage: React.FC<{ email: string | null; role: string | n
               ))}
             </div>
             {message && <p className="text-sm text-stone-300">{message}</p>}
-            {rows.length === 0 && !message && <p className="text-sm text-stone-400">No visits in this window.</p>}
+            {rows.length === 0 && !message && <p className="text-base text-stone-300">No visits in this window.</p>}
             {rows.length > 0 && (
               <div className="overflow-x-auto rounded-3xl border border-white/10">
                 <table className="w-full text-left text-xs">
@@ -108,6 +116,40 @@ export const AdminSourcesPage: React.FC<{ email: string | null; role: string | n
                 </table>
               </div>
             )}
+            <div className="pt-4 space-y-3" data-testid="brief-dropoff">
+              <div className="flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <h2 className="font-serif text-xl font-bold">Where people stop</h2>
+                  <p className="text-base text-stone-300 mt-1">Sessions that reached each step, and how many did not reach the next one. No names or answers.</p>
+                </div>
+                <label className="text-base text-stone-200">
+                  Source
+                  <select value={source} onChange={(event) => setSource(event.target.value)} className="mt-1 block bg-[#21252D] border border-white/10 rounded-xl px-3 py-2 text-base">
+                    {sources.map((item) => <option key={item} value={item}>{item === 'all' ? 'All sources' : item}</option>)}
+                  </select>
+                </label>
+              </div>
+              <div className="overflow-x-auto rounded-3xl border border-white/10">
+                <table className="w-full text-left text-base">
+                  <thead className="text-stone-300">
+                    <tr>
+                      <th className="px-3 py-3 font-medium">Step</th>
+                      <th className="px-3 py-3 font-medium">Reached</th>
+                      <th className="px-3 py-3 font-medium">Stopped here</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {dropoff.map((row) => (
+                      <tr key={row.key} className="border-t border-white/10 text-stone-100">
+                        <td className="px-3 py-3">{row.index + 1}. {row.label}</td>
+                        <td className="px-3 py-3">{row.reached}</td>
+                        <td className="px-3 py-3">{row.stopped}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </>
         )}
       </main>
