@@ -432,13 +432,22 @@ Deno.serve(async (req: Request) => {
       if (!isAdmin(user)) return json({ error: "Sign in as an admin to review leads." }, 401);
       const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
       const stamp = encodeURIComponent(since);
-      const [visits, leads] = await Promise.all([
+      const [visits, leads, steps] = await Promise.all([
         rest(`ad_visits?select=event,utm_source,utm_campaign,created_at&created_at=gte.${stamp}&order=created_at.desc&limit=10000`),
         rest(`leads?select=utm_source,utm_campaign,created_at&created_at=gte.${stamp}&order=created_at.desc&limit=10000`),
+        rest(`brief_steps?select=session_id,source,campaign,step_key,step_index,created_at&created_at=gte.${stamp}&order=created_at.desc&limit=10000`).catch(() => []),
       ]);
       return json({
         windows: adSourceWindows(Array.isArray(visits) ? visits : [], Array.isArray(leads) ? leads : []),
+        steps: Array.isArray(steps) ? steps : [],
       });
+    }
+
+    if (action === "adminBriefDrafts") {
+      const user = await caller(req);
+      if (!isAdmin(user)) return json({ error: "Sign in as an admin to review leads." }, 401);
+      const rows = await rest("brief_drafts?select=id,name,email,last_step_key,source,design_summary,submitted,updated_at&order=updated_at.desc&limit=500").catch(() => []);
+      return json({ drafts: Array.isArray(rows) ? rows : [] });
     }
 
     if (action === "adminList" || action === "adminGet" || action === "assign" || action === "approve") {

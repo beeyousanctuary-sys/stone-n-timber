@@ -135,6 +135,8 @@ import { EmailSignIn } from '@/components/EmailSignIn';
 import { isContactReady } from '@/lib/validation';
 import { isStaffRole, isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { recordBriefStart, recordLandingVisit } from '@/lib/recordAdVisit';
+import { markBriefDraftSubmitted } from '@/lib/briefDraft';
+import { recordBriefStep } from '@/lib/briefSteps';
 import { submitLeadToServer } from '@/services/submitLead';
 import { fetchPartnerLeads, updatePartnerLead } from '@/services/partnerLeads';
 import { formatCadFromCents } from '@/lib/commissionMath';
@@ -749,6 +751,7 @@ export const StoneAndTimberApp: React.FC = () => {
           notes,
           design: { projects: base.projects, timberAccents: base.timberAccents, palette: base.palette, comfortBudget: base.comfortBudget, setting: base.setting, notes: base.notes },
         });
+        markBriefDraftSubmitted();
         setRevisionSent(true);
         setSubmitBusy(false);
         return;
@@ -761,6 +764,7 @@ export const StoneAndTimberApp: React.FC = () => {
         beforeImageBase64: base.photo ?? photo,
         conceptImageBase64: base.transformedImageBase64 ?? '',
       });
+      markBriefDraftSubmitted();
       const saved: Lead = { ...newLead, id: result.id, serverId: result.id, accessToken: result.accessToken };
       const updated = await addLead(saved);
       setLeads(updated);
@@ -1284,6 +1288,7 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
 }) => {
   const comfortHigh = COMFORT_BUDGETS.find((item) => item.id === comfortBudget)?.high ?? 30000;
   const overBudget = estimate.high > comfortHigh;
+  useEffect(() => { recordBriefStep('design'); }, []);
 
   return (
     <>
