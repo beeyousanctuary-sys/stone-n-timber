@@ -117,6 +117,7 @@ import {
 } from '@/lib/pricing';
 import { BUILDER_CONFIRMS_PRICE, HIGHER_COST_NOTE, ROUGH_CONCEPT_NOTE, notesNeedCustomReview } from '@/lib/customReview';
 import { ConceptDisclaimer } from './ConceptDisclaimer';
+import { FeedbackPrompt } from './FeedbackPrompt';
 import { defaultTimberSize, displayOutdoorTimber, isTimberItem, timberSizeSummary, type TimberItemId, type TimberSizeChoice } from '@/lib/timberSizes';
 import { loadLeads, addLead, updateLeadInStorage } from '@/lib/storage';
 import { featureLimitState } from '@/lib/featureLimits';
@@ -899,7 +900,7 @@ export const StoneAndTimberApp: React.FC = () => {
   if (revisionSent) {
     return (
       <div className="min-h-screen bg-[#0B0C0E] text-stone-100 font-sans">
-        <header className="sticky top-0 z-50 bg-[#0B0C0E] border-b border-white/10 px-4 py-4"><div className="flex justify-center"><BrandLogo centered /></div></header>
+        <header className="sticky top-0 z-50 bg-[#0B0C0E] border-b border-white/10 px-4 py-3 sm:py-6"><div className="flex justify-center"><BrandLogo prominent centered /></div></header>
         <main className="max-w-xl mx-auto px-4 pt-10">
           <p className="text-sm text-stone-200 leading-relaxed">Your change was sent back to the tradesperson. They will update the quote if the price needs to move.</p>
         </main>
@@ -920,8 +921,8 @@ export const StoneAndTimberApp: React.FC = () => {
     });
     return (
       <div className="min-h-screen bg-[#0B0C0E] text-stone-100 font-sans pb-16">
-        <header className="sticky top-0 z-50 bg-[#0B0C0E] border-b border-white/10 px-4 py-4">
-          <div className="flex justify-center"><BrandLogo centered /></div>
+        <header className="sticky top-0 z-50 bg-[#0B0C0E] border-b border-white/10 px-4 py-3 sm:py-6">
+          <div className="flex justify-center"><BrandLogo prominent centered /></div>
         </header>
         <main className="max-w-xl mx-auto px-4 pt-6 space-y-5">
           <ConceptReveal
@@ -960,11 +961,11 @@ export const StoneAndTimberApp: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#0B0C0E] text-stone-100 font-sans pb-16">
-      <header className="sticky top-0 z-50 bg-[#0B0C0E] border-b border-white/10 px-4 py-4">
-        <div className="relative flex items-center justify-center">
-          <BrandLogo centered />
+      <header className="sticky top-0 z-50 bg-[#0B0C0E] border-b border-white/10 px-4 py-3 sm:py-6">
+        <div className="mx-auto flex max-w-xl flex-col items-center gap-3">
+          <BrandLogo prominent centered />
           {isStaff && (
-            <div className="absolute right-0 top-1/2 flex -translate-y-1/2 items-center gap-2">
+            <div className="flex items-center gap-2">
               <div className="flex bg-[#20242B] p-0.5 rounded-full border border-white/10">
                 <button onClick={() => { setActivePortal('homeowner'); if (path === '/trades') { window.history.pushState({}, '', '/'); setPath('/'); } }}
                   className={`px-3 py-1 rounded-full text-xs font-medium transition ${activePortal === 'homeowner' && path !== '/trades' ? 'bg-amber-600 text-white' : 'text-stone-400 hover:text-white'}`}>
@@ -1193,7 +1194,7 @@ export const StoneAndTimberApp: React.FC = () => {
 const GeneratingLoader: React.FC<{ messageIndex: number; messages: string[] }> = ({ messageIndex, messages }) => {
   const msg = messages[Math.min(messageIndex, messages.length - 1)] ?? 'Preparing your design...';
   return (
-    <div className="fixed inset-0 z-[60] flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#0B0C0E]/98 px-6 text-center backdrop-blur-xl">
+    <div className="brand-loader fixed inset-0 z-[60] flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[#0B0C0E]/98 px-6 text-center backdrop-blur-xl">
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(217,119,6,0.08),transparent_38%)]" />
       <div className="relative z-10 flex flex-col items-center">
         <div className="relative mb-8 flex h-20 w-20 items-center justify-center rounded-full border-2 border-amber-500/40 bg-black/60 shadow-[0_0_25px_rgba(217,119,6,0.2)] [perspective:900px]">
@@ -1286,13 +1287,13 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
     <>
       <div className="flex items-center gap-2 text-center justify-center pt-2">
         <CheckCircle2 size={18} className="text-emerald-400" />
-        <h2 className="font-serif text-xl font-bold text-stone-100">Your design concept</h2>
+        <h2 className="font-serif text-3xl font-semibold text-stone-50">Your design concept</h2>
       </div>
-      <p className="text-center text-xs text-stone-400 -mt-2">Drag the slider to compare it with your photo</p>
+      <p className="text-center text-base text-stone-200 -mt-2">Drag the slider to compare it with your photo</p>
 
       <div className="bg-[#121316] rounded-3xl p-4 border border-white/10 shadow-xl space-y-3">
         <div>
-          <h3 className="text-sm font-semibold text-stone-200 flex items-center gap-1.5"><Sparkles size={16} className="text-amber-500" /> Before / after</h3>
+          <h3 className="text-lg font-semibold text-stone-100 flex items-center gap-2"><Sparkles size={18} className="text-amber-500" /> Before / after</h3>
           <p className="text-[11px] text-stone-400">Drag the center handle to compare</p>
         </div>
         {designs.length > 1 && (
@@ -1313,6 +1314,8 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
         {roughConcept && <p className="text-xs text-stone-300 leading-relaxed">{ROUGH_CONCEPT_NOTE}</p>}
         {stepsOmitted && <p className="text-xs text-stone-200 leading-relaxed rounded-xl border border-amber-500/30 bg-amber-950/40 p-3">{STEPS_OMITTED_CLIENT_NOTE}</p>}
       </div>
+
+      {transformedImage && <FeedbackPrompt />}
 
       <div className="bg-[#121316] rounded-2xl p-4 border border-white/10 space-y-3">
         <h4 className="text-[11px] text-stone-400 uppercase tracking-wider">Stone for this design · {paletteLabel(palette)}</h4>
@@ -1744,8 +1747,8 @@ const EstimatorInput: React.FC<{ label: string; value: number; min: number; hint
 );
 
 const Section: React.FC<{ title: string; icon: React.ReactNode; children: React.ReactNode }> = ({ title, icon, children }) => (
-  <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-3">
-    <h3 className="text-sm font-semibold text-stone-200 flex items-center gap-1.5">{icon}{title}</h3>
+  <div className="bg-[#121316] rounded-3xl p-6 border border-white/10 space-y-4">
+    <h3 className="text-lg font-semibold text-stone-100 flex items-center gap-2">{icon}{title}</h3>
     {children}
   </div>
 );

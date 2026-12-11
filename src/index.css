@@ -16,6 +16,93 @@ body,
 
 body {
   margin: 0;
+  font-size: 1.0625rem;
+  line-height: 1.55;
+  text-rendering: optimizeLegibility;
+}
+
+/* Secondary greys on #0B0C0E. stone-500 (#78716c) is about 4.1:1 and fails
+   WCAG AA; these replacements stay above 7:1 without shifting the brand gold. */
+.text-stone-400 {
+  color: #d4cfc8;
+}
+
+.text-stone-500 {
+  color: #c2bbb3;
+}
+
+/* Arbitrary 10px and 11px utilities are the tiny helper copy. */
+.text-\[10px\],
+.text-\[11px\] {
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+button,
+select,
+textarea,
+input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='hidden']) {
+  min-height: 3rem;
+}
+
+button:has(> svg:only-child),
+a.w-8.h-8,
+button.w-10.h-10,
+.w-8.h-8.rounded-full {
+  min-width: 3rem;
+  min-height: 3rem;
+}
+
+a.w-8.h-8,
+button.w-10.h-10,
+.w-8.h-8.rounded-full {
+  width: 3rem;
+  height: 3rem;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #c2bbb3;
+  opacity: 1;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #fbbf24;
+  outline-offset: 2px;
+}
+
+input[type='checkbox'] {
+  width: 1.25rem;
+  height: 1.25rem;
+  min-height: 1.25rem;
+  accent-color: #d97706;
+}
+
+h3.font-semibold svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+/* The preparing screen keeps its original type. */
+.brand-loader .text-xs {
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.brand-loader .text-lg {
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+}
+
+.brand-loader .text-\[10px\] {
+  font-size: 10px;
+  line-height: 1.25;
+  letter-spacing: 0.22em;
+  overflow-wrap: normal;
 }
 
 @keyframes gentle-spin {

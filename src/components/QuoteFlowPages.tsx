@@ -7,6 +7,7 @@ import { absoluteAppLink, balanceHeading, clientCanSeeQuote, DIRECT_PAY_NOTE, is
 import { jobTypeLabel, type JobType } from '@/lib/pricing';
 import { builderEstimate, centsLabel, type BuilderListItem, type PublicBuilder } from '@/lib/builders';
 import { ConceptDisclaimer } from './ConceptDisclaimer';
+import { FeedbackAdmin } from './FeedbackPrompt';
 
 interface LeadCard {
   id?: string;
@@ -210,8 +211,8 @@ function NotAdmin({ email }: { email: string }) {
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-[#0B0C0E] text-stone-100 font-sans pb-16">
-      <header className="sticky top-0 z-50 bg-[#0B0C0E] border-b border-white/10 px-4 py-4">
-        <div className="flex justify-center"><BrandLogo centered /></div>
+      <header className="sticky top-0 z-50 bg-[#0B0C0E] border-b border-white/10 px-4 py-3 sm:py-6">
+        <div className="flex justify-center"><BrandLogo prominent centered /></div>
       </header>
       <main className="max-w-xl mx-auto px-4 pt-6 space-y-5">{children}</main>
     </div>
@@ -316,6 +317,7 @@ export const AdminHome: React.FC<{ email: string | null; role: string | null; au
           <LeadLinks quoteUrl={lead.quoteUrl} projectUrl={lead.projectUrl} connectUrl={lead.connectUrl} carpenterQuoteUrl={lead.carpenterQuoteUrl} carpenterConnectUrl={lead.carpenterConnectUrl} />
         </div>
       ))}
+      <FeedbackAdmin />
     </Shell>
   );
 };
