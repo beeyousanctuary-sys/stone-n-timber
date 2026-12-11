@@ -62,13 +62,14 @@ export function recordBriefStep(key: string): void {
     step_index: step.index,
   };
   touchBriefDraftStep(step.key);
-  void fetch(`${url}/rest/v1/brief_steps?on_conflict=session_id,step_key`, {
+  // Plain insert. ON CONFLICT needs SELECT, and anon is not allowed to read this table.
+  void fetch(`${url}/rest/v1/brief_steps`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       apikey: anonKey,
       Authorization: `Bearer ${anonKey}`,
-      Prefer: 'resolution=ignore-duplicates,return=minimal',
+      Prefer: 'return=minimal',
     },
     body: JSON.stringify(row),
   }).then((response) => {
