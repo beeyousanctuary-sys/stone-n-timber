@@ -23,6 +23,12 @@ function stripDataUrl(input: string): { bytes: Uint8Array; contentType: string }
   return { bytes, contentType };
 }
 
+function cleanAdToken(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const cleaned = value.trim().toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80);
+  return /^[a-z0-9][a-z0-9._-]{0,79}$/.test(cleaned) ? cleaned : null;
+}
+
 function extFor(contentType: string): string {
   if (contentType.includes("png")) return "png";
   if (contentType.includes("webp")) return "webp";
@@ -213,6 +219,9 @@ Deno.serve(async (req: Request) => {
         p_estimate_high_cents: estimateHighCents,
         p_brief: { ...brief, storageLeadId: leadId },
         p_id: leadId,
+        p_utm_source: cleanAdToken(body.utmSource),
+        p_utm_medium: cleanAdToken(body.utmMedium),
+        p_utm_campaign: cleanAdToken(body.utmCampaign),
       }),
     });
 

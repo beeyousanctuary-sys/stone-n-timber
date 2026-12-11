@@ -1,0 +1,116 @@
+import React, { useEffect, useState } from 'react';
+import { BrandLogo } from '@/components/BrandLogo';
+import { EmailSignIn } from '@/components/EmailSignIn';
+import { isAdminEmail } from '@/lib/quoteFlow';
+import { supabase } from '@/lib/supabase';
+import { quoteWorkflow } from '@/services/quoteApi';
+
+interface SourceRow {
+  source: string;
+  campaign: string;
+  visits: number;
+  started: number;
+  submitted: number;
+  conversion: number | null;
+}
+
+interface SourceWindow {
+  days: number;
+  rows: SourceRow[];
+}
+
+function percent(value: number | null): string {
+  if (value == null) return '—';
+  return `${Math.round(value * 100)}%`;
+}
+
+export const AdminSourcesPage: React.FC<{ email: string | null; role: string | null; authChecking: boolean }> = ({ email, role, authChecking }) => {
+  const allow = import.meta.env.VITE_ADMIN_EMAILS ?? '';
+  const admin = isAdminEmail(email, allow, role);
+  const [windows, setWindows] = useState<SourceWindow[]>([]);
+  const [days, setDays] = useState(7);
+  const [message, setMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!admin) return;
+    void quoteWorkflow<{ windows: SourceWindow[] }>('adminAdSources', {}, true)
+      .then((payload) => setWindows(payload.windows ?? []))
+      .catch((err) => setMessage(err instanceof Error ? err.message : 'Could not load sources.'));
+  }, [admin]);
+
+  const rows = windows.find((window) => window.days === days)?.rows ?? [];
+
+  return (
+    <div className="min-h-screen bg-[#0B0C0E] text-stone-100 font-sans pb-16">
+      <header className="sticky top-0 z-50 bg-[#0B0C0E] border-b border-white/10 px-4 py-4">
+        <div className="flex justify-center"><BrandLogo centered /></div>
+      </header>
+      <main className="max-w-3xl mx-auto px-4 pt-6 space-y-5">
+        {authChecking && <p className="text-sm text-stone-200">Signing you in…</p>}
+        {!authChecking && email && !admin && (
+          <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-3">
+            <h2 className="font-serif text-xl font-bold">This email isn't an admin</h2>
+            <p className="text-sm text-stone-300">Signed in as {email}.</p>
+            <button type="button" onClick={() => void supabase?.auth.signOut()} className="w-full min-h-11 rounded-xl border border-white/10 text-sm">Sign out</button>
+          </div>
+        )}
+        {!authChecking && !admin && !email && (
+          <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-3">
+            <h2 className="font-serif text-xl font-bold">Admin sign in</h2>
+            <p className="text-xs text-stone-400">Use the same magic link as the trades desk. Only an allowlisted admin can review sources.</p>
+            <EmailSignIn returnPath="/admin" />
+          </div>
+        )}
+        {admin && (
+          <>
+            <div className="flex items-end justify-between gap-3">
+              <div>
+                <h2 className="font-serif text-xl font-bold">Sources</h2>
+                <p className="text-xs text-stone-400 mt-1">Visits, briefs started, and briefs submitted. Conversion is submitted briefs divided by visits.</p>
+              </div>
+              <a href="/admin" className="text-[11px] text-amber-300">Leads</a>
+            </div>
+            <div className="flex gap-2">
+              {[7, 14, 30].map((value) => (
+                <button key={value} type="button" onClick={() => setDays(value)}
+                  className={`min-h-11 px-3 rounded-full text-xs ${days === value ? 'bg-amber-600 text-white' : 'border border-white/10 text-stone-300'}`}>
+                  {value} days
+                </button>
+              ))}
+            </div>
+            {message && <p className="text-sm text-stone-300">{message}</p>}
+            {rows.length === 0 && !message && <p className="text-sm text-stone-400">No visits in this window.</p>}
+            {rows.length > 0 && (
+              <div className="overflow-x-auto rounded-3xl border border-white/10">
+                <table className="w-full text-left text-xs">
+                  <thead className="text-stone-400">
+                    <tr>
+                      <th className="px-3 py-3 font-medium">Source</th>
+                      <th className="px-3 py-3 font-medium">Campaign</th>
+                      <th className="px-3 py-3 font-medium">Visits</th>
+                      <th className="px-3 py-3 font-medium">Started</th>
+                      <th className="px-3 py-3 font-medium">Submitted</th>
+                      <th className="px-3 py-3 font-medium">Conversion</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((row) => (
+                      <tr key={`${row.source}-${row.campaign}`} className="border-t border-white/10 text-stone-200">
+                        <td className="px-3 py-3">{row.source}</td>
+                        <td className="px-3 py-3">{row.campaign || '—'}</td>
+                        <td className="px-3 py-3">{row.visits}</td>
+                        <td className="px-3 py-3">{row.started}</td>
+                        <td className="px-3 py-3">{row.submitted}</td>
+                        <td className="px-3 py-3">{percent(row.conversion)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
+        )}
+      </main>
+    </div>
+  );
+};
