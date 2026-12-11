@@ -125,18 +125,24 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
         </div>
       )}
 
-      <div className="flex items-start justify-between gap-2 px-1">
-        {STEPS.map((label, index) => (
-          <div key={label} className="flex flex-1 flex-col items-center gap-1.5">
-            <div className={`h-1.5 w-full rounded-full ${done[index] ? 'bg-amber-500' : 'bg-white/10'}`} />
-            <span className={`text-center text-xs font-medium leading-tight ${done[index] ? 'text-amber-200' : 'text-stone-400'}`}>{index + 1}. {label}</span>
-          </div>
-        ))}
-      </div>
+      <nav aria-label="Design steps" className="px-1">
+        <ol className="grid grid-cols-4 gap-2">
+          {STEPS.map((label, index) => {
+            const ready = done[index];
+            return (
+              <li key={label} className="flex min-w-0 flex-col items-center gap-2 text-center">
+                <span className={`flex h-12 w-12 items-center justify-center rounded-full border-2 text-base font-semibold ${ready ? 'border-amber-400 bg-amber-500/15 text-amber-100' : 'border-white/20 bg-[#1C1F25] text-stone-100'}`}>{index + 1}</span>
+                <span className={`h-1.5 w-full rounded-full ${ready ? 'bg-amber-500' : 'bg-white/15'}`} />
+                <span className={`text-base font-semibold leading-tight ${ready ? 'text-amber-100' : 'text-stone-100'}`}>{label}</span>
+              </li>
+            );
+          })}
+        </ol>
+      </nav>
 
       <div className="text-center pb-1">
-        <h2 className="font-serif text-2xl font-bold text-stone-100 leading-tight">{indoor ? 'Design your fireplace' : 'Design your backyard'}</h2>
-        <p className="text-xs text-stone-400 mt-1 leading-relaxed">{indoor ? 'Upload the fireplace wall. A local mason reviews the concept before anyone quotes the work.' : 'Upload the area you want built. A local mason reviews the concept before anyone quotes the work.'}</p>
+        <h2 className="font-serif text-3xl font-semibold text-stone-50 leading-tight">{indoor ? 'Design your fireplace' : 'Design your backyard'}</h2>
+        <p className="mx-auto mt-3 max-w-md text-base leading-relaxed text-stone-200">{indoor ? 'Upload the fireplace wall. A local mason reviews the concept before anyone quotes the work.' : 'Upload the area you want built. A local mason reviews the concept before anyone quotes the work.'}</p>
       </div>
 
       {genError && (
@@ -158,7 +164,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
           <button type="button" onClick={() => fileInputRef.current?.click()} onDragOver={(e) => e.preventDefault()} onDrop={handleDrop}
             className="w-full border-2 border-dashed border-white/15 rounded-2xl py-10 flex flex-col items-center gap-2.5 text-stone-400 hover:border-amber-500/40 hover:text-amber-300 transition bg-[#1C1F25]">
             <Upload size={26} />
-            <span className="text-sm font-medium">Tap to upload or drag a photo here</span>
+            <span className="text-base font-semibold">Tap to upload or drag a photo here</span>
             <span className="text-[10px] text-stone-500">Clear daylight photo · JPG or PNG</span>
           </button>
         ) : (
@@ -182,9 +188,9 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
         <div className="grid grid-cols-2 gap-2">
           {OFFERED_CRAFT_MODES.map((mode) => (
             <button key={mode.id} type="button" onClick={() => setCraftMode(mode.id)}
-              className={`min-h-11 py-3 px-3 rounded-2xl border text-left ${craftMode === mode.id ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-400'}`}>
-              <span className="block text-xs font-semibold">{mode.label}</span>
-              <span className="block text-[10px] mt-1 leading-relaxed opacity-80">{mode.blurb}</span>
+              className={`min-h-12 py-3 px-3 rounded-2xl border text-left ${craftMode === mode.id ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-200'}`}>
+              <span className="block text-base font-semibold">{mode.label}</span>
+              <span className="block text-sm mt-1 leading-snug text-stone-300">{mode.blurb}</span>
             </button>
           ))}
         </div>
@@ -194,21 +200,21 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
         <div className="grid grid-cols-2 gap-2">
           {(['outdoor', 'indoor'] as const).map((place) => (
             <button key={place} type="button" onClick={() => setSetting(place)}
-              className={`min-h-11 py-3 px-3 rounded-2xl border text-left ${setting === place ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-400'}`}>
-              <span className="block text-xs font-semibold">{place === 'indoor' ? 'Indoor' : 'Outdoor'}</span>
-              <span className="block text-[10px] mt-1 leading-relaxed opacity-80">{place === 'indoor' ? 'An existing fireplace' : 'The backyard'}</span>
+              className={`min-h-12 py-3 px-3 rounded-2xl border text-left ${setting === place ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-200'}`}>
+              <span className="block text-base font-semibold">{place === 'indoor' ? 'Indoor' : 'Outdoor'}</span>
+              <span className="block text-sm mt-1 leading-snug text-stone-300">{place === 'indoor' ? 'An existing fireplace' : 'The backyard'}</span>
             </button>
           ))}
         </div>
         <p className="text-[11px] text-stone-500 leading-relaxed">{indoor ? 'Choose a reface, a hearth, or both. A timber mantel is a separate accent.' : 'Choose one or more. Each has its own size. Pergolas and gazebos are timber accents.'}</p>
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-2 gap-2">
           {jobChoices.map((job) => {
             const active = projects.some((project) => project.job === job.id);
             const blocked = !active && featureLimits.blockStone;
             return (
               <button key={job.id} type="button" onClick={() => toggleProject(job.id)} disabled={blocked}
-                className={`min-h-11 py-2.5 px-3 rounded-2xl border text-xs font-medium ${active ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-400'} ${blocked ? 'opacity-40 cursor-not-allowed' : ''}`}>
-                {job.label}{active && <Check size={12} className="inline ml-1" />}
+                className={`min-h-12 py-3 px-3 rounded-2xl border text-base font-medium leading-snug ${active ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-200'} ${blocked ? 'opacity-40 cursor-not-allowed' : ''}`}>
+                {job.label}{active && <Check size={16} className="inline ml-1" />}
               </button>
             );
           })}
@@ -259,14 +265,14 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
       {craftMode === 'harmony' && (
         <Section title="Timber accents" icon={<TreePine size={14} className="text-amber-500" />} aside={<FeatureCounter count={featureCountLabel(featureLimits)} />}>
           <p className="text-[11px] text-stone-500 leading-relaxed -mt-1">{indoor ? 'A timber mantel on the fireplace. Stone only leaves the surround without a mantel.' : 'A pergola or gazebo sits on the new stone, not on the bare yard.'}</p>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-2 gap-2">
             {accentChoices.map((accent) => {
               const active = timberAccents.includes(accent.id);
               const blocked = !active && featureLimits.blockTimber;
               return (
                 <button key={accent.id} type="button" onClick={() => toggleAccent(accent.id)} disabled={blocked}
-                  className={`min-h-11 py-2.5 px-3 rounded-2xl border text-xs font-medium ${active ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-400'} ${blocked ? 'opacity-40 cursor-not-allowed' : ''}`}>
-                  {accent.label}{active && <Check size={12} className="inline ml-1" />}
+                  className={`min-h-12 py-3 px-3 rounded-2xl border text-base font-medium leading-snug ${active ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-200'} ${blocked ? 'opacity-40 cursor-not-allowed' : ''}`}>
+                  {accent.label}{active && <Check size={16} className="inline ml-1" />}
                 </button>
               );
             })}
@@ -339,9 +345,9 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
           {PALETTES.map((item) => (
             <button key={item.id} type="button" onClick={() => setPalette(item.id)}
               className={`rounded-2xl border overflow-hidden text-left ${palette === item.id ? 'border-amber-500' : 'border-white/10'}`}>
-              <img src={item.swatch} alt="" className="h-16 w-full object-cover" />
-              <span className="block px-2 pt-1.5 text-[11px] font-semibold text-stone-100">{item.label}</span>
-              <span className="block px-2 pb-2 text-[10px] text-stone-500 leading-relaxed">{item.blurb}</span>
+              <img src={item.swatch} alt="" className="h-24 w-full object-cover" />
+              <span className="block px-3 pt-2 text-base font-semibold text-stone-100">{item.label}</span>
+              <span className="block px-3 pb-3 text-sm text-stone-300 leading-snug">{item.blurb}</span>
             </button>
           ))}
         </div>
@@ -356,7 +362,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
         <div className="grid grid-cols-2 gap-2">
           {budgets.map((item) => (
             <button key={item.id} type="button" onClick={() => setComfortBudget(item.id)}
-              className={`min-h-11 py-3 px-3 rounded-2xl border text-sm font-medium ${comfortBudget === item.id ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-400'}`}>
+              className={`min-h-12 py-3 px-3 rounded-2xl border text-base font-semibold ${comfortBudget === item.id ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-200'}`}>
               {item.label}
             </button>
           ))}
@@ -462,7 +468,7 @@ const ProjectSizeCard: React.FC<{
       {project.job === 'stone_steps' && <p className="text-[11px] text-stone-400 leading-relaxed">Steps match your flagstone unless you choose concrete.</p>}
       <p className="text-[10px] text-stone-500 leading-relaxed">{options.find((option) => option.band === project.band)?.detail}</p>
       {indoorFace && project.band === 'l' && setCeiling && (
-        <div className="grid grid-cols-4 gap-1.5">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {CEILING_HEIGHTS.map((item) => (
             <button key={item.id} type="button" onClick={() => { setCeiling(item.id); updateProject(project.job, { sqft: item.sqft, band: 'l' }); }}
               className={`min-h-11 rounded-xl border px-1 py-2 text-[10px] ${ceiling === item.id ? 'border-amber-500 text-amber-300' : 'border-white/10 text-stone-400'}`}>
@@ -547,10 +553,10 @@ const CustomSize: React.FC<{ project: ProjectScope; updateProject: (job: StoneJo
 };
 
 const SizeBandPicker: React.FC<{ options: { band: SizeBand; label: string }[]; selected: SizeBand; onSelect: (band: SizeBand) => void }> = ({ options, selected, onSelect }) => (
-  <div className="grid grid-cols-4 gap-1.5">
+  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
     {options.map((option) => (
       <button key={option.band} type="button" onClick={() => onSelect(option.band)}
-        className={`min-h-11 rounded-xl border px-1 py-2 text-[10px] font-medium ${selected === option.band ? 'border-amber-500 text-amber-300 bg-amber-600/15' : 'border-white/10 text-stone-400'}`}>
+        className={`min-h-12 rounded-xl border px-2 py-2 text-base font-medium ${selected === option.band ? 'border-amber-500 text-amber-300 bg-amber-600/15' : 'border-white/10 text-stone-200'}`}>
         {option.label}
       </button>
     ))}
@@ -691,9 +697,9 @@ const NumberField: React.FC<{ label: string; value: number; min: number; max: nu
 };
 
 const Section: React.FC<{ title: string; icon: React.ReactNode; children: React.ReactNode; aside?: React.ReactNode }> = ({ title, icon, children, aside }) => (
-  <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-3">
-    <div className="flex items-center justify-between gap-2">
-      <h3 className="text-sm font-semibold text-stone-200 flex items-center gap-1.5">{icon}{title}</h3>
+  <div className="bg-[#121316] rounded-3xl p-6 border border-white/10 space-y-4">
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+      <h3 className="text-lg font-semibold text-stone-100 flex items-center gap-2">{icon}{title}</h3>
       {aside}
     </div>
     {children}
@@ -711,5 +717,5 @@ const FeatureLimitNote: React.FC<{ text: string }> = ({ text }) => (
 );
 
 const Trust: React.FC<{ label: string }> = ({ label }) => (
-  <div className="bg-[#121316] border border-white/5 rounded-2xl py-2.5 px-1 text-center text-[10px] text-stone-400">{label}</div>
+  <div className="flex min-h-12 items-center justify-center bg-[#121316] border border-white/10 rounded-2xl py-3 px-2 text-center text-sm font-medium leading-snug text-stone-200">{label}</div>
 );
