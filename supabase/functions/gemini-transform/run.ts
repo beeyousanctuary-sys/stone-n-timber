@@ -2,6 +2,9 @@ import {
   buildConceptPrompt,
   buildScopeCritiquePrompt,
   firePitShape,
+  notesAskPathTowardFenceOrGate,
+  notesSpecifyPathLayout,
+  orderedStepFlight,
   pathDestinations,
   type ConceptPromptInput,
 } from "./prompt.ts";
@@ -221,10 +224,22 @@ function correctionFor(problems: string[], input?: ConceptPromptInput): string {
     named,
   ];
   const has = (pattern: RegExp) => problems.some((problem) => pattern.test(problem));
-  if (has(/fence|boundary|gate/i)) {
-    const destinations = input ? pathDestinations(input, input.projects ?? []) : [];
-    const end = destinations.length > 0 ? `end it at ${destinations.join(" and ")}` : "run it to a sensible spot already in the photo, such as a side gate or a shed door";
-    lines.push(`CORRECTIVE LAYOUT: The path ended at a fence or boundary with no gate. Start the path at the house, deck, or entry in the foreground and ${end}. Do not aim it at the back fence.`);
+  const shedRoute = has(/shed|outbuilding/i) && !has(/dead-ends|dead ends|no gate|gateless/i);
+  if (shedRoute) {
+    lines.push("CORRECTIVE LAYOUT: A path between a shed or outbuilding door and the patio or the house entry is correct. Keep that route. Do not add a second path or a stray stone stub. Place the patio out in the yard or clearly connected, not hugging the porch steps.");
+  } else if (has(/fence|boundary|gate/i)) {
+    if (input && notesSpecifyPathLayout(input.notes)) {
+      lines.push(`CORRECTIVE LAYOUT: The homeowner notes describe the path. Follow them exactly: ${input.notes.trim()}`);
+    } else {
+      const destinations = input ? pathDestinations(input, input.projects ?? []) : [];
+      const end = destinations.length > 0
+        ? `Connect the house entry and/or a shed or outbuilding door to ${destinations.join(" and ")}.`
+        : "Draw a gentle curve from the house, deck, door, or concrete pad edge to a side gate, a shed or outbuilding door, a seating area, an existing tree or bed, or a small landing.";
+      lines.push(`CORRECTIVE LAYOUT: The path dead-ended at a fence with no gate. Delete that straight run. ${end} Do not aim the path at the back fence. Do not leave a stray stone stub. Do not add a patio or a fire pit just to give the path somewhere to end.`);
+    }
+  }
+  if (has(/stray|stub|fragment/i)) {
+    lines.push("CORRECTIVE STONE: Remove every stray stone stub or fragment, including any small pad beside the porch steps. Place the patio out in the yard or clearly connected to the house, deck, or porch, not hugging the porch steps. The path meets that edge. Do not add a second scrap of stone.");
   }
   if (has(/colour|color/i)) {
     lines.push("CORRECTIVE COLOUR: The stone colour is wrong. Repaint every listed piece to its COLOUR LOCK. For the warm buff palette use warm golden buff and tan with mica sparkle and no charcoal. For the mixed coastal palette show buff or tan flagstone, rounded river-rock and charcoal pieces mixed together in the same surface. For heritage grey use soft light grey-beige andesite.");
@@ -241,10 +256,12 @@ function correctionFor(problems: string[], input?: ConceptPromptInput): string {
   if (has(/not requested/i)) {
     lines.push("CORRECTIVE SCOPE: Remove everything that was not requested. Build only the listed pieces.");
   }
+  const flight = input ? orderedStepFlight(input) : null;
+  const flightWords = flight ?? "a flight with visible treads and vertical risers, not a flat pad";
   if (has(/step/i) && has(/patio/i)) {
-    lines.push("CORRECTIVE STEPS: The steps were stacked on top of the patio. Remove them from the patio surface and place them at a door, deck, porch, stoop, or slope, meeting the edge of the paving.");
+    lines.push(`CORRECTIVE STEPS: The steps were stacked on top of the patio. Remove them from the patio surface and place them at a door, deck, porch, stoop, or slope, meeting the edge of the paving. Draw ${flightWords}.`);
   } else if (has(/step/i)) {
-    lines.push("CORRECTIVE STEPS: Draw 2 to 3 clearly visible steps with treads and risers at the most logical door, deck, porch, stoop, or slope. Never on top of the patio.");
+    lines.push(`CORRECTIVE STEPS: Draw ${flightWords} at the most logical door, deck, porch, stoop, or slope. Never on top of the patio.`);
   }
   if (has(/veneer|façade|facade|whole house/i)) {
     lines.push("CORRECTIVE VENEER: Remove stone from the rest of the house. Keep thin veneer only on the named section. Leave the windows, doors, roof, and the other siding as in the original photo.");
@@ -257,7 +274,7 @@ function listOf(value: unknown, prefix: string): string[] {
   return Array.isArray(value) ? value.map((item) => String(item).trim()).filter(Boolean).map((item) => `${prefix}${item}`) : [];
 }
 
-export function readCritique(text: string, allowOmitSteps = false): Critique {
+export function readCritique(text: string, allowOmitSteps = false, notes = ""): Critique {
   const unreadable: Critique = { passed: false, critique: "The design check could not be read.", problems: ["The design check could not be read."], readable: false };
   const jsonMatch = text.match(/\{[\s\S]*\}/);
   if (!jsonMatch) return unreadable;
@@ -271,10 +288,16 @@ export function readCritique(text: string, allowOmitSteps = false): Critique {
       ...listOf(parsed.extraFeatures, "Not requested: "),
       ...listOf(parsed.problems, ""),
     ];
-    const pathEndsAtFence = parsed.pathEndsAtFence === true
-      || /path (ends|dead-ends|terminates|runs|goes) (straight )?(at|to|into) (a |the )?(fence|boundary|property line)/i.test(critiqueText);
+    const shedConnection = /\b(shed|outbuilding) door\b|\b(from|to|reaches|connects|at) the (shed|outbuilding)\b/i.test(critiqueText);
+    const endsAtGate = /\b(side gate|at the gate|at a gate|to the gate|reaches the gate)\b/i.test(critiqueText);
+    const critiqueFence = /path (ends|dead-?ends|terminates|runs|goes) (straight )?(at|to|into) (a |the )?(back )?(fence|boundary|property line)/i.test(critiqueText);
+    const notesWantShed = notesSpecifyPathLayout(notes) && /\b(shed|outbuilding)\b/i.test(notes);
+    const missedShed = /\b(misses|missed|ignores|instead of|not at|does not reach|doesn't reach)\b[^.]{0,40}\b(shed|outbuilding)\b/i.test(critiqueText);
+    const flaggedFence = parsed.pathEndsAtFence === true || critiqueFence;
+    const pathExcused = flaggedFence && (notesAskPathTowardFenceOrGate(notes) || shedConnection || endsAtGate || (notesWantShed && !missedShed && !critiqueFence));
     const colourMatches = parsed.colourMatches !== false;
-    if (pathEndsAtFence) named.push("The path ends at a fence or boundary with no gate.");
+    if (flaggedFence && !pathExcused) named.push("The path ends at a fence or boundary with no gate.");
+    if (parsed.strayStone === true) named.push("A stray stone stub or fragment is not part of the requested pieces.");
     if (!colourMatches) named.push("The stone colour does not match the selected stone.");
     if (parsed.flagstoneIsTile === true) named.push("The flagstone looks like square or rectangular tiles in a grid.");
     if (parsed.sizeMatches === false) {
@@ -299,7 +322,12 @@ export function readCritique(text: string, allowOmitSteps = false): Critique {
       if (!named.some(stepMissing)) named.push("Missing: stone steps");
       stepsOmitted = false;
     }
-    const passed = parsed.passed === true && named.length === 0;
+    const shedInsteadOfHouse = /\b(shed|outbuilding|side gate|the gate)\b/i.test(critiqueText)
+      && /\b(instead of|rather than|not at) the (house|deck|door|porch)\b/i.test(critiqueText)
+      && !critiqueFence;
+    const proseFailure = /\b(missing|too (big|small)|extra|stray|stub|fragment|tile|metal|hug)\b/i.test(critiqueText);
+    const passed = (parsed.passed === true && named.length === 0)
+      || (named.length === 0 && !proseFailure && (pathExcused || shedInsteadOfHouse));
     const critique = critiqueText
       || (passed ? "Scoped to the requested area." : "The edit missed the layout, size, shape, or stone colour.");
     return {
@@ -487,7 +515,7 @@ export async function runTransform(
     // First try, then one retry (after a short pause when the first was refused).
     let response = await criticCall(true);
     if (response?.ok) {
-      const first = readCritique(textOf(await response.json()), allowOmitSteps);
+      const first = readCritique(textOf(await response.json()), allowOmitSteps, promptInput.notes);
       if (first.readable) return first;
     } else if (response && isRefusalStatus(response.status)) {
       const pause = Math.min(2_000, remaining() - 10_000);
@@ -495,7 +523,7 @@ export async function runTransform(
     }
     response = await criticCall(false);
     if (response?.ok) {
-      const second = readCritique(textOf(await response.json()), allowOmitSteps);
+      const second = readCritique(textOf(await response.json()), allowOmitSteps, promptInput.notes);
       if (second.readable) return second;
     }
     console.log(JSON.stringify({ event: "design-check-unavailable" }));

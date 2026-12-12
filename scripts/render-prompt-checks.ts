@@ -1,5 +1,5 @@
 // Render prompt and transform checks. No network: Gemini is replaced by a fake fetch.
-import { buildConceptPrompt, buildScopeCritiquePrompt, kitchenLengthFt, kindOf, requiredFeatures, unrequestedFeatures, firePitShape, DEFAULT_FIRE_PIT_SHAPE, type ConceptPromptInput } from '../supabase/functions/gemini-transform/prompt.ts';
+import { buildConceptPrompt, buildScopeCritiquePrompt, kitchenLengthFt, kindOf, requiredFeatures, unrequestedFeatures, firePitShape, DEFAULT_FIRE_PIT_SHAPE, notesSpecifyPathLayout, type ConceptPromptInput } from '../supabase/functions/gemini-transform/prompt.ts';
 import { promptInputFromBody, readCritique, runTransform, DESIGN_BUSY_CODE, DESIGN_BUSY_MESSAGE, DESIGN_FAILED_CODE, REFUSAL_BACKOFF_MS } from '../supabase/functions/gemini-transform/run.ts';
 import { PALETTE_LOOKS, STONE_COLOURS, paletteMaterialCopy } from '../supabase/functions/gemini-transform/stoneColour.ts';
 import { DESIGN_BUSY_CODE as CLIENT_BUSY_CODE, DESIGN_BUSY_COPY } from '../src/lib/designLimit.ts';
@@ -60,15 +60,27 @@ if (!/flagstoneIsTile/.test(critic({ projects: [piece('patio', 'stone patio', 'm
 const veneerOnly = prompt({ projects: [piece('house_veneer', 'house stone veneer, accent wall or entry', 'm', 'Basalt Thin Veneer')] });
 if (/SHAPE:/.test(veneerOnly)) fail('veneer must not get the flagstone shape rule');
 
-// 3. Path rules mention only selected pieces.
+// 3. Path rules mention only selected pieces, and the default route is a gentle curve.
 const pathOnly = prompt({ projects: [piece('pathway', 'stone pathway', 'm')] });
 if (/the patio and the fire pit|ends at the patio|ends at the fire pit|stops at the patio/i.test(pathOnly)) fail('a pathway alone must not lead to an unselected patio or fire pit');
 if (!/side gate/.test(pathOnly) || !/Do not add a patio, a fire pit/.test(pathOnly)) fail('a pathway alone should run naturally to a spot in the photo');
+if (!/gentle curve/.test(pathOnly) || !/pad edge/.test(pathOnly) || !/small landing/.test(pathOnly) || !/never dead-ends at a fence with no gate/.test(pathOnly)) fail('a pathway alone should curve to a real destination and not the back fence');
 const pathOnlyCheck = critic({ projects: [piece('pathway', 'stone pathway', 'm')] });
 if (/ending at the patio|ending at the fire pit|lead to the patio/i.test(pathOnlyCheck)) fail('the checker must not ask a lone path to reach a patio or fire pit');
+if (!/strayStone/.test(pathOnlyCheck) || !/dead-ends at a fence or boundary with no gate/.test(pathOnlyCheck)) fail('the checker must flag a stray stub and a gateless fence');
 const pathPatio = prompt({ projects: [piece('patio', 'stone patio', 'm'), piece('pathway', 'stone pathway', 'm')] });
 if (!/ends at the patio\./.test(pathPatio) || /fire pit/i.test(pathPatio.split('PATH:')[1].split('\n')[0])) fail('a path with a patio leads only to the patio');
 if ((pathPatio.match(/PATH:|starts at the house/gi) ?? []).length > 3) fail('path rules should not be repeated');
+if (!/shed or outbuilding door/.test(pathPatio) || !/Do not hug or wrap the porch steps/.test(pathPatio) || !/stray stone stub/.test(pathPatio)) fail('a path with a patio may start at a shed and must not leave a stub or hug the steps');
+const notedPath = prompt({ notes: 'Replace the existing path and run it to the shed.', projects: [piece('pathway', 'stone pathway', 'm')] });
+if (!/Follow the homeowner notes exactly/.test(notedPath) || /gentle curve/.test(notedPath)) fail('path notes must be followed exactly and must replace the default curve');
+const notedCheck = critic({ notes: 'Run the path to the back fence.', projects: [piece('pathway', 'stone pathway', 'm')] });
+if (!/Accept that route exactly/.test(notedCheck) || !/when the notes asked for it/.test(notedCheck)) fail('the checker must accept a fence ending the notes asked for');
+if (!notesSpecifyPathLayout('Replace the existing path') || !notesSpecifyPathLayout('Run it to the shed.') || notesSpecifyPathLayout('') || notesSpecifyPathLayout('I like the colour of the stone') || notesSpecifyPathLayout('Make the pathway colour warmer')) fail('path notes should catch a route and ignore colour-only notes');
+const stepsMedium = prompt({ projects: [piece('stone_steps', 'stone steps', 'm'), piece('patio', 'stone patio', 'm')] });
+if (!/a short flight of about 5 steps/.test(stepsMedium)) fail('the ordered step line must stay at 5');
+if (!/STEPS: Draw about 5 stone steps, a flight with visible treads and vertical risers, not a flat pad/.test(stepsMedium)) fail('the STEPS rule must match the ordered count');
+if (/Draw 2 to 3/.test(stepsMedium)) fail('the STEPS rule must not keep a fixed count of 2 to 3');
 
 // 4. Fire pit is stone, one default shape.
 const pit = prompt({ projects: [piece('patio', 'stone patio', 'm'), piece('firepit', 'stone fire pit', 'm')] });
@@ -142,6 +154,16 @@ const metal = readCritique('{"passed":true,"firePitIsMetal":true}');
 if (metal.passed) fail('a metal fire pit must fail');
 const small = readCritique('{"passed":true,"sizeMatches":false,"sizeNote":"the patio covers about 600 square feet"}');
 if (small.passed || !small.problems.includes('Size: the patio covers about 600 square feet')) fail('a wrong size must fail');
+const shedRoute = readCritique('{"passed":false,"pathEndsAtFence":true,"critique":"The path runs from the shed door to the patio."}');
+if (!shedRoute.passed) fail('a shed-to-patio path must not fail as a fence dead-end');
+const fenceEnd = readCritique('{"passed":true,"pathEndsAtFence":true,"critique":"The path dead-ends at the back fence."}');
+if (fenceEnd.passed || !fenceEnd.problems.some((item) => /fence/.test(item))) fail('a gateless fence dead-end must fail');
+const notedFence = readCritique('{"passed":true,"pathEndsAtFence":true,"critique":"The path ends at the fence as requested."}', false, 'Run the path to the back fence.');
+if (!notedFence.passed) fail('notes that ask for the fence must be accepted');
+const missedShed = readCritique('{"passed":true,"pathEndsAtFence":true,"critique":"The path dead-ends at the back fence."}', false, 'Run the path to the shed.');
+if (missedShed.passed) fail('notes that ask for a shed must still fail a gateless fence dead-end');
+const strayStub = readCritique('{"passed":true,"strayStone":true,"critique":"A small stone stub sits beside the porch steps."}');
+if (strayStub.passed || !strayStub.problems.some((item) => /stray stone stub/.test(item))) fail('a stray stone stub must fail');
 
 // Transform behaviour with a fake Gemini.
 if (CLIENT_BUSY_CODE !== DESIGN_BUSY_CODE || DESIGN_BUSY_COPY !== DESIGN_BUSY_MESSAGE || DESIGN_BUSY_COPY !== 'Our design studio is busy right now. Please try again in a minute.') fail('busy code and copy must match on both sides');

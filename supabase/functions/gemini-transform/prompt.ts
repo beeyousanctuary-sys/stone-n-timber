@@ -126,7 +126,7 @@ const FEATURE_NAME: Record<PieceKind, string> = {
   patio: "the stone patio",
   path: "the stone pathway",
   wall: "the low stone retaining wall",
-  steps: "stone steps (2 to 3 visible treads and risers)",
+  steps: "stone steps (a flight with visible treads and vertical risers)",
   firepit: "the stone fire pit",
   beds: "the stone garden beds",
   kitchen: "the outdoor kitchen island",
@@ -224,6 +224,11 @@ function firePadAcross(sqft: number): number {
   return Math.max(5, Math.round(Math.sqrt((Math.max(sqft, 20) * 4) / Math.PI)));
 }
 
+function stepCountOf(piece: PromptPiece): number {
+  if (piece.stepCount && piece.stepCount > 0) return Math.round(piece.stepCount);
+  return Math.max(2, Math.round((piece.sqft || 0) / 8));
+}
+
 /** Size words for the image prompt and the matching expectation for the checker. */
 function sizeOf(piece: PromptPiece, input: ConceptPromptInput, pieces: PromptPiece[]): { prompt: string; check: string } {
   const sqft = Math.max(1, Math.round(piece.sqft || 0));
@@ -251,7 +256,7 @@ function sizeOf(piece: PromptPiece, input: ConceptPromptInput, pieces: PromptPie
       };
     }
     case "steps": {
-      const count = piece.stepCount || Math.max(2, Math.round(sqft / 8));
+      const count = stepCountOf(piece);
       return {
         prompt: `a short flight of about ${count} steps, about 4 feet wide`,
         check: `steps about 4 ft wide`,
@@ -368,18 +373,58 @@ function joinList(items: string[], word = "and"): string {
   return `${items.slice(0, -1).join(", ")} ${word} ${items[items.length - 1]}`;
 }
 
-function pathRule(input: ConceptPromptInput, pieces: PromptPiece[]): string {
-  const destinations = pathDestinations(input, pieces);
-  const start = "It starts at the house door, the deck, the back steps, or a visible gate";
-  return destinations.length > 0
-    ? `PATH: one walk about 4 feet wide with lawn or planting on both long sides. ${start} and ends at ${joinList(destinations)}. It never dead-ends at a fence, a wall, or empty lawn, and it is not widened into a patio.`
-    : `PATH: one walk about 4 feet wide with lawn or planting on both long sides. ${start} and runs naturally across the lawn to a sensible spot already in the photo, such as a side gate, a shed door, or a side yard. Do not add a patio, a fire pit, or any other feature for it to lead to, and do not aim it straight at the back fence.`;
+/**
+ * True when the notes tell the path where to go: a start, an end, a replacement,
+ * or a destination such as the shed. Colour-only mentions keep the default route.
+ */
+export function notesSpecifyPathLayout(notes: string | undefined | null): boolean {
+  const text = (notes ?? "").trim();
+  if (!text) return false;
+  const aboutPath = /\b(path(way)?s?|walkways?)\b/i.test(text) || /\b(stone|the|a|existing|new) walk\b/i.test(text);
+  const runIt = /\brun (it|this|the path|the walk|the walkway)\b/i.test(text);
+  if (!aboutPath && !runIt) return false;
+  if (!aboutPath && runIt) return true;
+  return /\b(where|place|placed|put|replace|run|from|to the|toward|towards|start|end|along|beside|between|connect|lead|around|curve|gate|shed|fence|door|patio|outbuilding|yard|left|right|front|back|existing)\b/i.test(text);
 }
 
-function stepRule(notes: string): string {
+/** Notes that name a fence, a gate, or "replace the existing path" must not be failed for that ending. */
+export function notesAskPathTowardFenceOrGate(notes: string | undefined | null): boolean {
+  if (!notesSpecifyPathLayout(notes)) return false;
+  const text = (notes ?? "").trim();
+  if (/\breplace\b[^.]{0,50}\b(existing )?(path|pathway|walkway)\b/i.test(text)) return true;
+  if (/\b(don'?t|do not|never|avoid)\b[^.]{0,80}\b(fence|gate)\b/i.test(text)) return false;
+  return /\b(fence|gate)\b/i.test(text);
+}
+
+/** The flight the order asked for, so a redraw does not collapse it to a different count. */
+export function orderedStepFlight(input: Pick<ConceptPromptInput, "projects" | "timberAccents" | "timberStepCount" | "timberSizes">): string | null {
+  const step = (input.projects ?? []).find((piece) => kindOf(piece) === "steps");
+  if (step) return `about ${stepCountOf(step)} stone steps, a flight with visible treads and vertical risers, not a flat pad`;
+  if (input.timberAccents.includes("timber_steps")) {
+    const sized = input.timberSizes?.timber_steps?.count;
+    const count = sized && sized > 0 ? Math.round(sized) : Math.round(input.timberStepCount || 0);
+    if (count > 0) return `about ${count} steps, a flight with visible treads and vertical risers, not a flat pad`;
+  }
+  return null;
+}
+
+function pathRule(input: ConceptPromptInput, pieces: PromptPiece[]): string {
+  if (notesSpecifyPathLayout(input.notes)) {
+    return "PATH: Follow the homeowner notes exactly for where the path starts, where it runs, and where it ends. Keep one walk about 4 feet wide with lawn or planting on both long sides. Do not add a second path, a stray stone stub, or a fragment, and it is not widened into a patio.";
+  }
+  const destinations = pathDestinations(input, pieces);
+  if (destinations.length > 0) {
+    return `PATH: one walk about 4 feet wide with lawn or planting on both long sides, drawn as a gentle curve rather than a straight line to the back fence. It connects the house entry (door, deck, porch, or pad edge) and/or another real destination already in the photo, such as a shed or outbuilding door, and ends at ${joinList(destinations)}. A shed-to-patio route is correct when a patio is one of those ends. It never dead-ends at a fence with no gate, it leaves no stray stone stub or fragment, and it is not widened into a patio.`;
+  }
+  return "PATH: one walk about 4 feet wide with lawn or planting on both long sides. It starts at the house door, the deck, the back steps, or the concrete pad edge. Draw it as a gentle curve, not a straight line aimed at the back fence. It leads to a sensible destination already in the photo: a side gate, a shed or outbuilding door, a seating area, an existing tree or garden bed, or a small landing at the end of that curve. Do not add a patio, a fire pit, or any other feature for it to lead to. It never dead-ends at a fence with no gate, and it leaves no stray stone stub or fragment.";
+}
+
+function stepRule(notes: string, pieces: PromptPiece[]): string {
+  const step = pieces.find((piece) => kindOf(piece) === "steps");
+  const flight = `about ${step ? stepCountOf(step) : 3} stone steps, a flight with visible treads and vertical risers, not a flat pad`;
   return notesSpecifyStepPlacement(notes)
-    ? "STEPS: Follow the homeowner notes for where the steps go, with 2 to 3 visible treads and risers. Never stack them on top of or in the middle of the patio."
-    : `STEPS: Draw 2 to 3 stone steps ${STEP_SPOT}, meeting the edge of the paving. Never on top of or in the middle of the patio. Leave them out only when the photo has no door, deck, porch, stoop, or slope at all; they stay in the estimate.`;
+    ? `STEPS: Follow the homeowner notes for where the steps go. Draw ${flight}. Never stack them on top of or in the middle of the patio.`
+    : `STEPS: Draw ${flight}, ${STEP_SPOT}, meeting the edge of the paving. Never on top of or in the middle of the patio. Leave them out only when the photo has no door, deck, porch, stoop, or slope at all; they stay in the estimate.`;
 }
 
 function layoutRules(input: ConceptPromptInput, pieces: PromptPiece[]): string {
@@ -387,15 +432,17 @@ function layoutRules(input: ConceptPromptInput, pieces: PromptPiece[]): string {
     "HARD LAYOUT RULES — follow these first:",
     "The camera stands at the house, deck, or entry; people enter the yard from that near edge. The fence across the back is the neighbour's boundary, not a destination.",
     "Keep existing trees and features. Do not block a door or a gate.",
-    input.notes.trim()
-      ? "Homeowner notes may change the arrangement, but never send a path into a fence or blank wall unless they name a gate visible in the photo."
-      : "",
+    hasKind(pieces, "path") && notesSpecifyPathLayout(input.notes)
+      ? "PATH NOTES: Follow the homeowner notes exactly for where the path starts, where it runs, and where it ends. A shed, fence, gate, or other place they name is the right destination."
+      : hasKind(pieces, "path") && input.notes.trim()
+        ? "The homeowner notes do not describe the path, so use the PATH rule below."
+        : "",
     hasKind(pieces, "patio")
-      ? "The patio sits against the house or the main exit in the foreground, not against the back fence and not floating in the lawn."
+      ? "PATIO: Place the patio where the walk naturally arrives: out in the yard, or clearly connected to the house, deck, or porch. Do not hug or wrap the porch steps, do not leave a stray stone stub or fragment beside them, and do not push the patio against the back fence or leave it floating with no connection."
       : "Do not add a patio.",
   ];
   if (hasKind(pieces, "path")) lines.push(pathRule(input, pieces));
-  if (hasKind(pieces, "steps")) lines.push(stepRule(input.notes));
+  if (hasKind(pieces, "steps")) lines.push(stepRule(input.notes, pieces));
   if (hasKind(pieces, "veneer")) {
     lines.push("Stone veneer covers only the named section of the house. Never clad the whole wall or façade, and do not pave the yard for it.");
   }
@@ -443,13 +490,18 @@ function placement(piece: PromptPiece, pieces: PromptPiece[], input: ConceptProm
 
 function layoutRepeat(input: ConceptPromptInput, pieces: PromptPiece[]): string {
   if (hasKind(pieces, "path")) {
+    if (notesSpecifyPathLayout(input.notes)) {
+      return "FINAL CHECK: The path follows the homeowner notes exactly, including where it starts and ends.";
+    }
     const destinations = pathDestinations(input, pieces);
-    return `FINAL CHECK: The path starts at the house, deck, or a gate and ends at ${destinations.length ? joinList(destinations) : "a sensible spot already in the photo"}, not at the back fence.`;
+    return destinations.length
+      ? `FINAL CHECK: The path reaches ${joinList(destinations)} from the house or from a shed, on a gentle curve, with no stray stone stub and no dead end at a gateless fence.`
+      : "FINAL CHECK: The path starts at the house, deck, door, or pad edge, follows a gentle curve, and ends at a side gate, shed, seating area, tree, bed, or small landing, not at a gateless fence.";
   }
   if (hasKind(pieces, "veneer") && !hasKind(pieces, "patio")) {
     return "FINAL CHECK: Veneer stays on the named section of the house only. The rest of the house matches the original photo.";
   }
-  if (hasKind(pieces, "patio")) return "FINAL CHECK: The patio stays against the house or the main exit, at the size given.";
+  if (hasKind(pieces, "patio")) return "FINAL CHECK: The patio sits out in the yard or clearly connected to the house, deck, or porch, at the size given, with no stray stone stub.";
   return "";
 }
 
@@ -601,7 +653,7 @@ export function buildConceptPrompt(input: ConceptPromptInput): string {
       ? `COLOUR: ${look.colour} ${warm ? "" : familyColourLine}`.trim()
       : `COLOUR: ${familyColourLine}`;
   const notes = input.notes.trim()
-    ? `HOMEOWNER NOTES — follow these where they fit the pieces above: ${input.notes.trim()}`
+    ? `${notesSpecifyPathLayout(input.notes) ? "HOMEOWNER NOTES — follow these exactly" : "HOMEOWNER NOTES — follow these where they fit the pieces above"}: ${input.notes.trim()}`
     : "";
 
   return [
@@ -696,8 +748,8 @@ Return JSON only:
     required.push("new cedar timber steps with wood treads and risers (existing brick, concrete, or stone steps in the original photo do not count)");
   }
   const sizes = pieces.map((piece) => sizeOf(piece, input, pieces).check).join("; ");
-  const destinations = pathDestinations(input, pieces);
   const flagstone = pieces.some((piece) => isFlagstoneSurface(piece, pieces));
+  const flight = orderedStepFlight(input);
 
   const checks = [
     required.length > 0
@@ -711,16 +763,14 @@ Return JSON only:
     hasKind(pieces, "firepit")
       ? "FIRE PIT — it must be built of stone: stone walls and a stone cap. A metal, steel, or wire bowl, a fire ring kit, a gas table, or a portable pit is a failure: set firePitIsMetal to true."
       : "There is no fire pit. Set firePitIsMetal to false.",
-    hasKind(pieces, "path")
-      ? `PATH — the path must be a strip about 4 feet wide with lawn or planting on both long sides, starting at the house, deck, or a gate${destinations.length ? ` and ending at ${joinList(destinations)}` : " and running to a sensible spot already in the photo"}. If it ends at a fence or boundary with no gate, set pathEndsAtFence to true.`
-      : "There is no pathway. Set pathEndsAtFence to false.",
+    pathCheck(input, pieces),
     hasKind(pieces, "veneer")
       ? "VENEER — stone veneer covers only the named section: a low base band, one entry or accent section, or the chimney or columns. Fail if the whole house wall or façade is clad."
       : "",
     stepRequested
       ? (stepPlacementNamed
-        ? "STEPS — the homeowner named where the steps go. They must appear there with 2 to 3 visible treads and risers, not on top of the patio. If missing, list them in missingFeatures. Set stepsOmitted to false."
-        : "STEPS — steps should appear at a door, deck, porch, stoop, or slope. Only when the photo has none of those may they be left out: then set stepsOmitted to true. If such a spot is visible and the steps are missing, list them in missingFeatures. Steps stacked on top of or in the middle of the patio are a failure: set stepsOnPatio to true.")
+        ? `STEPS — the homeowner named where the steps go. They must appear there${flight ? ` as ${flight}` : ""}, not on top of the patio. If missing, list them in missingFeatures. Set stepsOmitted to false.`
+        : `STEPS — steps should appear at a door, deck, porch, stoop, or slope.${flight ? ` Draw ${flight}.` : ""} Only when the photo has none of those may they be left out: then set stepsOmitted to true. If such a spot is visible and the steps are missing, list them in missingFeatures. Steps stacked on top of or in the middle of the patio are a failure: set stepsOnPatio to true.`)
       : "STEPS were not requested. Set stepsOmitted and stepsOnPatio to false.",
     input.timberAccents.includes("pergola") ? "A pergola stands on the new stone with an open slatted roof and sky between the rafters." : "",
     input.timberAccents.includes("gazebo") ? "A gazebo stands on the new stone with a solid roof." : "",
@@ -733,7 +783,28 @@ Return JSON only:
 Notes from the homeowner: ${input.notes.trim() || "none"}.
 ${checks.join("\n")}
 
-Pass only if nothing required is missing, nothing unrequested was added, and the size, shape, fire pit, path, and colour checks all pass.
+Pass only if nothing required is missing, nothing unrequested was added, and the size, shape, fire pit, path, stray stone, and colour checks all pass.
 Return JSON only:
-{"passed":false,"missingFeatures":[],"extraFeatures":[],"sizeMatches":true,"sizeNote":"","flagstoneIsTile":false,"firePitIsMetal":false,"pathEndsAtFence":false,"colourMatches":true,"stepsOmitted":false,"stepsOnPatio":false,"critique":"one sentence"}`;
+{"passed":false,"missingFeatures":[],"extraFeatures":[],"sizeMatches":true,"sizeNote":"","flagstoneIsTile":false,"firePitIsMetal":false,"pathEndsAtFence":false,"strayStone":false,"colourMatches":true,"stepsOmitted":false,"stepsOnPatio":false,"critique":"one sentence"}`;
+}
+
+function pathCheck(input: ConceptPromptInput, pieces: PromptPiece[]): string {
+  const stray = "A small stone stub or fragment apart from the listed patio, path, and steps is a failure, including a stub beside the porch steps: set strayStone to true. Otherwise set strayStone to false.";
+  if (!hasKind(pieces, "path") && !hasKind(pieces, "patio")) {
+    return "There is no pathway. Set pathEndsAtFence to false. Set strayStone to false.";
+  }
+  if (!hasKind(pieces, "path")) {
+    return `There is no pathway. Set pathEndsAtFence to false. PATIO — one patio, out in the yard or clearly connected to the house, deck, or porch, not hugging the porch steps. ${stray}`;
+  }
+  if (notesSpecifyPathLayout(input.notes)) {
+    return `PATH — the homeowner's notes say where the path goes. Accept that route exactly, including a shed, a fence, a gate, or any other place they named. Do not fail a path for ending at a shed, fence, or gate when the notes asked for it. Set pathEndsAtFence to false when the path follows the notes. Set pathEndsAtFence to true only when it dead-ends at a fence or boundary with no gate and the notes did not ask for that. ${stray}`;
+  }
+  const destinations = pathDestinations(input, pieces);
+  const route = destinations.length
+    ? `It may start at the house, deck, door, or pad edge, or at a shed or outbuilding door, and it must reach ${joinList(destinations)}. A connection from a shed to ${joinList(destinations)} is correct: do not fail it.`
+    : "It starts at the house, deck, door, or pad edge and follows a gentle curve to a side gate, a shed or outbuilding door, a seating area, an existing tree or bed, or a small landing. Do not fail it for skipping a patio or a fire pit, because none was requested.";
+  const patio = hasKind(pieces, "patio")
+    ? " PATIO — one patio, out in the yard or clearly connected to the house, deck, or porch, not hugging the porch steps."
+    : "";
+  return `PATH — a strip about 4 feet wide with lawn or planting on both long sides. ${route} Set pathEndsAtFence to true only when the path dead-ends at a fence or boundary with no gate. Set pathEndsAtFence to false when it reaches a shed, a gate, or another real destination.${patio} ${stray}`;
 }

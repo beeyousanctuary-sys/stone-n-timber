@@ -173,8 +173,8 @@ if (/build one stone fire pit and a stone apron/i.test(seated)) throw new Error(
 if (!/do not pave a separate pad/i.test(seated)) throw new Error('the prompt should say the patio is the fire pit base');
 if (!/no stone plinth/i.test(seated)) throw new Error('a timber bench must not gain a stone base in the render');
 if (!/not widened into a patio/i.test(seated)) throw new Error('a path and a patio must not grow an extra paved edge');
-if (!/never dead-ends at a fence/i.test(seated) || !/against the house or the main exit/i.test(seated)) {
-  throw new Error('the layout prompt must connect the path and keep the patio by the house');
+if (!/never dead-ends at a fence/i.test(seated) || !/out in the yard/.test(seated) || !/clearly connected/.test(seated) || !/Do not hug or wrap the porch steps/.test(seated)) {
+  throw new Error('the layout prompt must keep the path off a gateless fence and place the patio with a clear connection');
 }
 if (!/4 feet wide/i.test(seated) || !/10 feet long/i.test(seated) || !/both long sides/i.test(seated)) {
   throw new Error('a 40 sq ft pathway must stay a 4-foot walk with lawn on both sides');
@@ -185,7 +185,7 @@ if (!/open slatted roof/i.test(mixed) || !/solid roof/i.test(mixed)) {
 if (!/about 10 feet clear/i.test(seated) || !/benches face the fire pit or the view/i.test(seated)) {
   throw new Error('the layout prompt must place the fire pit and the bench');
 }
-if (!/starting at the house, deck, or a gate and ending at the patio/i.test(buildScopeCritiquePrompt({
+const pathToPatioCheck = buildScopeCritiquePrompt({
   craftMode: 'harmony',
   projects: [{ label: 'pathway', sqft: 40, stoneLabel: 'BC Basalt Flagstone', colour: 'dark charcoal' }, { label: 'patio', sqft: 120, stoneLabel: 'BC Basalt Flagstone', colour: 'dark charcoal' }],
   timberAccents: [],
@@ -196,7 +196,13 @@ if (!/starting at the house, deck, or a gate and ending at the patio/i.test(buil
   estimateLow: 8_000,
   estimateHigh: 14_000,
   notes: '',
-}))) throw new Error('the checker should flag a pathway that does not connect');
+});
+if (!/do not fail it/i.test(pathToPatioCheck) || !/dead-ends at a fence or boundary with no gate/i.test(pathToPatioCheck) || !/strayStone/.test(pathToPatioCheck)) {
+  throw new Error('the checker should accept a shed connection, flag a gateless fence, and flag a stray stub');
+}
+if (/starting at the house, deck, or a gate and ending at the patio/i.test(pathToPatioCheck)) {
+  throw new Error('the checker must not require every path to start at the house');
+}
 const micaPrompt = buildConceptPrompt({
   craftMode: 'harmony',
   palette: 'warm',
