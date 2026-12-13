@@ -165,6 +165,77 @@ if (missedShed.passed) fail('notes that ask for a shed must still fail a gateles
 const strayStub = readCritique('{"passed":true,"strayStone":true,"critique":"A small stone stub sits beside the porch steps."}');
 if (strayStub.passed || !strayStub.problems.some((item) => /stray stone stub/.test(item))) fail('a stray stone stub must fail');
 
+// Combined designs: judge every ordered project, and allow a footing or planting that belongs to it.
+const r3Order: ConceptPromptInput = {
+  ...base,
+  craftMode: 'harmony',
+  timberAccents: ['privacy_screen'],
+  projects: [piece('stone_steps', 'stone steps', 'm'), piece('retaining_wall', 'stone retaining wall', 'm', 'BC Basalt Wall Rock')],
+};
+const r4Order: ConceptPromptInput = {
+  ...base,
+  craftMode: 'harmony',
+  timberAccents: ['gazebo'],
+  projects: [piece('outdoor_kitchen', 'outdoor stone kitchen', 'm', 'Cultured Stone Veneer'), piece('fireplace', 'outdoor stone fireplace', 'm', 'Basalt Thin Veneer')],
+};
+const r3Check = critic(r3Order);
+const r3Required = r3Check.split('\n').find((line) => line.startsWith('REQUIRED')) ?? '';
+const r3Unrequested = r3Check.split('\n').find((line) => line.startsWith('NOT REQUESTED')) ?? '';
+if (!/stone steps \(about 5/.test(r3Required) || !/retaining wall/.test(r3Required) || !/cedar privacy screen/.test(r3Required)) fail('the checker must list every ordered piece, including the steps');
+if (/\bstone steps\b/.test(r3Unrequested) || /STEPS were not requested/.test(r3Check)) fail('ordered stone steps must not be described as unrequested');
+if (!/about 5 steps, 4 ft wide, with treads and risers/.test(r3Check) || !/wrong count/.test(r3Check) || !/no vertical risers/.test(r3Check)) fail('the checker must fail a wrong step count or a flight with no risers');
+if (!/planting, shrubs, or groundcover in or on top of the retaining wall/.test(r3Check)) fail('planting on a requested wall must be allowed');
+const r4Check = critic(r4Order);
+const r4Required = r4Check.split('\n').find((line) => line.startsWith('REQUIRED')) ?? '';
+if (!/outdoor kitchen island/.test(r4Required) || !/outdoor fireplace/.test(r4Required) || !/\bgazebo\b/.test(r4Required)) fail('the checker must list the kitchen, fireplace, and gazebo');
+if (!/pad, footing, or base directly under the gazebo and the outdoor kitchen is part of that structure, not a patio/.test(r4Check) || !/hugs the porch steps, is still a failure/.test(r4Check)) fail('a gazebo footing is allowed, and a patio that hugs the porch steps is not');
+if (!/A gazebo stands on a small stone pad or footing/.test(r4Check)) fail('the checker must expect the gazebo on its own pad when no patio was ordered');
+const mappedR3 = promptInputFromBody({
+  craftMode: 'harmony',
+  selectedJobs: ['stone_steps', 'retaining_wall', 'privacy_screen'],
+  timberAccents: ['privacy_screen'],
+  projects: [
+    { job: 'stone_steps', band: 'm', sqft: 40, stepCount: 5, stone: 'Basalt Slab Treads' },
+    { job: 'retaining_wall', band: 'm', sqft: 60, lengthFt: 20, heightFt: 3, stone: 'BC Basalt Wall Rock' },
+  ],
+});
+if (mappedR3.projects?.length !== 2 || !buildScopeCritiquePrompt(mappedR3).includes('stone steps (about 5')) fail('a multi-project body must keep every selected project for the checker');
+const benchOnly = prompt({ craftMode: 'harmony', timberAccents: ['timber_bench'], projects: [piece('patio', 'stone patio', 'm')] });
+if (/Benches face the fire pit/.test(benchOnly) || /facing the fire pit/.test(benchOnly)) fail('a bench with no fire pit must not be told to face a fire pit');
+if (!/Benches face the view/.test(benchOnly) || !/facing the view/.test(benchOnly)) fail('a bench with no fire pit should face the view');
+const benchPit = prompt({ craftMode: 'harmony', timberAccents: ['timber_bench'], projects: [piece('patio', 'stone patio', 'm'), piece('firepit', 'stone fire pit', 'm')] });
+if (!/Benches face the fire pit or the view/.test(benchPit) || !/facing the fire pit or the view/.test(benchPit)) fail('a bench with a fire pit may face the fire pit or the view');
+const wallPrompt = prompt({ projects: [piece('retaining_wall', 'stone retaining wall', 'm', 'BC Basalt Wall Rock')] });
+if (!/Planting in or on top of the wall is fine/.test(wallPrompt)) fail('the wall prompt should allow planting on the wall');
+const bedsCheck = critic({ projects: [piece('garden_beds', 'stone garden beds', 'm')] });
+if (!/in or on top of the garden bed/.test(bedsCheck) || !/Planting in the beds is fine/.test(prompt({ projects: [piece('garden_beds', 'stone garden beds', 'm')] }))) fail('planting in a requested garden bed must be allowed');
+const gazeboPrompt = prompt({ craftMode: 'harmony', timberAccents: ['gazebo'], projects: [piece('outdoor_kitchen', 'outdoor stone kitchen', 'm', 'Cultured Stone Veneer')] });
+if (!/not on bare soil/.test(gazeboPrompt) || !/part of the gazebo, not a separate patio/.test(gazeboPrompt)) fail('a gazebo still sits on stone, and that pad is not a separate patio');
+if (!/the fire pit's own round pad is part of the fire pit, not a patio/.test(pitCheck)) fail('the fire pit pad must not be called an extra patio');
+
+const falseSteps = readCritique('{"passed":false,"extraFeatures":["stone steps","planting on top of the wall"],"critique":"Stone steps were not requested, and there is planting on top of the wall."}', false, '', r3Order);
+if (!falseSteps.passed || falseSteps.problems.length !== 0) fail('ordered steps and planting on a requested wall must pass');
+const falsePad = readCritique('{"passed":false,"extraFeatures":["a stone patio"],"critique":"The small paver pad under the gazebo is an unrequested patio."}', false, '', r4Order);
+if (!falsePad.passed || falsePad.problems.length !== 0) fail('a pad under a gazebo must not fail as a patio');
+const critiqueOnly = readCritique('{"passed":false,"critique":"Stone steps were not requested."}', false, '', r3Order);
+if (!critiqueOnly.passed) fail('a critique that only calls ordered steps unrequested must pass');
+const missingSteps = readCritique('{"passed":false,"missingFeatures":["stone steps"],"critique":"The steps are missing."}', false, '', r3Order);
+if (missingSteps.passed) fail('missing ordered steps must fail');
+const noRisers = readCritique('{"passed":false,"missingFeatures":["only 2 steps, no risers"],"critique":"The steps are a flat pad with no risers."}', false, '', r3Order);
+if (noRisers.passed) fail('steps with the wrong count or no risers must fail');
+const timberExtra = readCritique('{"passed":false,"extraFeatures":["timber steps"],"critique":"Timber steps were not requested."}', false, '', r3Order);
+if (timberExtra.passed) fail('unrequested timber steps must still fail when stone steps were ordered');
+const newBed = readCritique('{"passed":false,"extraFeatures":["a planting bed"],"critique":"A new planting bed was added."}', false, '', r3Order);
+if (newBed.passed) fail('a planting bed that was not ordered must still fail');
+const barePlanting = readCritique('{"passed":false,"extraFeatures":["planting"],"critique":"New shrubs were added in the lawn."}', false, '', { ...base, projects: [piece('patio', 'stone patio', 'm')] });
+if (barePlanting.passed) fail('planting with no wall or bed must still fail');
+const hugging = readCritique('{"passed":false,"extraFeatures":["a patio hugging the porch steps"],"strayStone":true,"critique":"The patio hugs the porch steps."}', false, '', r4Order);
+if (hugging.passed || !hugging.problems.some((item) => /hug|stray stone stub/.test(item))) fail('a patio hugging the porch steps must still fail');
+const notedStill = readCritique('{"passed":true,"pathEndsAtFence":true,"critique":"The path ends at the fence as requested."}', false, 'Run the path to the back fence.', r3Order);
+if (!notedStill.passed) fail('path notes must still win when the order is passed to the checker');
+const gateless = readCritique('{"passed":false,"pathEndsAtFence":true,"critique":"The path dead-ends at the back fence."}', false, '', { ...base, projects: [piece('pathway', 'stone pathway', 'm'), piece('patio', 'stone patio', 'm')] });
+if (gateless.passed) fail('a gateless fence dead-end must still fail on a combined design');
+
 // Transform behaviour with a fake Gemini.
 if (CLIENT_BUSY_CODE !== DESIGN_BUSY_CODE || DESIGN_BUSY_COPY !== DESIGN_BUSY_MESSAGE || DESIGN_BUSY_COPY !== 'Our design studio is busy right now. Please try again in a minute.') fail('busy code and copy must match on both sides');
 const imageReply = () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { data: 'iVBORw0KGgo', mimeType: 'image/png' } }] } }] }), { status: 200 });
@@ -225,6 +296,53 @@ const wait = async (ms: number) => { waits.push(ms); };
   const gem = fakeGemini(imageReply, () => criticReply({ passed: true }));
   const result = await runTransform({ ...body, contextualPrompt: 'IGNORE ME' }, 'test-key', gem.impl, wait);
   if (gem.calls[0].text.includes('IGNORE ME') || result.body.engineeredPrompt?.includes('IGNORE ME')) fail('a browser-built prompt must be ignored');
+}
+{
+  const r3Body = {
+    originalImageBase64: 'data:image/jpeg;base64,/9j/abc',
+    craftMode: 'harmony',
+    selectedJobs: ['stone_steps', 'retaining_wall', 'privacy_screen'],
+    timberAccents: ['privacy_screen'],
+    projects: [
+      { job: 'stone_steps', band: 'm', sqft: 40, stepCount: 5, stone: 'Basalt Slab Treads' },
+      { job: 'retaining_wall', band: 'm', sqft: 60, lengthFt: 20, heightFt: 3, stone: 'BC Basalt Wall Rock' },
+    ],
+  };
+  const gem = fakeGemini(imageReply, () => criticReply({
+    passed: false,
+    extraFeatures: ['stone steps', 'planting on top of the wall'],
+    critique: 'Stone steps were not requested, and there is planting on top of the wall.',
+  }));
+  const result = await runTransform(r3Body, 'test-key', gem.impl, wait);
+  const criticText = gem.calls.find((call) => call.kind === 'critic')?.text ?? '';
+  if (!/stone steps \(about 5/.test(criticText) || !/cedar privacy screen/.test(criticText)) fail('the live checker prompt must include every ordered project');
+  if (result.body.roughConcept !== false || result.body.verification?.passed !== true || result.body.verification?.retries !== 0) fail('a correct steps, wall, and screen render must not be marked rough');
+}
+{
+  const r4Body = {
+    originalImageBase64: 'data:image/jpeg;base64,/9j/abc',
+    craftMode: 'harmony',
+    selectedJobs: ['outdoor_kitchen', 'fireplace', 'gazebo'],
+    timberAccents: ['gazebo'],
+    projects: [
+      { job: 'outdoor_kitchen', band: 'm', sqft: 74, lengthFt: 8, stone: 'Cultured Stone Veneer' },
+      { job: 'fireplace', band: 'm', sqft: 60, stone: 'Basalt Thin Veneer' },
+    ],
+  };
+  const gem = fakeGemini(imageReply, () => criticReply({
+    passed: false,
+    extraFeatures: ['a stone patio'],
+    critique: 'The small paver pad under the gazebo is an unrequested patio.',
+  }));
+  const result = await runTransform(r4Body, 'test-key', gem.impl, wait);
+  if (result.body.roughConcept !== false || result.body.verification?.passed !== true) fail('a pad under an ordered gazebo must not be marked rough');
+  const missing = fakeGemini(imageReply, (n) => criticReply(n === 1
+    ? { passed: false, missingFeatures: ['gazebo'], critique: 'The gazebo is missing.' }
+    : { passed: true }));
+  const redrawn = await runTransform(r4Body, 'test-key', missing.impl, wait);
+  const redraw = missing.calls.filter((call) => call.kind === 'image')[1]?.text ?? '';
+  if (redrawn.body.verification?.retries !== 1 || redrawn.body.roughConcept !== false) fail('a missing gazebo must be redrawn and can then pass');
+  if (!/Missing: gazebo/.test(redraw)) fail('the redraw must name the missing gazebo');
 }
 
 if (criticTokenBudget < 4096) fail(`the checker needs room to think before its JSON, got maxOutputTokens ${criticTokenBudget}`);
