@@ -179,7 +179,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
         <p className="mx-auto mt-3 max-w-md text-base leading-relaxed text-stone-200">{indoor ? 'Upload the fireplace wall. A local mason reviews the concept before anyone quotes the work.' : 'Upload the area you want built. A local mason reviews the concept before anyone quotes the work.'}</p>
         <p className="mx-auto mt-3 flex w-full max-w-md items-start gap-2 rounded-2xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-left text-sm font-medium leading-snug text-amber-100 sm:w-fit sm:items-center">
           <ShieldCheck size={18} className="mt-0.5 shrink-0 text-amber-400 sm:mt-0" aria-hidden="true" />
-          <span className="text-pretty">Partnered with 3 local trades companies, each with 10+ years experience.</span>
+          <span className="text-pretty">Partnered with local Vancouver Island trade companies with over 10 years experience.</span>
         </p>
       </div>
 
