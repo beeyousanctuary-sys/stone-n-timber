@@ -122,6 +122,16 @@ function hasKind(pieces: { label: string; job?: string }[], kind: PieceKind): bo
   return pieces.some((piece) => kindOf(piece) === kind);
 }
 
+/** A gazebo, pergola, or kitchen with no patio still needs a footing. That pad is not a second patio. */
+function structureNeedsOwnPad(input: ConceptPromptInput, pieces: { label: string; job?: string }[]): boolean {
+  if (hasKind(pieces, "patio")) return false;
+  return input.timberAccents.includes("gazebo") || input.timberAccents.includes("pergola") || hasKind(pieces, "kitchen");
+}
+
+function benchFaces(pieces: { label: string; job?: string }[]): string {
+  return hasKind(pieces, "firepit") ? "the fire pit or the view" : "the view";
+}
+
 const FEATURE_NAME: Record<PieceKind, string> = {
   patio: "the stone patio",
   path: "the stone pathway",
@@ -259,7 +269,7 @@ function sizeOf(piece: PromptPiece, input: ConceptPromptInput, pieces: PromptPie
       const count = stepCountOf(piece);
       return {
         prompt: `a short flight of about ${count} steps, about 4 feet wide`,
-        check: `steps about 4 ft wide`,
+        check: `about ${count} steps, 4 ft wide, with treads and risers`,
       };
     }
     case "firepit": {
@@ -330,11 +340,13 @@ function accentLines(input: ConceptPromptInput): string {
     if (accent === "pergola") {
       const phrase = areaPhrase(size);
       const named = phrase ? `cedar pergola, ${phrase}` : "pergola";
-      lines.push(`A ${named} in ${wood}: posts, beams, and an open slatted roof with sky showing between the rafters. No solid roof. The posts stand on the new stone, not on bare soil.`);
+      const pad = structureNeedsOwnPad(input, piecesOf(input)) ? " A small pad or footing under the posts is part of the pergola, not a separate patio." : "";
+      lines.push(`A ${named} in ${wood}: posts, beams, and an open slatted roof with sky showing between the rafters. No solid roof. The posts stand on the new stone, not on bare soil.${pad}`);
     } else if (accent === "gazebo") {
       const phrase = areaPhrase(size);
       const named = phrase ? `cedar gazebo, ${phrase}` : "gazebo";
-      lines.push(`A modest ${named} in ${wood}: a pavilion with a solid roof you cannot see the sky through, not an open slatted roof like a pergola. It sits on the new stone, not on bare soil, at a normal backyard size.`);
+      const pad = structureNeedsOwnPad(input, piecesOf(input)) ? " A small pad or footing directly under it is part of the gazebo, not a separate patio." : "";
+      lines.push(`A modest ${named} in ${wood}: a pavilion with a solid roof you cannot see the sky through, not an open slatted roof like a pergola. It sits on the new stone, not on bare soil, at a normal backyard size.${pad}`);
     } else if (accent === "privacy_screen") {
       const phrase = size?.lengthFt
         ? (size.heightFt
@@ -347,7 +359,7 @@ function accentLines(input: ConceptPromptInput): string {
       lines.push(`A short run of cedar steps, approximately ${count} steps, in ${wood}, with visible treads and risers, ${STEP_SPOT}, connecting to the stone. Never on top of or in the middle of the patio. Existing steps in the photo do not count: still draw this new run of cedar, for example down from the patio edge to the lawn or beside the door. Leave them out only when the photo has no door, deck, porch, stoop, or slope at all. Not a grand staircase.`);
     } else if (accent === "timber_bench") {
       const named = size?.lengthFt ? `cedar bench, approximately ${size.lengthFt} feet long` : "bench";
-      lines.push(`A ${named} in ${wood}, facing the fire pit when there is one, otherwise facing the view. It sits on the listed patio, or on the existing ground when there is no patio. No stone plinth, knee wall, or paved pad under or around it.`);
+      lines.push(`A ${named} in ${wood}, facing ${benchFaces(piecesOf(input))}. It sits on the listed patio, or on the existing ground when there is no patio. No stone plinth, knee wall, or paved pad under or around it.`);
     } else {
       lines.push(`A ${ACCENT_LABEL[accent] ?? accent} in ${wood}, built with the stone.`);
     }
@@ -451,7 +463,7 @@ function layoutRules(input: ConceptPromptInput, pieces: PromptPiece[]): string {
       ? "The fire pit sits on the patio, about 10 feet clear of the house, fences, and trees."
       : "The fire pit sits on its own round pad in the lawn, about 10 feet clear of the house, fences, and trees.");
   }
-  if (input.timberAccents.includes("timber_bench")) lines.push("Benches face the fire pit or the view and do not block a door or a gate.");
+  if (input.timberAccents.includes("timber_bench")) lines.push(`Benches face ${benchFaces(pieces)} and do not block a door or a gate.`);
   lines.push("Keep every piece at the size given below. Do not stretch any piece across the whole yard or extend it to fill the frame.");
   return lines.filter(Boolean).join("\n");
 }
@@ -468,7 +480,7 @@ function placement(piece: PromptPiece, pieces: PromptPiece[], input: ConceptProm
       }
       return "Apply thin stone veneer ONLY to one accent section or the entry, a single portion of the wall. Leave the windows, doors, roof, and the siding elsewhere unchanged.";
     case "wall":
-      return "Place it along a slope, a garden edge, or the side of the yard, holding back soil. One single wall, not terraces.";
+      return "Place it along a slope, a garden edge, or the side of the yard, holding back soil. One single wall, not terraces. Planting in or on top of the wall is fine.";
     case "steps":
       return "See the STEPS rule above.";
     case "firepit":
@@ -476,9 +488,11 @@ function placement(piece: PromptPiece, pieces: PromptPiece[], input: ConceptProm
         ? `${firePitRule(input.notes)} The patio is its base; do not pave a separate pad around it.`
         : `${firePitRule(input.notes)} Leave the ground beyond its pad as lawn.`;
     case "beds":
-      return "Stone-edged beds along the fence or the house. Do not pave between them.";
-    case "kitchen":
-      return "Against the house wall or the fence, not in the middle of the yard. Appliance openings only, no extra structures.";
+      return "Stone-edged beds along the fence or the house. Do not pave between them. Planting in the beds is fine.";
+    case "kitchen": {
+      const pad = hasKind(pieces, "patio") ? "" : " It may sit on a small stone pad or footing. That pad is part of the kitchen, not a separate patio.";
+      return `Against the house wall or the fence, not in the middle of the yard.${pad} Appliance openings only, no extra structures.`;
+    }
     case "fireplace":
       return "One outdoor stone fireplace against the house or the fence.";
     case "path":
@@ -664,10 +678,14 @@ export function buildConceptPrompt(input: ConceptPromptInput): string {
     GENERIC_SCALE_RULE,
     anyFlagstone ? FLAGSTONE_SHAPE_RULE : "",
     "",
-    "SCOPE: Build only the pieces listed here, at the sizes given. Do not add any other patio, path, wall, steps, fire pit, kitchen, fireplace, planting bed, gravel, or structure, and do not add furniture, tables, planters, or decor.",
+    structureNeedsOwnPad(input, pieces)
+      ? "SCOPE: Build only the pieces listed here, at the sizes given. Do not add any other patio, path, wall, steps, fire pit, kitchen, fireplace, planting bed, gravel, or structure, and do not add furniture, tables, planters, or decor. A small pad or footing under a listed gazebo, pergola, or kitchen is part of that piece, not an extra patio."
+      : "SCOPE: Build only the pieces listed here, at the sizes given. Do not add any other patio, path, wall, steps, fire pit, kitchen, fireplace, planting bed, gravel, or structure, and do not add furniture, tables, planters, or decor.",
     colourLine,
     ...scopeLines,
-    "LAWN: Where the ground outside the new stone is bare dirt or patchy grass, show healthy, neatly mown lawn with tidy edges. Do not add gardens, shrubs, or other planting.",
+    hasKind(pieces, "wall") || hasKind(pieces, "beds")
+      ? "LAWN: Where the ground outside the new stone is bare dirt or patchy grass, show healthy, neatly mown lawn with tidy edges. Do not add gardens or shrubs except planting in or on top of a requested retaining wall or garden bed."
+      : "LAWN: Where the ground outside the new stone is bare dirt or patchy grass, show healthy, neatly mown lawn with tidy edges. Do not add gardens, shrubs, or other planting.",
     "Leave the house, fence, trees, sky, camera angle, and existing objects such as chairs exactly as photographed. Move an object only if it sits inside the new footprint, and then only to the edge of the new stone.",
     `BUDGET: about ${dollars(input.estimateLow)} to ${dollars(input.estimateHigh)} CAD installed. Match that scale of work.`,
     "",
@@ -687,7 +705,10 @@ export function buildConceptPrompt(input: ConceptPromptInput): string {
 export function requiredFeatures(input: ConceptPromptInput): string[] {
   const found: string[] = [];
   for (const piece of piecesOf(input)) {
-    const name = FEATURE_NAME[kindOf(piece)];
+    const kind = kindOf(piece);
+    const name = kind === "steps"
+      ? `stone steps (about ${stepCountOf(piece)}, a flight with visible treads and vertical risers)`
+      : FEATURE_NAME[kind];
     if (!found.includes(name)) found.push(name);
   }
   for (const accent of input.timberAccents) {
@@ -712,6 +733,30 @@ export function unrequestedFeatures(input: ConceptPromptInput): string[] {
   };
   const timber = OUTDOOR_ACCENTS.filter((accent) => !input.timberAccents.includes(accent)).map((accent) => timberName[accent]);
   return [...stone, ...timber, "a deck", "furniture, tables, planters, or decor"];
+}
+
+/** Normal parts of an ordered piece. The checker must not call these extras. */
+function supportingAllowances(input: ConceptPromptInput, pieces: PromptPiece[]): string {
+  const lines: string[] = [];
+  if (structureNeedsOwnPad(input, pieces)) {
+    const hosts = [
+      input.timberAccents.includes("gazebo") ? "the gazebo" : "",
+      input.timberAccents.includes("pergola") ? "the pergola" : "",
+      hasKind(pieces, "kitchen") ? "the outdoor kitchen" : "",
+    ].filter(Boolean);
+    lines.push(`a small stone or paver pad, footing, or base directly under ${joinList(hosts)} is part of that structure, not a patio. A separate patio, or paving that hugs the porch steps, is still a failure`);
+  }
+  if (hasKind(pieces, "firepit") && !hasKind(pieces, "patio")) {
+    lines.push("the fire pit's own round pad is part of the fire pit, not a patio");
+  }
+  if (hasKind(pieces, "wall") || hasKind(pieces, "beds")) {
+    const where = [
+      hasKind(pieces, "wall") ? "the retaining wall" : "",
+      hasKind(pieces, "beds") ? "the garden bed" : "",
+    ].filter(Boolean);
+    lines.push(`planting, shrubs, or groundcover in or on top of ${joinList(where)} is expected. A new planting bed that was not ordered is still a failure`);
+  }
+  return lines.join(". ");
 }
 
 export function buildScopeCritiquePrompt(input: ConceptPromptInput): string {
@@ -742,7 +787,8 @@ Return JSON only:
 
   const stepRequested = hasKind(pieces, "steps") || input.timberAccents.includes("timber_steps");
   const stepPlacementNamed = notesSpecifyStepPlacement(input.notes);
-  const required = requiredFeatures(input).filter((item) => !/step/i.test(item));
+  // Keep ordered stone steps in this list. Filtering every "step" also dropped them, so a combined design looked like the steps had not been ordered.
+  const required = requiredFeatures(input).filter((item) => item !== "timber steps");
   // Timber steps are a hard requirement: existing brick or concrete steps in the photo must not satisfy them.
   if (input.timberAccents.includes("timber_steps") && !stepPlacementNamed) {
     required.push("new cedar timber steps with wood treads and risers (existing brick, concrete, or stone steps in the original photo do not count)");
@@ -750,12 +796,17 @@ Return JSON only:
   const sizes = pieces.map((piece) => sizeOf(piece, input, pieces).check).join("; ");
   const flagstone = pieces.some((piece) => isFlagstoneSurface(piece, pieces));
   const flight = orderedStepFlight(input);
+  const allowed = supportingAllowances(input, pieces);
+  const orderedSteps = stepRequested
+    ? " These steps were ordered: do not put them in extraFeatures or say they were not requested. A clearly wrong count, or treads with no vertical risers, belongs in missingFeatures."
+    : "";
 
   const checks = [
     required.length > 0
-      ? `REQUIRED — each must be newly added and clearly visible in image 2: ${required.join("; ")}. List every one that is missing, cut off, or too small to recognise in missingFeatures.`
+      ? `REQUIRED — each of these was ordered and must be newly added and clearly visible in image 2: ${required.join("; ")}. List every one that is missing, cut off, or too small to recognise in missingFeatures. Never report an ordered item as extra or not requested.`
       : "",
-    `NOT REQUESTED — none of these should be newly added: ${joinList(unrequestedFeatures(input), "or")}. Anything already in the original photo does not count. List anything newly added in extraFeatures, including extra paving, gravel, planting, or structures.`,
+    `NOT REQUESTED — none of these should be newly added: ${joinList(unrequestedFeatures(input), "or")}. Anything already in the original photo does not count. List anything else newly added in extraFeatures, including a separate patio, extra paving or gravel, a planting bed that was not ordered, or a structure that was not ordered. Do not list an ordered project${allowed ? ", and do not list a supporting element from ALLOWED" : ""}.`,
+    allowed ? `ALLOWED — ${allowed}.` : "",
     `SIZE — judge real size from doors (about 7 ft tall), windows, fence boards, and chairs (about 2 ft wide). Expected: ${sizes}. Set sizeMatches to false when a piece is less than about half or more than about double its expected size, or covers most of the yard, and name it in sizeNote.`,
     flagstone
       ? "SHAPE — the new flagstone must be irregular, random puzzle-shaped pieces with varied joints. If it reads as square or rectangular tiles, pavers, or a grid, set flagstoneIsTile to true."
@@ -769,11 +820,19 @@ Return JSON only:
       : "",
     stepRequested
       ? (stepPlacementNamed
-        ? `STEPS — the homeowner named where the steps go. They must appear there${flight ? ` as ${flight}` : ""}, not on top of the patio. If missing, list them in missingFeatures. Set stepsOmitted to false.`
-        : `STEPS — steps should appear at a door, deck, porch, stoop, or slope.${flight ? ` Draw ${flight}.` : ""} Only when the photo has none of those may they be left out: then set stepsOmitted to true. If such a spot is visible and the steps are missing, list them in missingFeatures. Steps stacked on top of or in the middle of the patio are a failure: set stepsOnPatio to true.`)
-      : "STEPS were not requested. Set stepsOmitted and stepsOnPatio to false.",
-    input.timberAccents.includes("pergola") ? "A pergola stands on the new stone with an open slatted roof and sky between the rafters." : "",
-    input.timberAccents.includes("gazebo") ? "A gazebo stands on the new stone with a solid roof." : "",
+        ? `STEPS — the homeowner named where the steps go. They must appear there${flight ? ` as ${flight}` : ""}, not on top of the patio.${orderedSteps} If missing, list them in missingFeatures. Set stepsOmitted to false.`
+        : `STEPS — steps should appear at a door, deck, porch, stoop, or slope.${flight ? ` Draw ${flight}.` : ""}${orderedSteps} Only when the photo has none of those may they be left out: then set stepsOmitted to true. If such a spot is visible and the steps are missing, list them in missingFeatures. Steps stacked on top of or in the middle of the patio are a failure: set stepsOnPatio to true.`)
+      : "STEPS were not requested. Set stepsOmitted and stepsOnPatio to false. If new steps appear, list them in extraFeatures.",
+    input.timberAccents.includes("pergola")
+      ? (hasKind(pieces, "patio")
+        ? "A pergola stands on the patio with an open slatted roof and sky between the rafters."
+        : "A pergola stands on a small stone pad or footing with an open slatted roof and sky between the rafters. That pad is part of the pergola, not an extra patio, and must not be listed in extraFeatures.")
+      : "",
+    input.timberAccents.includes("gazebo")
+      ? (hasKind(pieces, "patio")
+        ? "A gazebo stands on the patio with a solid roof."
+        : "A gazebo stands on a small stone pad or footing with a solid roof. That pad is part of the gazebo, not an extra patio, and must not be listed in extraFeatures.")
+      : "",
     input.timberAccents.includes("timber_bench") ? "A timber bench has no new stone plinth or pad of its own." : "",
     `COLOUR — must match: ${colours}. ${colourRule}`,
     "KEEP — the house, fence, trees, sky, and chairs still match the original photo. A tidy green lawn on former bare dirt is expected and is not a failure.",
@@ -783,13 +842,16 @@ Return JSON only:
 Notes from the homeowner: ${input.notes.trim() || "none"}.
 ${checks.join("\n")}
 
-Pass only if nothing required is missing, nothing unrequested was added, and the size, shape, fire pit, path, stray stone, and colour checks all pass.
+Pass only if nothing required is missing, nothing unrequested was added, and the size, shape, fire pit, path, stray stone, and colour checks all pass. An allowed supporting element is not unrequested.
 Return JSON only:
 {"passed":false,"missingFeatures":[],"extraFeatures":[],"sizeMatches":true,"sizeNote":"","flagstoneIsTile":false,"firePitIsMetal":false,"pathEndsAtFence":false,"strayStone":false,"colourMatches":true,"stepsOmitted":false,"stepsOnPatio":false,"critique":"one sentence"}`;
 }
 
 function pathCheck(input: ConceptPromptInput, pieces: PromptPiece[]): string {
-  const stray = "A small stone stub or fragment apart from the listed patio, path, and steps is a failure, including a stub beside the porch steps: set strayStone to true. Otherwise set strayStone to false.";
+  const padNote = structureNeedsOwnPad(input, pieces)
+    ? " A pad or footing directly under a gazebo, pergola, or kitchen is part of that structure, not a stray stub."
+    : "";
+  const stray = `A small stone stub or fragment apart from the listed patio, path, and steps is a failure, including a stub beside the porch steps: set strayStone to true.${padNote} Otherwise set strayStone to false.`;
   if (!hasKind(pieces, "path") && !hasKind(pieces, "patio")) {
     return "There is no pathway. Set pathEndsAtFence to false. Set strayStone to false.";
   }

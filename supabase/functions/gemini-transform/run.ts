@@ -2,6 +2,7 @@ import {
   buildConceptPrompt,
   buildScopeCritiquePrompt,
   firePitShape,
+  kindOf,
   notesAskPathTowardFenceOrGate,
   notesSpecifyPathLayout,
   orderedStepFlight,
@@ -274,7 +275,51 @@ function listOf(value: unknown, prefix: string): string[] {
   return Array.isArray(value) ? value.map((item) => String(item).trim()).filter(Boolean).map((item) => `${prefix}${item}`) : [];
 }
 
-export function readCritique(text: string, allowOmitSteps = false, notes = ""): Critique {
+function orderHas(input: ConceptPromptInput, kind: "steps" | "wall" | "beds" | "patio" | "kitchen"): boolean {
+  return (input.projects ?? []).some((piece) => kindOf(piece) === kind);
+}
+
+function supportPadOrdered(input: ConceptPromptInput): boolean {
+  return !orderHas(input, "patio") && (
+    input.timberAccents.includes("gazebo")
+    || input.timberAccents.includes("pergola")
+    || orderHas(input, "kitchen")
+  );
+}
+
+/** A literal checker calls ordered steps, a footing pad, or wall planting "not requested". Those are not failures. */
+function isExcusedExtra(problem: string, critique: string, input: ConceptPromptInput): boolean {
+  if (/^Missing:/i.test(problem) || /\bmissing\b/i.test(problem)) return false;
+  if (/stray stone stub|fence or boundary|hug|porch step|on top of the patio|no vertical risers|no risers|flat pad|wrong count|tiles in a grid|metal bowl|does not match the selected stone|^Size:/i.test(problem)) return false;
+  if (/step/i.test(problem) && /not requested/i.test(problem) && !/missing|riser|flat pad|wrong count|on the patio/i.test(problem)) {
+    const timberWords = /timber|cedar|wood/i.test(problem);
+    if (timberWords) return input.timberAccents.includes("timber_steps");
+    if (orderHas(input, "steps")) return true;
+  }
+  const wall = orderHas(input, "wall");
+  const beds = orderHas(input, "beds");
+  if ((wall || beds) && /plant|shrub|groundcover|greenery/i.test(problem)) {
+    const newBed = !beds && /\b(garden|planting|flower) beds?\b/i.test(problem) && !/wall|atop|on top/i.test(problem);
+    if (!newBed && (/wall|atop|on top|retaining|bed/i.test(problem) || /^Not requested:\s*(planting|plants|shrubs|groundcover)\b/i.test(problem))) return true;
+  }
+  if (supportPadOrdered(input) && /patio|paved|paving|paver|pad|footing/i.test(problem) && !/hug|porch|stray|stub|separate patio|large patio|entertaining/i.test(problem)) {
+    const located = /gazebo|pergola|kitchen|under|beneath|footing|base/i.test(problem)
+      || /gazebo|pergola|kitchen|under the|pad under|footing|small paver|small pad|base pad/i.test(critique);
+    if (located && !(/hug|porch steps|separate patio|large patio/i.test(critique) && !/under the|pad under|footing/i.test(critique))) return true;
+  }
+  return false;
+}
+
+function scrubFalsePositiveCritique(text: string, input: ConceptPromptInput): string {
+  const sentences = text.split(/(?<=[.?!])\s+/);
+  const kept = sentences.map((sentence) => sentence
+    .split(/\s*,\s*|\s+\band\b\s+/i)
+    .filter((clause) => clause.trim() && !isExcusedExtra(clause.trim(), text, input))
+    .join(", ")).filter((sentence) => sentence.trim());
+  return kept.join(" ").replace(/\s{2,}/g, " ").trim();
+}
+
+export function readCritique(text: string, allowOmitSteps = false, notes = "", input?: ConceptPromptInput): Critique {
   const unreadable: Critique = { passed: false, critique: "The design check could not be read.", problems: ["The design check could not be read."], readable: false };
   const jsonMatch = text.match(/\{[\s\S]*\}/);
   if (!jsonMatch) return unreadable;
@@ -297,7 +342,8 @@ export function readCritique(text: string, allowOmitSteps = false, notes = ""): 
     const pathExcused = flaggedFence && (notesAskPathTowardFenceOrGate(notes) || shedConnection || endsAtGate || (notesWantShed && !missedShed && !critiqueFence));
     const colourMatches = parsed.colourMatches !== false;
     if (flaggedFence && !pathExcused) named.push("The path ends at a fence or boundary with no gate.");
-    if (parsed.strayStone === true) named.push("A stray stone stub or fragment is not part of the requested pieces.");
+    const padUnderStructure = input !== undefined && supportPadOrdered(input) && /pad|footing|under the (gazebo|pergola|kitchen)|base under/i.test(critiqueText) && !/porch|hug|stub beside/i.test(critiqueText);
+    if (parsed.strayStone === true && !padUnderStructure) named.push("A stray stone stub or fragment is not part of the requested pieces.");
     if (!colourMatches) named.push("The stone colour does not match the selected stone.");
     if (parsed.flagstoneIsTile === true) named.push("The flagstone looks like square or rectangular tiles in a grid.");
     if (parsed.sizeMatches === false) {
@@ -325,15 +371,24 @@ export function readCritique(text: string, allowOmitSteps = false, notes = ""): 
     const shedInsteadOfHouse = /\b(shed|outbuilding|side gate|the gate)\b/i.test(critiqueText)
       && /\b(instead of|rather than|not at) the (house|deck|door|porch)\b/i.test(critiqueText)
       && !critiqueFence;
-    const proseFailure = /\b(missing|too (big|small)|extra|stray|stub|fragment|tile|metal|hug)\b/i.test(critiqueText);
-    const passed = (parsed.passed === true && named.length === 0)
-      || (named.length === 0 && !proseFailure && (pathExcused || shedInsteadOfHouse));
+    let kept = named;
+    let scrubbed = critiqueText;
+    if (input) {
+      const order = input;
+      kept = named.filter((item) => !isExcusedExtra(item, critiqueText, order));
+      scrubbed = scrubFalsePositiveCritique(critiqueText, order);
+    }
+    const proseFailure = /\b(missing|too (big|small)|extra|stray|stub|fragment|tile|metal|hug)\b/i.test(scrubbed);
+    const excusedSome = kept.length < named.length || scrubbed.trim() !== critiqueText.trim();
+    const passed = (parsed.passed === true && kept.length === 0 && (named.length === kept.length || !proseFailure))
+      || (kept.length === 0 && !proseFailure && (pathExcused || shedInsteadOfHouse || excusedSome));
     const critique = critiqueText
       || (passed ? "Scoped to the requested area." : "The edit missed the layout, size, shape, or stone colour.");
+    const problemText = scrubbed || critique;
     return {
       passed,
       critique,
-      problems: named.length > 0 ? named : (passed ? [] : [critique]),
+      problems: kept.length > 0 ? kept : (passed ? [] : [problemText]),
       stepsOmitted,
       stepsOnPatio,
       readable: true,
@@ -515,7 +570,7 @@ export async function runTransform(
     // First try, then one retry (after a short pause when the first was refused).
     let response = await criticCall(true);
     if (response?.ok) {
-      const first = readCritique(textOf(await response.json()), allowOmitSteps, promptInput.notes);
+      const first = readCritique(textOf(await response.json()), allowOmitSteps, promptInput.notes, promptInput);
       if (first.readable) return first;
     } else if (response && isRefusalStatus(response.status)) {
       const pause = Math.min(2_000, remaining() - 10_000);
@@ -523,7 +578,7 @@ export async function runTransform(
     }
     response = await criticCall(false);
     if (response?.ok) {
-      const second = readCritique(textOf(await response.json()), allowOmitSteps, promptInput.notes);
+      const second = readCritique(textOf(await response.json()), allowOmitSteps, promptInput.notes, promptInput);
       if (second.readable) return second;
     }
     console.log(JSON.stringify({ event: "design-check-unavailable" }));
