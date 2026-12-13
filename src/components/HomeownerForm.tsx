@@ -5,7 +5,7 @@ import { validContactEmail } from '@/lib/quoteFlow';
 import { commitCustomMeasure } from '@/lib/customSize';
 import {
   Upload, X, Image as ImageIcon, Hammer, Mountain, TreePine, Palette, Ruler,
-  MapPin, ChevronRight, ArrowRight, AlertCircle, Check,
+  MapPin, ChevronRight, ArrowRight, AlertCircle, Check, ShieldCheck,
 } from 'lucide-react';
 import {
   type CraftMode, type StoneJob, type TimberAccent, type StoneType, type ProjectScope,
@@ -177,6 +177,10 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
       <div className="text-center pb-1">
         <h2 className="font-serif text-3xl font-semibold text-stone-50 leading-tight">{indoor ? 'Design your fireplace' : 'Design your backyard'}</h2>
         <p className="mx-auto mt-3 max-w-md text-base leading-relaxed text-stone-200">{indoor ? 'Upload the fireplace wall. A local mason reviews the concept before anyone quotes the work.' : 'Upload the area you want built. A local mason reviews the concept before anyone quotes the work.'}</p>
+        <p className="mx-auto mt-3 flex w-full max-w-md items-start gap-2 rounded-2xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-left text-sm font-medium leading-snug text-amber-100 sm:w-fit sm:items-center">
+          <ShieldCheck size={18} className="mt-0.5 shrink-0 text-amber-400 sm:mt-0" aria-hidden="true" />
+          <span className="text-pretty">Partnered with local Vancouver Island trade companies with over 10 years experience.</span>
+        </p>
       </div>
 
       {genError && (
