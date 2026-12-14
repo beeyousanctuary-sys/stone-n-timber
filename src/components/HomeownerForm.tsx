@@ -1,7 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { designChoiceSummary, saveBriefDraft } from '@/lib/briefDraft';
 import { recordBriefStep } from '@/lib/briefSteps';
+import { finishLaterUrl } from '@/lib/finishLater';
+import { requestFinishLaterEmail } from '@/lib/finishLaterApi';
+import { PUBLISHED_SITE_ORIGIN } from '@/lib/publishedSite';
 import { validContactEmail } from '@/lib/quoteFlow';
+import { currentBriefSource } from '@/lib/recordAdVisit';
 import { commitCustomMeasure } from '@/lib/customSize';
 import {
   Upload, X, Image as ImageIcon, Hammer, Mountain, TreePine, Palette, Ruler,
@@ -220,6 +224,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
         )}
         {photoError && <p className="text-xs text-red-300 leading-relaxed">{photoError}</p>}
         {photoWarning && <p className="text-xs text-amber-200 leading-relaxed">{photoWarning}</p>}
+        <FinishLater />
       </Section>
 
       <Section title="Craft mix" icon={<Hammer size={14} className="text-amber-500" />}>
@@ -728,6 +733,78 @@ const NumberField: React.FC<{ label: string; value: number; min: number; max: nu
         className="mt-1.5 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm"
       />
     </label>
+  );
+};
+
+const FinishLater: React.FC = () => {
+  const [open, setOpen] = useState(false);
+  const [email, setEmail] = useState('');
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+
+  const sendEmail = async () => {
+    if (!validContactEmail(email)) {
+      setNote('Enter a valid email.');
+      return;
+    }
+    setSending(true);
+    setNote(null);
+    const source = currentBriefSource();
+    saveBriefDraft({ name: '', email, summary: 'Asked for a link to finish later.', lastStepKey: 'saved_for_later' });
+    recordBriefStep('saved_for_later');
+    try {
+      await requestFinishLaterEmail({
+        email,
+        utmSource: source.utm_source,
+        utmMedium: source.utm_medium,
+        utmCampaign: source.utm_campaign,
+      });
+      setSent(true);
+      setNote("Sent. Open it when you're home.");
+    } catch (err) {
+      setNote(err instanceof Error ? err.message : "We couldn't send that. Try again.");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const share = async () => {
+    if (!navigator.share) return;
+    try {
+      const source = currentBriefSource();
+      await navigator.share({ title: 'Finish your design', url: finishLaterUrl(PUBLISHED_SITE_ORIGIN, source) });
+      recordBriefStep('saved_for_later');
+    } catch { /* the share sheet was dismissed */ }
+  };
+
+  return (
+    <div data-testid="finish-later" className="space-y-2">
+      {!open && !sent && (
+        <button type="button" onClick={() => setOpen(true)} className="text-left text-sm text-stone-300 underline underline-offset-2 decoration-white/30">
+          Not at home right now? Get a link to finish later.
+        </button>
+      )}
+      {open && !sent && (
+        <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); void sendEmail(); }}>
+          <label className="block text-sm text-stone-300">
+            Email
+            <input value={email} onChange={(event) => setEmail(event.target.value)} type="email" autoComplete="email" inputMode="email" placeholder="Email"
+              className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-base" />
+          </label>
+          <button type="submit" disabled={sending} className="w-full min-h-11 rounded-xl border border-white/15 text-sm font-semibold text-stone-100 disabled:opacity-50">
+            {sending ? 'Sending…' : 'Email me the link'}
+          </button>
+          {canShare && (
+            <button type="button" onClick={() => void share()} className="w-full min-h-11 rounded-xl border border-white/10 text-sm text-stone-300">
+              Send to myself
+            </button>
+          )}
+        </form>
+      )}
+      {note && <p className="text-sm text-stone-300">{note}</p>}
+    </div>
   );
 };
 

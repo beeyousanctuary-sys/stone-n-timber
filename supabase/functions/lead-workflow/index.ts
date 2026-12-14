@@ -5,7 +5,8 @@ import { conceptPath, storageSignUrl } from "./signedPhoto.ts";
 import { parseMasonContact, tradesForClient } from "./contact.ts";
 import { builderContact, publicBuilder } from "./builders.ts";
 import { adSourceWindows } from "./adSources.ts";
-import { appOrigin, escapeHtml, money, sendMail } from "./mail.ts";
+import { cleanFinishUtm, finishLaterLetter, finishLaterUrl } from "./finishLater.ts";
+import { appOrigin, escapeHtml, money, PUBLISHED_SITE_ORIGIN, sendMail } from "./mail.ts";
 import { stripeProvider } from "./payments.ts";
 import {
   carpenterHasQuoted,
@@ -82,6 +83,45 @@ function service() {
   const url = Deno.env.get("SUPABASE_URL") ?? "";
   const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
   return { url, key };
+}
+
+const FINISH_LATER_EMAIL = /^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$/;
+const finishLaterHits = new Map<string, number[]>();
+
+function allowFinishLater(email: string): boolean {
+  const now = Date.now();
+  const key = email.toLowerCase();
+  const recent = (finishLaterHits.get(key) ?? []).filter((at) => now - at < 60 * 60 * 1000);
+  if (recent.length >= 5) {
+    finishLaterHits.set(key, recent);
+    return false;
+  }
+  recent.push(now);
+  finishLaterHits.set(key, recent);
+  return true;
+}
+
+/** Quoted UTC stamp with no fractional seconds, so the filter value has no extra dot. */
+function statsSinceParam(): string {
+  const iso = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
+  return encodeURIComponent(`"${iso}"`);
+}
+
+/** Page past the project's row cap. Newest first, so a short first page still holds the last 7 days. */
+async function restPages(baseQuery: string): Promise<unknown[]> {
+  const page = 1000;
+  const rows: unknown[] = [];
+  let previous = "";
+  for (let offset = 0; offset < 20000; offset += page) {
+    const batch = await rest(`${baseQuery}&limit=${page}&offset=${offset}`);
+    if (!Array.isArray(batch) || batch.length === 0) break;
+    const marker = JSON.stringify(batch[0]);
+    if (offset > 0 && marker === previous) break;
+    previous = marker;
+    rows.push(...batch);
+    if (batch.length < page) break;
+  }
+  return rows;
 }
 
 async function rest(path: string, init: RequestInit = {}) {
@@ -427,18 +467,43 @@ Deno.serve(async (req: Request) => {
       return json({ builders });
     }
 
+    if (action === "finishLater") {
+      const email = String(body.email ?? "").trim();
+      if (!FINISH_LATER_EMAIL.test(email) || email.length > 200) return json({ error: "Enter a valid email." }, 400);
+      if (!allowFinishLater(email)) return json({ error: "Try again in a little while." }, 429);
+      const url = finishLaterUrl(PUBLISHED_SITE_ORIGIN, {
+        utm_source: cleanFinishUtm(body.utmSource),
+        utm_medium: cleanFinishUtm(body.utmMedium),
+        utm_campaign: cleanFinishUtm(body.utmCampaign),
+      });
+      const letter = finishLaterLetter(url);
+      const mailed = await sendMail({
+        to: [email],
+        subject: letter.subject,
+        html: letter.html,
+        text: letter.text,
+        from: letter.from,
+        replyTo: letter.replyTo,
+      });
+      if (!mailed.sent) return json({ error: "We couldn't send that email. Try again." }, 502);
+      return json({ sent: true });
+    }
+
     if (action === "adminAdSources") {
       const user = await caller(req);
       if (!isAdmin(user)) return json({ error: "Sign in as an admin to review leads." }, 401);
-      const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-      const stamp = encodeURIComponent(since);
+      const stamp = statsSinceParam();
       const [visits, leads, steps] = await Promise.all([
-        rest(`ad_visits?select=event,utm_source,utm_campaign,created_at&created_at=gte.${stamp}&order=created_at.desc&limit=10000`),
-        rest(`leads?select=utm_source,utm_campaign,created_at&created_at=gte.${stamp}&order=created_at.desc&limit=10000`),
-        rest(`brief_steps?select=session_id,source,campaign,step_key,step_index,created_at&created_at=gte.${stamp}&order=created_at.desc&limit=10000`).catch(() => []),
+        restPages(`ad_visits?select=event,utm_source,utm_campaign,created_at&created_at=gte.${stamp}&order=created_at.desc,id.desc`),
+        restPages(`leads?select=utm_source,utm_campaign,created_at&created_at=gte.${stamp}&order=created_at.desc,id.desc`),
+        restPages(`brief_steps?select=session_id,source,campaign,step_key,step_index,created_at&created_at=gte.${stamp}&order=created_at.desc,id.desc`).catch(() => []),
       ]);
+      const visitRows = Array.isArray(visits) ? visits : [];
+      const leadRows = Array.isArray(leads) ? leads : [];
       return json({
-        windows: adSourceWindows(Array.isArray(visits) ? visits : [], Array.isArray(leads) ? leads : []),
+        visits: visitRows,
+        leads: leadRows,
+        windows: adSourceWindows(visitRows, leadRows),
         steps: Array.isArray(steps) ? steps : [],
       });
     }

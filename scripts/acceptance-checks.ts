@@ -25,6 +25,9 @@ import { commitCustomMeasure } from '../src/lib/customSize.ts';
 import { conceptPath, storageSignUrl } from '../supabase/functions/lead-workflow/signedPhoto.ts';
 import { anonymousSessionId, landingPath, rememberAdSource, shouldRecordLanding, sourceFromLanding, type AttributionStore } from '../src/lib/adSource.ts';
 import { summarizeAdSources } from '../supabase/functions/lead-workflow/adSources.ts';
+import { inStatsWindow, isIgnoredStatSource, isPreviewTraffic, parseUtcTimestamp } from '../src/lib/statsWindow.ts';
+import { cookieMarksInternal, pathMarksInternal, searchMarksInternal } from '../src/lib/internalVisitor.ts';
+import { FINISH_LATER_REPLY, finishLaterLetter, finishLaterUrl } from '../src/lib/finishLater.ts';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -1623,6 +1626,37 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
     7,
   );
   if (hidden.length !== 0) throw new Error('source test must stay out of the sources table');
+  const shortOffset = new Date(now - 2 * day).toISOString().replace('.000Z', '.123456+00');
+  if (!inStatsWindow(shortOffset, now, 7)) throw new Error('a 2 day old postgres timestamp must fall inside 7 days');
+  const recent = summarizeAdSources(
+    [{ event: 'visit', utm_source: 'craigslist', utm_campaign: 'spring', created_at: shortOffset }],
+    [],
+    now,
+    7,
+  );
+  if (recent[0]?.visits !== 1) throw new Error('a postgres short-offset timestamp from 2 days ago must count in the 7 day window');
+  const previewVisit = summarizeAdSources(
+    [{ event: 'visit', utm_source: 'bolt.new', utm_campaign: null, created_at: new Date(now - day).toISOString() }],
+    [],
+    now,
+    7,
+  );
+  if (previewVisit.length !== 0) throw new Error('bolt.new must stay out of the sources table');
+  const placeholder = summarizeAdSources(
+    [{ event: 'visit', utm_source: 'source', utm_campaign: 'campaign', created_at: new Date(now - day).toISOString() }],
+    [],
+    now,
+    30,
+  );
+  if (placeholder.length !== 0) throw new Error('the source/campaign placeholder must stay out of the sources table');
+  if (isIgnoredStatSource('stoneandtimbermarketplace.bolt.host', null)) throw new Error('the published bolt.host must still count');
+  if (!isPreviewTraffic('localhost', '') || !isPreviewTraffic('stoneandtimbermarketplace.bolt.host', 'https://bolt.new/')) {
+    throw new Error('preview hosts must be detected from the page or the referrer');
+  }
+  if (isPreviewTraffic('stoneandtimbermarketplace.bolt.host', '')) throw new Error('the published host is not preview traffic');
+  if (parseUtcTimestamp('2026-12-10 18:30:00.123456+00') !== Date.parse('2026-12-10T18:30:00.123Z')) {
+    throw new Error('a spaced postgres timestamp must parse as UTC');
+  }
   console.log('ad source checks: 30 day first touch, referrer fallback, 7/30 day totals OK');
 }
 {
@@ -1649,5 +1683,34 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
   const filtered = summarizeBriefDropoff(rows, now, 30, 'devtest');
   if (month.find((row) => row.key === 'photo')?.reached !== 3) throw new Error('a 30 day window must include every source');
   if (filtered.find((row) => row.key === 'photo')?.reached !== 2) throw new Error('source filter leaked another source');
+  const laterRows = [
+    ...rows,
+    { session_id: 'd', source: 'devtest', campaign: null, step_key: 'saved_for_later', step_index: 5, created_at: new Date(now - day).toISOString() },
+    { session_id: 'e', source: 'bolt.new', campaign: null, step_key: 'photo', step_index: 0, created_at: new Date(now - day).toISOString() },
+    { session_id: 'f', source: 'source', campaign: 'campaign', step_key: 'photo', step_index: 0, created_at: new Date(now - day).toISOString() },
+  ];
+  const withLater = summarizeBriefDropoff(laterRows, now, 7, 'devtest');
+  if (withLater.find((row) => row.key === 'photo')?.stopped !== 0) throw new Error('finish later must not become the step after photo');
+  if (withLater.find((row) => row.key === 'saved_for_later')?.reached !== 1) throw new Error('finish later must count on its own');
+  const allWeek = summarizeBriefDropoff(laterRows, now, 7, null);
+  if (allWeek.find((row) => row.key === 'photo')?.reached !== 2) throw new Error('bolt.new and the placeholder must stay out of photo reach');
   console.log('brief step drop-off checks OK');
+}
+{
+  if (!searchMarksInternal('?internal=1') || searchMarksInternal('?internal=0')) throw new Error('internal query flag drifted');
+  if (!pathMarksInternal('/admin') || !pathMarksInternal('/admin/sources') || pathMarksInternal('/')) throw new Error('admin path must flag the browser');
+  if (!cookieMarksInternal('theme=dark; st_internal=1') || cookieMarksInternal('st_internal=0')) throw new Error('internal cookie drifted');
+  const link = finishLaterUrl('https://stoneandtimbermarketplace.bolt.host', { utm_source: 'craigslist', utm_medium: 'post', utm_campaign: 'spring' });
+  if (link !== 'https://stoneandtimbermarketplace.bolt.host/?utm_source=craigslist&utm_medium=post&utm_campaign=spring') {
+    throw new Error(`finish-later link drifted: ${link}`);
+  }
+  const letter = finishLaterLetter(link);
+  const blob = `${letter.subject}\n${letter.text}\n${letter.html}\n${letter.from}`;
+  if (letter.replyTo !== FINISH_LATER_REPLY || letter.replyTo !== 'stoneandtimbermarketplace@gmail.com') throw new Error('finish-later reply address drifted');
+  if (!letter.from.includes('stoneandtimbermarketplace@gmail.com')) throw new Error('finish-later from address drifted');
+  if (/brian/i.test(blob)) throw new Error('finish-later mail must not name Brian');
+  if (!letter.text.includes(link) || !letter.html.includes('utm_source=craigslist') || !letter.html.includes('utm_campaign=spring')) {
+    throw new Error('finish-later mail must include the link');
+  }
+  console.log('internal flag and finish-later mail checks OK');
 }
