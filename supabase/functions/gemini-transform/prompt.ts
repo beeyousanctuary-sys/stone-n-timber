@@ -239,6 +239,25 @@ function stepCountOf(piece: PromptPiece): number {
   return Math.max(2, Math.round((piece.sqft || 0) / 8));
 }
 
+/** "About N" was drawn as N-1. Name the tread count and the two counts beside it. */
+function flightWords(count: number, stone: boolean): string {
+  const name = stone ? "stone steps" : "steps";
+  const low = Math.max(0, count - 1);
+  return `exactly ${count} ${name} (${count} horizontal treads and ${count} vertical risers, not a flat pad). Count the treads: ${low} or ${count + 1} is wrong`;
+}
+
+/** The tread count the order asked for, stone steps first, then timber steps. */
+export function expectedStepCount(input: Pick<ConceptPromptInput, "projects" | "timberAccents" | "timberStepCount" | "timberSizes">): number | null {
+  const step = (input.projects ?? []).find((piece) => kindOf(piece) === "steps");
+  if (step) return stepCountOf(step);
+  if (input.timberAccents.includes("timber_steps")) {
+    const sized = input.timberSizes?.timber_steps?.count;
+    const count = sized && sized > 0 ? Math.round(sized) : Math.round(input.timberStepCount || 0);
+    return count > 0 ? count : null;
+  }
+  return null;
+}
+
 /** Size words for the image prompt and the matching expectation for the checker. */
 function sizeOf(piece: PromptPiece, input: ConceptPromptInput, pieces: PromptPiece[]): { prompt: string; check: string } {
   const sqft = Math.max(1, Math.round(piece.sqft || 0));
@@ -268,8 +287,8 @@ function sizeOf(piece: PromptPiece, input: ConceptPromptInput, pieces: PromptPie
     case "steps": {
       const count = stepCountOf(piece);
       return {
-        prompt: `a short flight of about ${count} steps, about 4 feet wide`,
-        check: `about ${count} steps, 4 ft wide, with treads and risers`,
+        prompt: `about 4 feet wide, with ${flightWords(count, true)}`,
+        check: `exactly ${count} steps, 4 ft wide, with treads and risers`,
       };
     }
     case "firepit": {
@@ -355,8 +374,12 @@ function accentLines(input: ConceptPromptInput): string {
         : `about ${input.privacyScreenLf} feet long and about 6 feet tall`;
       lines.push(`A freestanding cedar privacy screen, ${phrase}, in ${wood}: horizontal cedar slats between posts, standing upright beside the new stone and fully inside the frame so it is easy to see. It is new, separate from the existing fence, which stays as it is.`);
     } else if (accent === "timber_steps") {
-      const count = size?.count || input.timberStepCount;
-      lines.push(`A short run of cedar steps, approximately ${count} steps, in ${wood}, with visible treads and risers, ${STEP_SPOT}, connecting to the stone. Never on top of or in the middle of the patio. Existing steps in the photo do not count: still draw this new run of cedar, for example down from the patio edge to the lawn or beside the door. Leave them out only when the photo has no door, deck, porch, stoop, or slope at all. Not a grand staircase.`);
+      const count = Math.round(size?.count || input.timberStepCount || 0);
+      const low = Math.max(0, count - 1);
+      const exact = count > 0
+        ? ` Draw exactly ${count} horizontal treads and ${count} vertical risers. Count the treads: ${low} or ${count + 1} is wrong.`
+        : "";
+      lines.push(`A short run of cedar steps, approximately ${count} steps, in ${wood}, with visible treads and risers, ${STEP_SPOT}, connecting to the stone.${exact} Never on top of or in the middle of the patio. Existing steps in the photo do not count: still draw this new run of cedar, for example down from the patio edge to the lawn or beside the door. Leave them out only when the photo has no door, deck, porch, stoop, or slope at all. Not a grand staircase.`);
     } else if (accent === "timber_bench") {
       const named = size?.lengthFt ? `cedar bench, approximately ${size.lengthFt} feet long` : "bench";
       lines.push(`A ${named} in ${wood}, facing ${benchFaces(piecesOf(input))}. It sits on the listed patio, or on the existing ground when there is no patio. No stone plinth, knee wall, or paved pad under or around it.`);
@@ -410,14 +433,10 @@ export function notesAskPathTowardFenceOrGate(notes: string | undefined | null):
 
 /** The flight the order asked for, so a redraw does not collapse it to a different count. */
 export function orderedStepFlight(input: Pick<ConceptPromptInput, "projects" | "timberAccents" | "timberStepCount" | "timberSizes">): string | null {
-  const step = (input.projects ?? []).find((piece) => kindOf(piece) === "steps");
-  if (step) return `about ${stepCountOf(step)} stone steps, a flight with visible treads and vertical risers, not a flat pad`;
-  if (input.timberAccents.includes("timber_steps")) {
-    const sized = input.timberSizes?.timber_steps?.count;
-    const count = sized && sized > 0 ? Math.round(sized) : Math.round(input.timberStepCount || 0);
-    if (count > 0) return `about ${count} steps, a flight with visible treads and vertical risers, not a flat pad`;
-  }
-  return null;
+  const count = expectedStepCount(input);
+  if (count == null) return null;
+  const stone = (input.projects ?? []).some((piece) => kindOf(piece) === "steps");
+  return flightWords(count, stone);
 }
 
 function pathRule(input: ConceptPromptInput, pieces: PromptPiece[]): string {
@@ -433,10 +452,16 @@ function pathRule(input: ConceptPromptInput, pieces: PromptPiece[]): string {
 
 function stepRule(notes: string, pieces: PromptPiece[]): string {
   const step = pieces.find((piece) => kindOf(piece) === "steps");
-  const flight = `about ${step ? stepCountOf(step) : 3} stone steps, a flight with visible treads and vertical risers, not a flat pad`;
+  const flight = flightWords(step ? stepCountOf(step) : 3, true);
   return notesSpecifyStepPlacement(notes)
     ? `STEPS: Follow the homeowner notes for where the steps go. Draw ${flight}. Never stack them on top of or in the middle of the patio.`
-    : `STEPS: Draw ${flight}, ${STEP_SPOT}, meeting the edge of the paving. Never on top of or in the middle of the patio. Leave them out only when the photo has no door, deck, porch, stoop, or slope at all; they stay in the estimate.`;
+    : `STEPS: Draw ${flight}. Place them ${STEP_SPOT}, meeting the edge of the paving. Never on top of or in the middle of the patio. Leave them out only when the photo has no door, deck, porch, stoop, or slope at all; they stay in the estimate.`;
+}
+
+function stepCountLock(pieces: PromptPiece[]): string {
+  const step = pieces.find((piece) => kindOf(piece) === "steps");
+  if (!step) return "";
+  return `STEP COUNT: ${flightWords(stepCountOf(step), true)}.`;
 }
 
 function layoutRules(input: ConceptPromptInput, pieces: PromptPiece[]): string {
@@ -603,15 +628,22 @@ function buildIndoorConceptPrompt(input: ConceptPromptInput): string {
     shelves ? "Add a pair of floating timber shelves beside the fireplace." : "",
     nooks ? "Add small built-in wood nooks in the stone." : "",
   ].filter(Boolean).join(" ");
+  // Shelves and nooks are still timber when no mantel was selected. The stone-only line is only for a fireplace with none of them.
   const timber = mantel
     ? `TIMBER: Add one timber mantel, ${mantelWords}, in ${wood}, on the existing fireplace. ${extras || "Do not add other timber."}`
-    : "TIMBER: Do not add a mantel, shelf, or any other timber. This fireplace is stone only.";
+    : extras
+      ? `TIMBER: Do not add a mantel. ${extras} Make them clearly visible. Do not add any other timber.`
+      : "TIMBER: Do not add a mantel, shelf, or any other timber. This fireplace is stone only.";
   const buildOut = input.existingFire === false
     ? "There is no fireplace yet. Place the new stone where the fireplace will be built, and keep the camera unchanged."
     : "Keep the firebox opening where it already is.";
   const notes = input.notes.trim()
     ? `HOMEOWNER NOTES — follow these where they fit the fireplace: ${input.notes.trim()}`
     : "HOMEOWNER NOTES: none.";
+  const orderedWood = [mantel ? "mantel" : "", shelves ? "shelves" : "", nooks ? "nooks" : ""].filter(Boolean);
+  const finish = shelves || nooks
+    ? `Stone should show real joints. The ${orderedWood.join(" and ")} should show wood grain. The result must look like work a mason could quote.`
+    : "Stone should show real joints. Any mantel should show wood grain. The result must look like work a mason could quote.";
   return [
     "Edit this exact photograph of an indoor fireplace. Produce a photorealistic design of the same camera view. Do not create a new room.",
     "",
@@ -627,7 +659,7 @@ function buildIndoorConceptPrompt(input: ConceptPromptInput): string {
     `BUDGET: This scope is estimated at ${dollars(input.estimateLow)} to ${dollars(input.estimateHigh)} CAD installed. Do not add a new fireplace, a chimney, or extra stone beyond the area named here.`,
     notes,
     "",
-    "Stone should show real joints. Any mantel should show wood grain. The result must look like work a mason could quote.",
+    finish,
   ].join("\n");
 }
 
@@ -691,7 +723,7 @@ export function buildConceptPrompt(input: ConceptPromptInput): string {
     "",
     accentBlock,
     "",
-    layoutRepeat(input, pieces),
+    [layoutRepeat(input, pieces), stepCountLock(pieces)].filter(Boolean).join("\n"),
     input.extraMaterials?.trim() ? `MATERIALS: ${input.extraMaterials.trim()}` : "",
     notes,
     "",
@@ -706,8 +738,9 @@ export function requiredFeatures(input: ConceptPromptInput): string[] {
   const found: string[] = [];
   for (const piece of piecesOf(input)) {
     const kind = kindOf(piece);
+    const count = stepCountOf(piece);
     const name = kind === "steps"
-      ? `stone steps (about ${stepCountOf(piece)}, a flight with visible treads and vertical risers)`
+      ? `stone steps (exactly ${count} horizontal treads and ${count} vertical risers)`
       : FEATURE_NAME[kind];
     if (!found.includes(name)) found.push(name);
   }
@@ -759,19 +792,39 @@ function supportingAllowances(input: ConceptPromptInput, pieces: PromptPiece[]):
   return lines.join(". ");
 }
 
+function indoorTimberCheck(input: ConceptPromptInput): string {
+  const mantel = input.craftMode === "harmony" && input.timberAccents.includes("timber_mantel");
+  const shelves = input.timberAccents.includes("timber_shelves");
+  const nooks = input.timberAccents.includes("timber_nooks");
+  const required: string[] = [];
+  if (mantel) required.push("a timber mantel on the fireplace");
+  if (shelves) required.push("a pair of floating timber shelves beside the fireplace");
+  if (nooks) required.push("small built-in wood nooks in the stone");
+  if (required.length === 0) {
+    return "No mantel or other timber should be added. If a mantel, shelf, nook, or other timber appears, set passed to false and list it in extraFeatures.";
+  }
+  const forbidden: string[] = [];
+  if (!mantel) forbidden.push("a mantel");
+  if (!shelves) forbidden.push("floating shelves");
+  if (!nooks) forbidden.push("built-in nooks");
+  const forbid = forbidden.length > 0
+    ? `Do not add ${forbidden.join(" or ")}. If one of those was added, set passed to false and list it in extraFeatures.`
+    : "Do not add any other timber.";
+  return `REQUIRED TIMBER — each of these was ordered and must be clearly visible: ${required.join("; ")}. If any ordered timber feature is missing, set passed to false and list that feature in missingAccents. Do not describe an ordered timber feature as extra or not requested. ${forbid}`;
+}
+
 export function buildScopeCritiquePrompt(input: ConceptPromptInput): string {
   if (input.setting === "indoor") {
     const pieces = piecesOf(input);
-    const mantel = input.craftMode === "harmony" && input.timberAccents.includes("timber_mantel");
     const areas = pieces.map((piece) => `${piece.label} about ${Math.round(piece.sqft)} sq ft in ${piece.stoneLabel}`).join(", ");
     return `You are checking an indoor fireplace concept against the original photo.
 The concept was supposed to reface only the existing fireplace, same size and position: ${areas}.
-${mantel ? "A timber mantel must be visible on that fireplace." : "No mantel or other timber should be added."}
+${indoorTimberCheck(input)}
 The room, furniture, floors, walls, lighting, and camera should still match the original photo.
-Pass only if the fireplace stone matches that area and colour, and the mantel rule above is met.
-Fail if the fireplace moved or grew into a new wall, if the room, furniture, floors, walls, lighting, or camera changed, if grass, plants, or outdoor paving appeared, or if the stone colour is clearly wrong.
+Pass only if the fireplace stone matches that area and colour, and the timber rule above is met.
+Fail if the fireplace moved or grew into a new wall, if the room, furniture, floors, walls, lighting, or camera changed, if grass, plants, or outdoor paving appeared, if the stone colour is clearly wrong, or if ordered timber is missing or unordered timber was added.
 Return JSON only:
-{"passed":true,"critique":"one sentence","missingAccents":[]}`;
+{"passed":false,"critique":"one sentence","missingAccents":[],"extraFeatures":[]}`;
   }
   const pieces = resolvedPieces(input);
   const look = paletteLook(input.palette);
@@ -797,8 +850,9 @@ Return JSON only:
   const flagstone = pieces.some((piece) => isFlagstoneSurface(piece, pieces));
   const flight = orderedStepFlight(input);
   const allowed = supportingAllowances(input, pieces);
+  const treadCount = expectedStepCount(input);
   const orderedSteps = stepRequested
-    ? " These steps were ordered: do not put them in extraFeatures or say they were not requested. A clearly wrong count, or treads with no vertical risers, belongs in missingFeatures."
+    ? ` These steps were ordered: do not put them in extraFeatures or say they were not requested. A clearly wrong count, or treads with no vertical risers, belongs in missingFeatures.${treadCount ? ` Count the horizontal treads and set treadCount to that integer. Exactly ${treadCount} treads were ordered, so ${Math.max(0, treadCount - 1)} or ${treadCount + 1} is a failure.` : " Set treadCount to null when no new flight was drawn."}`
     : "";
 
   const checks = [
@@ -822,7 +876,7 @@ Return JSON only:
       ? (stepPlacementNamed
         ? `STEPS — the homeowner named where the steps go. They must appear there${flight ? ` as ${flight}` : ""}, not on top of the patio.${orderedSteps} If missing, list them in missingFeatures. Set stepsOmitted to false.`
         : `STEPS — steps should appear at a door, deck, porch, stoop, or slope.${flight ? ` Draw ${flight}.` : ""}${orderedSteps} Only when the photo has none of those may they be left out: then set stepsOmitted to true. If such a spot is visible and the steps are missing, list them in missingFeatures. Steps stacked on top of or in the middle of the patio are a failure: set stepsOnPatio to true.`)
-      : "STEPS were not requested. Set stepsOmitted and stepsOnPatio to false. If new steps appear, list them in extraFeatures.",
+      : "STEPS were not requested. Set stepsOmitted and stepsOnPatio to false. Set treadCount to null. If new steps appear, list them in extraFeatures.",
     input.timberAccents.includes("pergola")
       ? (hasKind(pieces, "patio")
         ? "A pergola stands on the patio with an open slatted roof and sky between the rafters."
@@ -844,7 +898,7 @@ ${checks.join("\n")}
 
 Pass only if nothing required is missing, nothing unrequested was added, and the size, shape, fire pit, path, stray stone, and colour checks all pass. An allowed supporting element is not unrequested.
 Return JSON only:
-{"passed":false,"missingFeatures":[],"extraFeatures":[],"sizeMatches":true,"sizeNote":"","flagstoneIsTile":false,"firePitIsMetal":false,"pathEndsAtFence":false,"strayStone":false,"colourMatches":true,"stepsOmitted":false,"stepsOnPatio":false,"critique":"one sentence"}`;
+{"passed":false,"missingFeatures":[],"extraFeatures":[],"sizeMatches":true,"sizeNote":"","flagstoneIsTile":false,"firePitIsMetal":false,"pathEndsAtFence":false,"strayStone":false,"colourMatches":true,"stepsOmitted":false,"stepsOnPatio":false,"treadCount":null,"critique":"one sentence"}`;
 }
 
 function pathCheck(input: ConceptPromptInput, pieces: PromptPiece[]): string {
