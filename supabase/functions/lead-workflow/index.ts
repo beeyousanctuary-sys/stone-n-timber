@@ -31,6 +31,11 @@ const json = (body: unknown, status = 200) =>
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 
+function clientLabel(value: unknown): string {
+  const name = String(value ?? "").trim();
+  return name || "Homeowner";
+}
+
 const MANUAL_EMAIL_NOTE = "Email not sent automatically - copy the link and send it yourself";
 
 const NEXT: Record<string, string[]> = {
@@ -253,7 +258,7 @@ async function present(lead: Record<string, unknown>, audience: "admin" | "quote
   const base = {
     id: lead.id,
     status: lead.status,
-    name: audience === "quote" || audience === "carpenter" ? "" : lead.name,
+    name: audience === "quote" || audience === "carpenter" ? "" : clientLabel(lead.name),
     location: lead.location ?? "",
     summary: summaryOf(lead),
     beforeUrl: before,
@@ -312,14 +317,14 @@ async function present(lead: Record<string, unknown>, audience: "admin" | "quote
   if (audience === "connect") {
     return {
       ...base,
-      name: String(lead.name ?? ""),
+      name: clientLabel(lead.name),
       clientEmail: String(lead.email ?? ""),
       clientPhone: String(lead.phone ?? ""),
       ...tradesForClient(true, lead),
     };
   }
   if (audience === "carpenter") {
-    const first = String(lead.name ?? "").trim().split(/\s+/)[0] || "Client";
+    const first = String(lead.name ?? "").trim().split(/\s+/)[0] || "Homeowner";
     return {
       ...base,
       name: first,
@@ -345,7 +350,7 @@ async function present(lead: Record<string, unknown>, audience: "admin" | "quote
     };
   }
   if (audience === "quote") {
-    const first = String(lead.name ?? "").trim().split(/\s+/)[0] || "Client";
+    const first = String(lead.name ?? "").trim().split(/\s+/)[0] || "Homeowner";
     return {
       ...base,
       ...tradesForClient(true, lead),
@@ -459,7 +464,7 @@ Deno.serve(async (req: Request) => {
           const timberLink = leadHasTimber(row) && row.mason_covers_timber !== true;
           return {
             id: row.id,
-            name: row.name,
+            name: clientLabel(row.name),
             status: row.status,
             jobs: Array.isArray(row.jobs) ? row.jobs.map((job: unknown) => labelForJob(String(job))).join(", ") : "",
             quoteUrl: `${origin}/quote/${row.quote_token}`,
@@ -604,7 +609,7 @@ Deno.serve(async (req: Request) => {
         });
         await sendMail({
           to: [adminEmail],
-          subject: `Masonry bid received for ${lead.name}`,
+          subject: `Masonry bid received for ${clientLabel(lead.name)}`,
           html: `<h2>A mason priced the stone only</h2>
             <p>Stone ${escapeHtml(money(stone))}.${builderLine} Copy the carpenter quote link from the admin page. The client does not see a price until you approve the full package.</p>
             <p><a href="${adminLink}">Review in admin</a></p>`,
@@ -626,7 +631,7 @@ Deno.serve(async (req: Request) => {
       });
       await sendMail({
         to: [adminEmail],
-        subject: `Quote sent for ${lead.name}`,
+        subject: `Quote sent for ${clientLabel(lead.name)}`,
         html: `<h2>A mason sent a quote</h2>
           <p>Quoted price ${escapeHtml(money(total))}.${builderLine} Project total ${escapeHtml(money(total + fees.depositCents))}. Project deposit ${escapeHtml(money(fees.depositCents))}. Open the admin page to copy the client project link.</p>
           <p><a href="${adminLink}">Review in admin</a></p>`,
@@ -675,7 +680,7 @@ Deno.serve(async (req: Request) => {
       }
       await sendMail({
         to: [adminEmail],
-        subject: `Carpenter bid received for ${lead.name}`,
+        subject: `Carpenter bid received for ${clientLabel(lead.name)}`,
         html: `<h2>A carpenter priced the timber</h2>
           <p>Timber ${escapeHtml(money(timber))}. The client does not see a price until you approve the full package.</p>
           <p><a href="${origin}/admin/leads/${lead.id}">Review in admin</a></p>`,

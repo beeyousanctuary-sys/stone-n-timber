@@ -148,7 +148,8 @@ Deno.serve(async (req: Request) => {
     const beforeImageBase64 = String(body.beforeImageBase64 ?? "");
     const conceptImageBase64 = String(body.conceptImageBase64 ?? "");
 
-    if (name.length < 2) return json({ error: "Please enter your full name." }, 400);
+    if (name.length > 120) return json({ error: "Please shorten your name to 120 characters." }, 400);
+    const shownName = name || "Homeowner";
     if (!/^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$/.test(email)) {
       return json({ error: "Please enter a valid email address." }, 400);
     }
@@ -307,7 +308,7 @@ Deno.serve(async (req: Request) => {
       <h2>New Stone &amp; Timber lead</h2>
       <p>A homeowner submitted a design brief. The original space photo is the reference — keep it with the file.</p>
       <ul>
-        <li><strong>Name:</strong> ${escapeHtml(name)}</li>
+        <li><strong>Name:</strong> ${escapeHtml(shownName)}</li>
         <li><strong>Email:</strong> ${escapeHtml(email)}</li>
         <li><strong>Phone:</strong> ${escapeHtml(phone || "Not provided (optional until deposit)")}</li>
         <li><strong>Location:</strong> ${escapeHtml(locationLine)}</li>
@@ -347,7 +348,7 @@ Deno.serve(async (req: Request) => {
             from: Deno.env.get("MAIL_FROM") || "Stone & Timber <onboarding@resend.dev>",
             to: [notifyEmail],
             reply_to: Deno.env.get("MAIL_REPLY_TO") || email,
-            subject: `New lead: ${name} — ${jobs.map((job) => labelForJob(job)).join(", ") || "project"} (${location || "Island"})`,
+            subject: `New lead: ${shownName} — ${jobs.map((job) => labelForJob(job)).join(", ") || "project"} (${location || "Island"})`,
             html,
           }),
         });

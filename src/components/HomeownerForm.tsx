@@ -94,6 +94,7 @@ export interface HomeownerFormProps {
   setMantelStyle: (style: MantelStyle) => void;
   onGenerate: () => void;
   canGenerate: boolean;
+  missingForDesign: string | null;
   genError: string | null;
   sharedVisit: boolean;
 }
@@ -108,7 +109,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
     location, setLocation, locations, clientName, setClientName, clientEmail, setClientEmail, phone, setPhone,
     photo, setPhoto, photoError, photoWarning, fitNote, onKeepSelections, onFitToBudget, fileInputRef, handlePhotoSelect, handleDrop, notes, setNotes, ceiling, setCeiling, stoneStyle, setStoneStyle, hearthKind, setHearthKind,
     firebox, setFirebox, existingFire, setExistingFire, mantelStyle, setMantelStyle,
-    onGenerate, canGenerate, genError, sharedVisit,
+    onGenerate, canGenerate, missingForDesign, genError, sharedVisit,
   } = props;
   const [showStones, setShowStones] = useState(false);
   const veneerMixed = projects.some((project) => project.job === 'house_veneer') && projects.length > 1;
@@ -427,7 +428,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
             </select>
             <ChevronRight size={14} className="absolute right-3 top-1/2 -translate-y-1/2 rotate-90 text-stone-500 pointer-events-none" />
           </div>
-          <input value={clientName} onChange={(e) => setClientName(e.target.value)} onBlur={() => saveBriefDraft({ name: clientName, email: clientEmail, summary: draftSummary, lastStepKey: 'send' })} placeholder="Your full name" autoComplete="name"
+          <input value={clientName} onChange={(e) => setClientName(e.target.value)} onBlur={() => saveBriefDraft({ name: clientName, email: clientEmail, summary: draftSummary, lastStepKey: 'send' })} placeholder="Your name (optional)" autoComplete="name"
             className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
           <input value={clientEmail} onChange={(e) => setClientEmail(e.target.value)} onBlur={() => saveBriefDraft({ name: clientName, email: clientEmail, summary: draftSummary, lastStepKey: 'send' })} type="email" autoComplete="email" placeholder="Email"
             className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
@@ -461,11 +462,15 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
           className={`w-full min-h-12 py-4 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 shadow-lg ${canGenerate ? 'bg-amber-600 text-white hover:bg-amber-500 shadow-amber-600/20' : 'bg-[#21252D] text-stone-500 border border-white/5'}`}>
           See my design <ArrowRight size={16} />
         </button>
+        {missingForDesign && (
+          <p data-testid="design-missing" className="mt-3 text-center text-sm font-medium leading-relaxed text-stone-100">
+            {missingForDesign}
+          </p>
+        )}
         <p data-testid="render-tip" className="mt-3 text-[11px] text-stone-500 leading-relaxed">
           Complex designs can be harder for our renderer to get right. If your image doesn&apos;t look right, try one feature at a time. You can still send your brief as it is, and your builder will work out the details with you. Need help or can&apos;t quite get the design you want? Email{' '}
           <a href={`mailto:${RENDER_TIP_EMAIL}`} className="text-amber-300 underline underline-offset-2">{RENDER_TIP_EMAIL}</a> and we&apos;ll prepare a custom concept for you.
         </p>
-        {!canGenerate && <p className="text-center text-[11px] text-stone-500 mt-2">Add a clear photo, a project, and your name and email.</p>}
       </div>
     </>
   );

@@ -16,6 +16,7 @@ import { builderEstimate } from '../src/lib/builders.ts';
 import { clientCanSeeQuote as edgeCanSeeQuote } from '../supabase/functions/lead-workflow/clientQuote.ts';
 import { clientBidHeadline as edgeBidHeadline, clientPackage as edgePackage, scrubTradePayload, timberItems, packageReady } from '../supabase/functions/lead-workflow/bids.ts';
 import { impliedDepositAmount } from '../src/lib/quoteFlow.ts';
+import { clientDisplayName, designReadinessMessage, isContactReady } from '../src/lib/validation.ts';
 import { canTransition, clientCanSeeQuote, clientBidHeadline, clientPackage, depositForQuote, checkoutOffer, leadStatusLabel, masonCanQuote, quoteClosedMessage, quoteRequestHeading, authRedirect, absoluteAppLink, isAdminEmail, parseAllowlist, PARTNER_TERMS, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL, validContactEmail, validPhone, impliedDepositCopy, INITIAL_DEPOSIT_LINE, balanceHeading, PREPARING_QUOTE, PROJECT_DEPOSIT_NAME, PROJECT_DEPOSIT_LINE, TRADES_TEAM_HEADING, TRADES_TEAM_NOTE, DIRECT_PAY_NOTE, MASONRY_WAITING, CARPENTER_WAITING, BIDS_PREPARING } from '../src/lib/quoteFlow.ts';
 import { planClientMail, preparingLetter, priceReadyLetter, reminderLetter, bookedLetter, depositCentsFromQuote } from '../supabase/functions/lead-workflow/clientMail.ts';
 import { parseMasonContact, tradesForClient, validContactEmail as edgeEmail, validPhone as edgePhone } from '../supabase/functions/lead-workflow/contact.ts';
@@ -710,6 +711,10 @@ if (shown.tradesCompany !== 'Harbour Stone Co.' || shown.tradesEmail !== 'jobs@h
 const notice = adminConnectMail({ origin: 'https://example.com', token: 'connect-token', clientName: 'Alex Morgan' });
 if (!notice.html.includes('https://example.com/connect/connect-token') || /\/project\//.test(notice.html)) {
   throw new Error('the admin deposit email must carry the mason connected link and not the client project link');
+}
+const blankNotice = adminConnectMail({ origin: 'https://example.com', token: 'connect-token', clientName: '   ' });
+if (!blankNotice.subject.endsWith('for Homeowner') || !blankNotice.html.includes('Homeowner has paid')) {
+  throw new Error('a blank client name should read Homeowner in the deposit email');
 }
 if (adminRecipients('BeeyouSanctuary@gmail.com, other@example.com', 'fallback@example.com').join(',') !== 'beeyousanctuary@gmail.com,other@example.com') {
   throw new Error('deposit mail should go to ADMIN_EMAILS');
@@ -1650,4 +1655,55 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
   if (month.find((row) => row.key === 'photo')?.reached !== 3) throw new Error('a 30 day window must include every source');
   if (filtered.find((row) => row.key === 'photo')?.reached !== 2) throw new Error('source filter leaked another source');
   console.log('brief step drop-off checks OK');
+}
+
+{
+  if (!isContactReady('ada@example.com') || isContactReady('') || isContactReady('ada@') || isContactReady('not-an-email')) {
+    throw new Error('seeing a design requires only a valid email');
+  }
+  if (clientDisplayName('') !== 'Homeowner' || clientDisplayName('   ') !== 'Homeowner' || clientDisplayName(null) !== 'Homeowner' || clientDisplayName('Ada Morgan') !== 'Ada Morgan') {
+    throw new Error('a blank name should display as Homeowner');
+  }
+  const missingEmail = designReadinessMessage({ hasPhoto: true, hasProject: true, needsTimberAccent: false, email: '', planFits: true });
+  if (missingEmail !== 'To see your design, add: your email.') throw new Error(`missing email hint: ${missingEmail}`);
+  const invalidEmail = designReadinessMessage({ hasPhoto: true, hasProject: true, needsTimberAccent: false, email: 'ada@', planFits: true });
+  if (invalidEmail !== 'To see your design, add: a valid email.') throw new Error(`invalid email hint: ${invalidEmail}`);
+  const blocked = designReadinessMessage({ hasPhoto: false, hasProject: false, needsTimberAccent: true, email: 'ada@', planFits: false });
+  if (blocked !== 'To see your design, add: a photo, a project, a timber accent, a valid email, a design within the approved price.') {
+    throw new Error(`missing list drifted: ${blocked}`);
+  }
+  const ready = designReadinessMessage({ hasPhoto: true, hasProject: true, needsTimberAccent: false, email: 'ada@example.com', planFits: true });
+  if (ready !== null) throw new Error('a ready design should hide the hint');
+  const form = readFileSync(join(repoRoot, 'src/components/HomeownerForm.tsx'), 'utf8');
+  const app = readFileSync(join(repoRoot, 'src/components/StoneAndTimberApp.tsx'), 'utf8');
+  if (form.includes('Add a clear photo, a project, and your name and email.') || form.includes('Your full name')) {
+    throw new Error('the old name requirement is still on the form');
+  }
+  if (!form.includes('Your name (optional)') || !form.includes('data-testid="design-missing"') || !form.includes('{missingForDesign}')) {
+    throw new Error('the form must label the name as optional and list what is still missing');
+  }
+  if (app.includes('Your full name') || app.includes('Please enter your name and a valid email') || app.includes('Enter your name and a valid email')) {
+    throw new Error('the confirm step still requires a name');
+  }
+  if (!app.includes('missingForDesign === null') || !app.includes('Your name (optional)')) {
+    throw new Error('the design button must follow the missing list, and the confirm name stays optional');
+  }
+  const submitLead = readFileSync(join(repoRoot, 'supabase/functions/submit-lead/index.ts'), 'utf8');
+  if (submitLead.includes('Please enter your full name') || !submitLead.includes('name.length > 120') || !submitLead.includes('const shownName = name || "Homeowner"')) {
+    throw new Error('submit-lead must accept a blank name and still cap the length');
+  }
+  if (!submitLead.includes('p_name: name')) throw new Error('the stored lead name must stay the typed value, including blank');
+  const workflow = readFileSync(join(repoRoot, 'supabase/functions/lead-workflow/index.ts'), 'utf8');
+  if (!workflow.includes('function clientLabel') || workflow.includes('|| "Client"') || !workflow.includes('clientLabel(lead.name)') || !workflow.includes('clientLabel(row.name)')) {
+    throw new Error('lead-workflow must show Homeowner when a lead has no name');
+  }
+  const nameMigration = readFileSync(join(repoRoot, 'supabase/migrations/20261214222025_optional_lead_name.sql'), 'utf8');
+  if (!/char_length\(btrim\(name\)\) <= 120/.test(nameMigration) || /char_length\(v_name\) < 2/.test(nameMigration) || !/char_length\(v_name\) > 120/.test(nameMigration)) {
+    throw new Error('the lead name constraint must allow a blank name and still reject a name over 120 characters');
+  }
+  const drafts = readFileSync(join(repoRoot, 'supabase/migrations/20261211042100_brief_drafts.sql'), 'utf8');
+  if (!/name is null or char_length\(name\) between 1 and 120/.test(drafts) || !drafts.includes("nullif(btrim(coalesce(p_name, '')), '')")) {
+    throw new Error('unfinished briefs must still store a blank name as null');
+  }
+  console.log('optional name checks: email only, missing list, Homeowner display, blank name stored OK');
 }

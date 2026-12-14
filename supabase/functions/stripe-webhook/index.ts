@@ -156,7 +156,7 @@ Deno.serve(async (req: Request) => {
     origin,
     token: String(updated.mason_connect_token ?? ""),
     carpenterToken: separate ? String(updated.carpenter_connect_token ?? "") : "",
-    clientName: String(updated.name ?? "the client"),
+    clientName: String(updated.name ?? ""),
   });
   await sendMail(admins, notice.subject, notice.html);
   return new Response("ok");
