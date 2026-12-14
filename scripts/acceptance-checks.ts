@@ -1542,6 +1542,24 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
   for (const gone of ['INITIAL_DEPOSIT_LINE', 'PROJECT_DEPOSIT_LINE', 'BUILDER_CONFIRMS_PRICE']) {
     if (concept.includes(gone)) throw new Error(`the results estimate card still stacks ${gone}`);
   }
+  const rangeNote = 'This range is wide on purpose. It covers everything from standard stone to premium stone and finishes, and your exact price is confirmed at the free site visit.';
+  const pricingForRange = readFileSync(join(repoRoot, 'src/lib/pricing.ts'), 'utf8');
+  if (!pricingForRange.includes(`export const ESTIMATE_RANGE_NOTE =\n  '${rangeNote}';`)) {
+    throw new Error('the range note must explain the wide estimate and the free site visit');
+  }
+  if (pricingForRange.includes('The final quote is confirmed at a site visit')) {
+    throw new Error('the estimate disclaimer must not repeat the site-visit price confirmation');
+  }
+  const headingAt = concept.indexOf('{formatRange(estimate.low, estimate.high)}');
+  const noteAt = concept.indexOf('{ESTIMATE_RANGE_NOTE}');
+  const disclaimerAt = concept.indexOf('{ESTIMATE_DISCLAIMER}');
+  if (headingAt < 0 || noteAt < headingAt || disclaimerAt < noteAt) {
+    throw new Error('the range note must sit directly under the estimate, ahead of the longer disclaimer');
+  }
+  const submittedCard = appSource2.slice(appSource2.indexOf('const SubmittedStatusCard'), appSource2.indexOf('const BeforeAfterSlider'));
+  if (!submittedCard.includes('lead.estimate?.low ? ESTIMATE_RANGE_NOTE : BUILDER_CONFIRMS_PRICE')) {
+    throw new Error('the submitted summary must use the range note under a low–high estimate');
+  }
   if (concept.includes('impliedDepositAmount')) throw new Error('the results estimate card must not show the deposit line');
   if (impliedDepositAmount(12_000, 20_000) !== 'Deposit to secure your spot (6%) $720 – $1,200') throw new Error('results deposit label');
   if ((appSource2.match(/Request a verified trades bid/g) ?? []).length !== 1) throw new Error('the gold heading above the send button must be removed, the button stays');
