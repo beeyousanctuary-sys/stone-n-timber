@@ -1,6 +1,7 @@
 import {
   buildConceptPrompt,
   buildScopeCritiquePrompt,
+  expectedStepCount,
   firePitShape,
   kindOf,
   notesAskPathTowardFenceOrGate,
@@ -264,6 +265,24 @@ function correctionFor(problems: string[], input?: ConceptPromptInput): string {
   } else if (has(/step/i)) {
     lines.push(`CORRECTIVE STEPS: Draw ${flightWords} at the most logical door, deck, porch, stoop, or slope. Never on top of the patio.`);
   }
+  if (input?.setting === "indoor" && has(/shelf|nook|mantel|timber/i)) {
+    const shelves = input.timberAccents.includes("timber_shelves");
+    const nooks = input.timberAccents.includes("timber_nooks");
+    const mantel = input.craftMode === "harmony" && input.timberAccents.includes("timber_mantel");
+    if (shelves || nooks || mantel) {
+      const draw = [
+        mantel ? "one timber mantel on the fireplace" : "",
+        shelves ? "a pair of floating timber shelves beside the fireplace" : "",
+        nooks ? "small built-in wood nooks in the stone" : "",
+      ].filter(Boolean);
+      const leave = [
+        mantel ? "" : "Do not add a mantel.",
+        shelves ? "" : "Do not add shelves.",
+        nooks ? "" : "Do not add nooks.",
+      ].filter(Boolean).join(" ");
+      lines.push(`CORRECTIVE TIMBER: Draw ${draw.join(" and ")}. ${leave}`.trim());
+    }
+  }
   if (has(/veneer|façade|facade|whole house/i)) {
     lines.push("CORRECTIVE VENEER: Remove stone from the rest of the house. Keep thin veneer only on the named section. Leave the windows, doors, roof, and the other siding as in the original photo.");
   }
@@ -367,6 +386,16 @@ export function readCritique(text: string, allowOmitSteps = false, notes = "", i
     if (!allowOmitSteps && stepsOmitted) {
       if (!named.some(stepMissing)) named.push("Missing: stone steps");
       stepsOmitted = false;
+    }
+    if (input) {
+      const expected = expectedStepCount(input);
+      const seen = typeof parsed.treadCount === "number" && Number.isFinite(parsed.treadCount)
+        ? Math.round(parsed.treadCount)
+        : null;
+      const leftOut = allowOmitSteps && !stepsOnPatio && parsed.stepsOmitted === true;
+      if (expected != null && seen != null && seen !== expected && !(leftOut && seen === 0)) {
+        named.push(`Wrong count: ${seen} treads were drawn and ${expected} were ordered.`);
+      }
     }
     const shedInsteadOfHouse = /\b(shed|outbuilding|side gate|the gate)\b/i.test(critiqueText)
       && /\b(instead of|rather than|not at) the (house|deck|door|porch)\b/i.test(critiqueText)
