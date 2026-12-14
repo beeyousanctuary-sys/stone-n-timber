@@ -3,7 +3,9 @@ import { BrandLogo } from '@/components/BrandLogo';
 import { EmailSignIn } from '@/components/EmailSignIn';
 import { summarizeBriefDropoff, type BriefStepRow } from '@/lib/briefSteps';
 import { isAdminEmail } from '@/lib/quoteFlow';
+import { isIgnoredStatSource } from '@/lib/statsWindow';
 import { supabase } from '@/lib/supabase';
+import { adSourceWindows, type AdLeadRow, type AdVisitRow } from '../../supabase/functions/lead-workflow/adSources';
 import { quoteWorkflow } from '@/services/quoteApi';
 
 interface SourceRow {
@@ -25,9 +27,37 @@ function percent(value: number | null): string {
   return `${Math.round(value * 100)}%`;
 }
 
+function visitLabel(count: number): string {
+  return `${count} ${count === 1 ? 'visit' : 'visits'}`;
+}
+
+function postgresStamp(ms: number): string {
+  return new Date(ms).toISOString().replace('.000Z', '.123456+00');
+}
+
+/** Dev-only rows so the 7-day window can be checked without the live admin session. */
+function samplePayload(now: number): { visits: AdVisitRow[]; leads: AdLeadRow[]; steps: BriefStepRow[] } {
+  const day = 24 * 60 * 60 * 1000;
+  return {
+    visits: [
+      { event: 'visit', utm_source: 'sample-data', utm_campaign: 'screenshot', created_at: postgresStamp(now - 2 * day) },
+      { event: 'visit', utm_source: 'sample-data', utm_campaign: 'screenshot', created_at: postgresStamp(now - 20 * day) },
+      { event: 'visit', utm_source: 'bolt.new', utm_campaign: null, created_at: postgresStamp(now - day) },
+      { event: 'visit', utm_source: 'source', utm_campaign: 'campaign', created_at: postgresStamp(now - day) },
+    ],
+    leads: [],
+    steps: [
+      { session_id: 'sample-1', source: 'sample-data', campaign: 'screenshot', step_key: 'photo', step_index: 0, created_at: postgresStamp(now - 2 * day) },
+      { session_id: 'sample-1', source: 'sample-data', campaign: 'screenshot', step_key: 'saved_for_later', step_index: 5, created_at: postgresStamp(now - 2 * day) },
+      { session_id: 'sample-bolt', source: 'bolt.new', campaign: null, step_key: 'photo', step_index: 0, created_at: postgresStamp(now - day) },
+    ],
+  };
+}
+
 export const AdminSourcesPage: React.FC<{ email: string | null; role: string | null; authChecking: boolean }> = ({ email, role, authChecking }) => {
   const allow = import.meta.env.VITE_ADMIN_EMAILS ?? '';
-  const admin = isAdminEmail(email, allow, role);
+  const preview = import.meta.env.DEV && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('preview') === 'sources';
+  const admin = preview || isAdminEmail(email, allow, role);
   const [windows, setWindows] = useState<SourceWindow[]>([]);
   const [steps, setSteps] = useState<BriefStepRow[]>([]);
   const [days, setDays] = useState(7);
@@ -36,16 +66,24 @@ export const AdminSourcesPage: React.FC<{ email: string | null; role: string | n
 
   useEffect(() => {
     if (!admin) return;
-    void quoteWorkflow<{ windows: SourceWindow[]; steps?: BriefStepRow[] }>('adminAdSources', {}, true)
+    if (preview) {
+      const sample = samplePayload(Date.now());
+      setWindows(adSourceWindows(sample.visits, sample.leads));
+      setSteps(sample.steps);
+      return;
+    }
+    void quoteWorkflow<{ windows?: SourceWindow[]; visits?: AdVisitRow[]; leads?: AdLeadRow[]; steps?: BriefStepRow[] }>('adminAdSources', {}, true)
       .then((payload) => {
-        setWindows(payload.windows ?? []);
+        const visits = Array.isArray(payload.visits) ? payload.visits : null;
+        setWindows(visits ? adSourceWindows(visits, payload.leads ?? []) : payload.windows ?? []);
         setSteps(payload.steps ?? []);
       })
       .catch((err) => setMessage(err instanceof Error ? err.message : 'Could not load sources.'));
-  }, [admin]);
+  }, [admin, preview]);
 
-  const rows = (windows.find((window) => window.days === days)?.rows ?? []).filter((row) => row.source !== 'test');
-  const visibleSteps = steps.filter((row) => (row.source || 'direct').trim().toLowerCase() !== 'test');
+  const rows = (windows.find((window) => window.days === days)?.rows ?? []).filter((row) => !isIgnoredStatSource(row.source, row.campaign));
+  const visibleSteps = steps.filter((row) => !isIgnoredStatSource(row.source, row.campaign));
+  const totalVisits = rows.reduce((sum, row) => sum + row.visits, 0);
   const dropoff = summarizeBriefDropoff(visibleSteps, Date.now(), days, source);
   const sources = ['all', ...new Set(visibleSteps.map((row) => (row.source || 'direct').trim().toLowerCase()))];
 
@@ -55,7 +93,8 @@ export const AdminSourcesPage: React.FC<{ email: string | null; role: string | n
         <div className="flex justify-center"><BrandLogo centered /></div>
       </header>
       <main className="max-w-3xl mx-auto px-4 pt-6 space-y-5">
-        {authChecking && <p className="text-sm text-stone-200">Signing you in…</p>}
+        {preview && <p className="text-sm text-amber-200">Sample data, not live counts.</p>}
+        {authChecking && !preview && <p className="text-sm text-stone-200">Signing you in…</p>}
         {!authChecking && email && !admin && (
           <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-3">
             <h2 className="font-serif text-xl font-bold">This email isn't an admin</h2>
@@ -87,6 +126,7 @@ export const AdminSourcesPage: React.FC<{ email: string | null; role: string | n
                 </button>
               ))}
             </div>
+            {!message && <p className="text-base text-stone-100" data-testid="visit-total">{visitLabel(totalVisits)}</p>}
             {message && <p className="text-sm text-stone-300">{message}</p>}
             {rows.length === 0 && !message && <p className="text-base text-stone-300">No visits in this window.</p>}
             {rows.length > 0 && (

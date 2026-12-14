@@ -10,12 +10,14 @@ export async function sendMail(input: {
   to: string[];
   subject: string;
   html: string;
+  text?: string;
+  from?: string;
   replyTo?: string;
 }): Promise<{ sent: boolean; error?: string }> {
   try {
     const key = Deno.env.get("RESEND_API_KEY");
     if (!key) return { sent: false, error: "RESEND_API_KEY is not set" };
-    const from = Deno.env.get("MAIL_FROM") || "Stone & Timber <onboarding@resend.dev>";
+    const from = input.from || Deno.env.get("MAIL_FROM") || "Stone & Timber <onboarding@resend.dev>";
     const replyTo = input.replyTo || Deno.env.get("MAIL_REPLY_TO") || "stoneandtimbermarketplace@gmail.com";
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -29,6 +31,7 @@ export async function sendMail(input: {
         reply_to: replyTo || undefined,
         subject: input.subject,
         html: input.html,
+        ...(input.text ? { text: input.text } : {}),
       }),
     });
     if (!res.ok) {

@@ -1,5 +1,5 @@
 import { anonymousSessionId, type AttributionStore } from '@/lib/adSource';
-import { isInternalVisitor } from '@/lib/internalVisitor';
+import { shouldSkipTracking } from '@/lib/internalVisitor';
 import { currentBriefSource } from '@/lib/recordAdVisit';
 import {
   comfortBudgetLabel, jobTypeLabel, paletteLabel, projectTypeLabel,
@@ -72,7 +72,7 @@ async function callDraft(name: string, args: Record<string, unknown>): Promise<v
 }
 
 export function saveBriefDraft(input: { name: string; email: string; summary: string; lastStepKey: string }): void {
-  if (isInternalVisitor() || !validContactEmail(input.email)) return;
+  if (shouldSkipTracking() || !validContactEmail(input.email)) return;
   const source = currentBriefSource();
   void callDraft('save_brief_draft', {
     p_session_id: anonymousSessionId(sessionStore()),
@@ -86,7 +86,7 @@ export function saveBriefDraft(input: { name: string; email: string; summary: st
 }
 
 export function touchBriefDraftStep(stepKey: string): void {
-  if (isInternalVisitor()) return;
+  if (shouldSkipTracking()) return;
   void callDraft('touch_brief_draft_step', {
     p_session_id: anonymousSessionId(sessionStore()),
     p_step_key: stepKey,
@@ -94,7 +94,7 @@ export function touchBriefDraftStep(stepKey: string): void {
 }
 
 export function markBriefDraftSubmitted(): void {
-  if (isInternalVisitor()) return;
+  if (shouldSkipTracking()) return;
   void callDraft('mark_brief_draft_submitted', {
     p_session_id: anonymousSessionId(sessionStore()),
   });

@@ -78,8 +78,10 @@ const notedCheck = critic({ notes: 'Run the path to the back fence.', projects: 
 if (!/Accept that route exactly/.test(notedCheck) || !/when the notes asked for it/.test(notedCheck)) fail('the checker must accept a fence ending the notes asked for');
 if (!notesSpecifyPathLayout('Replace the existing path') || !notesSpecifyPathLayout('Run it to the shed.') || notesSpecifyPathLayout('') || notesSpecifyPathLayout('I like the colour of the stone') || notesSpecifyPathLayout('Make the pathway colour warmer')) fail('path notes should catch a route and ignore colour-only notes');
 const stepsMedium = prompt({ projects: [piece('stone_steps', 'stone steps', 'm'), piece('patio', 'stone patio', 'm')] });
-if (!/a short flight of about 5 steps/.test(stepsMedium)) fail('the ordered step line must stay at 5');
-if (!/STEPS: Draw about 5 stone steps, a flight with visible treads and vertical risers, not a flat pad/.test(stepsMedium)) fail('the STEPS rule must match the ordered count');
+if (!/exactly 5 stone steps \(5 horizontal treads and 5 vertical risers/.test(stepsMedium)) fail('the ordered step line must stay at 5');
+if (!/STEPS: Draw exactly 5 stone steps \(5 horizontal treads and 5 vertical risers, not a flat pad\)\. Count the treads: 4 or 6 is wrong/.test(stepsMedium)) fail('the STEPS rule must match the ordered count');
+if (!/STEP COUNT: exactly 5 stone steps/.test(stepsMedium)) fail('the step count must be repeated after the layout');
+if (/about 5 stone steps|a short flight of about 5/.test(stepsMedium)) fail('the step count must not be softened with about');
 if (/Draw 2 to 3/.test(stepsMedium)) fail('the STEPS rule must not keep a fixed count of 2 to 3');
 
 // 4. Fire pit is stone, one default shape.
@@ -181,9 +183,9 @@ const r4Order: ConceptPromptInput = {
 const r3Check = critic(r3Order);
 const r3Required = r3Check.split('\n').find((line) => line.startsWith('REQUIRED')) ?? '';
 const r3Unrequested = r3Check.split('\n').find((line) => line.startsWith('NOT REQUESTED')) ?? '';
-if (!/stone steps \(about 5/.test(r3Required) || !/retaining wall/.test(r3Required) || !/cedar privacy screen/.test(r3Required)) fail('the checker must list every ordered piece, including the steps');
+if (!/stone steps \(exactly 5 horizontal treads/.test(r3Required) || !/retaining wall/.test(r3Required) || !/cedar privacy screen/.test(r3Required)) fail('the checker must list every ordered piece, including the steps');
 if (/\bstone steps\b/.test(r3Unrequested) || /STEPS were not requested/.test(r3Check)) fail('ordered stone steps must not be described as unrequested');
-if (!/about 5 steps, 4 ft wide, with treads and risers/.test(r3Check) || !/wrong count/.test(r3Check) || !/no vertical risers/.test(r3Check)) fail('the checker must fail a wrong step count or a flight with no risers');
+if (!/exactly 5 steps, 4 ft wide, with treads and risers/.test(r3Check) || !/wrong count/.test(r3Check) || !/no vertical risers/.test(r3Check) || !/4 or 6 is a failure/.test(r3Check)) fail('the checker must fail a wrong step count or a flight with no risers');
 if (!/planting, shrubs, or groundcover in or on top of the retaining wall/.test(r3Check)) fail('planting on a requested wall must be allowed');
 const r4Check = critic(r4Order);
 const r4Required = r4Check.split('\n').find((line) => line.startsWith('REQUIRED')) ?? '';
@@ -199,7 +201,7 @@ const mappedR3 = promptInputFromBody({
     { job: 'retaining_wall', band: 'm', sqft: 60, lengthFt: 20, heightFt: 3, stone: 'BC Basalt Wall Rock' },
   ],
 });
-if (mappedR3.projects?.length !== 2 || !buildScopeCritiquePrompt(mappedR3).includes('stone steps (about 5')) fail('a multi-project body must keep every selected project for the checker');
+if (mappedR3.projects?.length !== 2 || !buildScopeCritiquePrompt(mappedR3).includes('stone steps (exactly 5')) fail('a multi-project body must keep every selected project for the checker');
 const benchOnly = prompt({ craftMode: 'harmony', timberAccents: ['timber_bench'], projects: [piece('patio', 'stone patio', 'm')] });
 if (/Benches face the fire pit/.test(benchOnly) || /facing the fire pit/.test(benchOnly)) fail('a bench with no fire pit must not be told to face a fire pit');
 if (!/Benches face the view/.test(benchOnly) || !/facing the view/.test(benchOnly)) fail('a bench with no fire pit should face the view');
@@ -223,6 +225,12 @@ const missingSteps = readCritique('{"passed":false,"missingFeatures":["stone ste
 if (missingSteps.passed) fail('missing ordered steps must fail');
 const noRisers = readCritique('{"passed":false,"missingFeatures":["only 2 steps, no risers"],"critique":"The steps are a flat pad with no risers."}', false, '', r3Order);
 if (noRisers.passed) fail('steps with the wrong count or no risers must fail');
+const fourTreads = readCritique('{"passed":true,"treadCount":4,"critique":"The flight has four treads."}', false, '', r3Order);
+if (fourTreads.passed || !fourTreads.problems.some((item) => /Wrong count: 4 treads/.test(item))) fail('a reported tread count of 4 must fail a 5-step order');
+const fiveTreads = readCritique('{"passed":true,"treadCount":5,"critique":"Five treads with risers."}', false, '', r3Order);
+if (!fiveTreads.passed) fail('a reported tread count of 5 must pass');
+const omittedTreads = readCritique('{"passed":true,"stepsOmitted":true,"treadCount":0,"critique":"No place for steps."}', true, '', r3Order);
+if (!omittedTreads.passed) fail('omitted steps with no treads must still pass');
 const timberExtra = readCritique('{"passed":false,"extraFeatures":["timber steps"],"critique":"Timber steps were not requested."}', false, '', r3Order);
 if (timberExtra.passed) fail('unrequested timber steps must still fail when stone steps were ordered');
 const newBed = readCritique('{"passed":false,"extraFeatures":["a planting bed"],"critique":"A new planting bed was added."}', false, '', r3Order);
@@ -315,7 +323,7 @@ const wait = async (ms: number) => { waits.push(ms); };
   }));
   const result = await runTransform(r3Body, 'test-key', gem.impl, wait);
   const criticText = gem.calls.find((call) => call.kind === 'critic')?.text ?? '';
-  if (!/stone steps \(about 5/.test(criticText) || !/cedar privacy screen/.test(criticText)) fail('the live checker prompt must include every ordered project');
+  if (!/stone steps \(exactly 5/.test(criticText) || !/cedar privacy screen/.test(criticText) || !/treadCount/.test(criticText)) fail('the live checker prompt must include every ordered project and the step count');
   if (result.body.roughConcept !== false || result.body.verification?.passed !== true || result.body.verification?.retries !== 0) fail('a correct steps, wall, and screen render must not be marked rough');
 }
 {
@@ -346,5 +354,64 @@ const wait = async (ms: number) => { waits.push(ms); };
 }
 
 if (criticTokenBudget < 4096) fail(`the checker needs room to think before its JSON, got maxOutputTokens ${criticTokenBudget}`);
+
+const indoorFire = { label: 'fireplace reface', sqft: 115, stoneLabel: 'Slate Ledger Veneer', colour: '' };
+const shelvesOnly = {
+  setting: 'indoor' as const,
+  craftMode: 'harmony' as const,
+  timberAccents: ['timber_shelves'],
+  coverage: 'full',
+  ceiling: '9',
+  indoorStyle: 'stacked',
+  hearthKind: 'none',
+  projects: [indoorFire],
+};
+const nooksOnly = { ...shelvesOnly, timberAccents: ['timber_nooks'] };
+const shelvesPrompt = prompt(shelvesOnly);
+const nooksPrompt = prompt(nooksOnly);
+if (!/TIMBER: Do not add a mantel\. Add a pair of floating timber shelves beside the fireplace\. Make them clearly visible\./.test(shelvesPrompt)) fail('shelves without a mantel must still be drawn');
+if (/This fireplace is stone only|Add one timber mantel/.test(shelvesPrompt)) fail('shelves alone must not drop the timber or add a mantel');
+if (!/TIMBER: Do not add a mantel\. Add small built-in wood nooks in the stone\. Make them clearly visible\./.test(nooksPrompt)) fail('nooks without a mantel must still be drawn');
+if (/This fireplace is stone only|Add one timber mantel/.test(nooksPrompt)) fail('nooks alone must not drop the timber or add a mantel');
+const mantelAndShelves = prompt({ ...shelvesOnly, timberAccents: ['timber_mantel', 'timber_shelves'] });
+if (!/Add one timber mantel/.test(mantelAndShelves) || !/floating timber shelves beside the fireplace/.test(mantelAndShelves)) fail('a mantel and shelves must both be drawn');
+const shelvesCheck = critic(shelvesOnly);
+const nooksCheck = critic(nooksOnly);
+if (!/floating timber shelves beside the fireplace/.test(shelvesCheck) || !/missingAccents/.test(shelvesCheck) || /No mantel or other timber should be added/.test(shelvesCheck)) fail('the checker must require shelves and must not waive them');
+if (!/built-in wood nooks in the stone/.test(nooksCheck) || /No mantel or other timber should be added/.test(nooksCheck)) fail('the checker must require nooks and must not waive them');
+if (!/Do not add a mantel/.test(shelvesCheck)) fail('the checker must still forbid a mantel when only shelves were ordered');
+const missingShelves = readCritique('{"passed":true,"missingAccents":["floating timber shelves"],"critique":"The stone is there."}', false, '', { ...base, ...shelvesOnly });
+if (missingShelves.passed) fail('missing ordered shelves must fail');
+{
+  const r7Body = {
+    originalImageBase64: 'data:image/jpeg;base64,/9j/abc',
+    setting: 'indoor',
+    craftMode: 'harmony',
+    selectedJobs: ['indoor_fireplace', 'timber_shelves'],
+    timberAccents: ['timber_shelves'],
+    coverage: 'full',
+    ceiling: '9',
+    indoorStyle: 'stacked',
+    hearthKind: 'none',
+    palette: 'cool',
+    projects: [{ job: 'indoor_fireplace', band: 'l', sqft: 115, stone: 'Slate Ledger Veneer' }],
+  };
+  const gem = fakeGemini(imageReply, (n) => criticReply(n === 1
+    ? { passed: false, missingAccents: ['floating timber shelves'], critique: 'The shelves are missing.' }
+    : { passed: true, missingAccents: [] }));
+  const result = await runTransform(r7Body, 'test-key', gem.impl, wait);
+  const imageCalls = gem.calls.filter((call) => call.kind === 'image');
+  const first = imageCalls[0]?.text ?? '';
+  const redraw = imageCalls[1]?.text ?? '';
+  const criticText = gem.calls.find((call) => call.kind === 'critic')?.text ?? '';
+  if (/This fireplace is stone only/.test(first) || !/Add a pair of floating timber shelves beside the fireplace/.test(first)) fail('the shelves order must ask for the shelves');
+  if (/No mantel or other timber should be added/.test(criticText) || !/floating timber shelves/.test(criticText)) fail('the shelves checker must require the shelves');
+  if (!/CORRECTIVE TIMBER: Draw a pair of floating timber shelves/.test(redraw) || !/Do not add a mantel/.test(redraw)) fail('a missing shelf must be redrawn without a mantel');
+  if (result.body.verification?.retries !== 1 || result.body.roughConcept !== false) fail('missing shelves must be redrawn and can then pass');
+  const r8 = fakeGemini(imageReply, () => criticReply({ passed: true, missingAccents: [] }));
+  await runTransform({ ...r7Body, selectedJobs: ['indoor_fireplace', 'timber_nooks'], timberAccents: ['timber_nooks'] }, 'test-key', r8.impl, wait);
+  const nookPrompt = r8.calls.find((call) => call.kind === 'image')?.text ?? '';
+  if (/This fireplace is stone only/.test(nookPrompt) || !/Add small built-in wood nooks in the stone/.test(nookPrompt)) fail('the nooks order must ask for the nooks');
+}
 
 console.log(`render-prompt-checks: sizes, shape, path, fire pit, checker, veneer, wall colour, kitchen, busy/timeout/unchecked OK (combo prompt ${combo.length} chars)`);

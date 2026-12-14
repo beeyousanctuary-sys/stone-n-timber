@@ -67,6 +67,7 @@ import {
   formatRange,
   ESTIMATE_DISCLAIMER,
   ESTIMATE_DISCLAIMER_INDOOR,
+  ESTIMATE_RANGE_NOTE,
   LAWN_ILLUSTRATION_NOTE,
   INDOOR_SCOPE_NOTE,
   INDOOR_CLEARANCE_NOTE,
@@ -1379,6 +1380,7 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
           <span className="text-[10px] bg-amber-500/15 text-amber-200 font-bold uppercase tracking-wider px-2.5 py-1 rounded-full">Estimate</span>
         </div>
         <h3 className="font-serif text-2xl font-bold text-amber-300">{formatRange(estimate.low, estimate.high)}</h3>
+        <p className="text-xs text-stone-400 leading-relaxed">{ESTIMATE_RANGE_NOTE}</p>
         {projects.some((project) => project.job === 'outdoor_kitchen') && <p className="text-xs text-stone-300 leading-relaxed">{KITCHEN_INSERTS_NOTE}</p>}
         {customReview && <HigherCostNote />}
         {overBudget && <p className="text-[11px] text-amber-200 leading-relaxed">This estimate is above your {comfortBudgetLabel(comfortBudget)} budget. Everything you chose is still in your design.</p>}
@@ -1505,7 +1507,7 @@ const SubmittedStatusCard: React.FC<{ lead: Lead; onAccept: () => void; onNewPro
       ))}
       <SpecRow label="Stone" value={lead.stoneStyle} />
       <SpecRow label="Estimate" value={lead.estimate?.low ? formatRange(lead.estimate.low, lead.estimate.high) : budgetTierLabel(lead.budget)} />
-      <p className="text-[11px] text-stone-500 leading-relaxed">{BUILDER_CONFIRMS_PRICE}</p>
+      <p className="text-[11px] text-stone-500 leading-relaxed">{lead.estimate?.low ? ESTIMATE_RANGE_NOTE : BUILDER_CONFIRMS_PRICE}</p>
       {lead.needsCustomReview && <HigherCostNote />}
       {lead.stepsOmitted && <p className="text-xs text-amber-200 leading-relaxed">{STEPS_OMITTED_TRADES_NOTE}</p>}
       <SpecRow label="Location" value={lead.location} />
