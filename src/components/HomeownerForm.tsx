@@ -788,9 +788,9 @@ const FinishLater: React.FC = () => {
       )}
       {open && !sent && (
         <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); void sendEmail(); }}>
-          <label className="block text-sm text-stone-300">
-            Email
-            <input value={email} onChange={(event) => setEmail(event.target.value)} type="email" autoComplete="email" inputMode="email" placeholder="Email"
+          <label className="block text-sm leading-relaxed text-stone-300">
+            Not at home right now? We can send you a link to finish later.
+            <input value={email} onChange={(event) => setEmail(event.target.value)} type="email" autoComplete="email" inputMode="email" placeholder="Your email"
               className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-base" />
           </label>
           <button type="submit" disabled={sending} className="w-full min-h-11 rounded-xl border border-white/15 text-sm font-semibold text-stone-100 disabled:opacity-50">
