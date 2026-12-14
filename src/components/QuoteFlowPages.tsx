@@ -4,6 +4,7 @@ import { quoteWorkflow } from '@/services/quoteApi';
 import { supabase } from '@/lib/supabase';
 import { EmailSignIn } from '@/components/EmailSignIn';
 import { absoluteAppLink, balanceHeading, clientCanSeeQuote, DIRECT_PAY_NOTE, isAdminEmail, leadStatusLabel, CLIENT_ESTIMATE_DISCLAIMER, MANUAL_EMAIL_NOTE, MASON_ESTIMATE_NOTE, PARTNER_TERMS, PREPARING_QUOTE, quoteClosedMessage, quoteRequestHeading, SUPPORT_EMAIL, validContactEmail, validPhone } from '@/lib/quoteFlow';
+import { clientDisplayName } from '@/lib/validation';
 import { jobTypeLabel, type JobType } from '@/lib/pricing';
 import { builderEstimate, centsLabel, type BuilderListItem, type PublicBuilder } from '@/lib/builders';
 import { ConceptDisclaimer } from './ConceptDisclaimer';
@@ -262,7 +263,7 @@ function RequestedChanges({ lead, busy, onChange }: { lead: LeadCard; busy?: boo
 function Brief({ lead }: { lead: LeadCard }) {
   return (
     <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-2">
-      <h2 className="font-serif text-xl font-bold text-stone-100">{lead.name || 'Lead'}</h2>
+      <h2 className="font-serif text-xl font-bold text-stone-100">{clientDisplayName(lead.name)}</h2>
       {lead.location && <p className="text-xs text-stone-400">{lead.location}</p>}
       <p className="text-sm text-stone-300 leading-relaxed">{lead.summary}</p>
       {lead.stoneLabel && <p className="text-sm text-stone-200">Stone work: {lead.stoneLabel}</p>}
@@ -311,7 +312,7 @@ export const AdminHome: React.FC<{ email: string | null; role: string | null; au
       {leads.map((lead) => (
         <div key={lead.id} className="bg-[#121316] rounded-3xl p-4 border border-white/10 space-y-3">
           <a href={`/admin/leads/${lead.id}`} className="block">
-            <p className="text-sm font-semibold text-stone-100">{lead.name}</p>
+            <p className="text-sm font-semibold text-stone-100">{clientDisplayName(lead.name)}</p>
             <p className="text-[11px] text-stone-400 mt-1">{lead.jobs}</p>
             <p className="text-[11px] text-amber-300 mt-2">{leadStatusLabel(lead.status)}</p>
           </a>
@@ -862,7 +863,7 @@ export const ConnectPage: React.FC<{ token: string }> = ({ token }) => {
   return (
     <Shell>
       <p className="text-[11px] uppercase tracking-wider text-amber-300">Client connected</p>
-      <h2 className="font-serif text-2xl font-bold text-stone-100">{lead.name}</h2>
+      <h2 className="font-serif text-2xl font-bold text-stone-100">{clientDisplayName(lead.name)}</h2>
       <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-1">
         {lead.clientEmail && <p className="text-sm"><a className="text-amber-300" href={`mailto:${lead.clientEmail}`}>{lead.clientEmail}</a></p>}
         {lead.clientPhone && <p className="text-sm"><a className="text-amber-300" href={`tel:${lead.clientPhone}`}>{lead.clientPhone}</a></p>}

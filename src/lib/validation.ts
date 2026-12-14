@@ -9,6 +9,31 @@ export function isValidName(value: string): boolean {
   return name.length >= 2 && name.length <= 120;
 }
 
-export function isContactReady(name: string, email: string): boolean {
-  return isValidName(name) && isValidEmail(email);
+/** A design can be shown with only a valid email. The name may be blank. */
+export function isContactReady(email: string): boolean {
+  return isValidEmail(email);
+}
+
+/** Shown wherever a saved name is blank. The stored value can stay empty. */
+export function clientDisplayName(name: string | null | undefined): string {
+  const trimmed = (name ?? '').trim();
+  return trimmed || 'Homeowner';
+}
+
+export function designReadinessMessage(input: {
+  hasPhoto: boolean;
+  hasProject: boolean;
+  needsTimberAccent: boolean;
+  email: string;
+  planFits: boolean;
+}): string | null {
+  const missing: string[] = [];
+  if (!input.hasPhoto) missing.push('a photo');
+  if (!input.hasProject) missing.push('a project');
+  if (input.needsTimberAccent) missing.push('a timber accent');
+  const email = input.email.trim();
+  if (!isValidEmail(email)) missing.push(email ? 'a valid email' : 'your email');
+  if (!input.planFits) missing.push('a design within the approved price');
+  if (missing.length === 0) return null;
+  return `To see your design, add: ${missing.join(', ')}.`;
 }

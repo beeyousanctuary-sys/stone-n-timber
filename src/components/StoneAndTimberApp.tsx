@@ -133,7 +133,7 @@ import { DIRECT_PAY_NOTE, isAdminEmail, PROJECT_DEPOSIT_LINE } from '@/lib/quote
 import { clearAuthReturn, destinationAfterAuth, establishSession, hasAuthCallback, peekAuthReturn } from '@/lib/authCallback';
 import type { Session } from '@supabase/supabase-js';
 import { EmailSignIn } from '@/components/EmailSignIn';
-import { isContactReady } from '@/lib/validation';
+import { clientDisplayName, designReadinessMessage, isContactReady, isValidEmail } from '@/lib/validation';
 import { isStaffRole, isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { markInternalVisitor } from '@/lib/internalVisitor';
 import { recordBriefStart, recordLandingVisit } from '@/lib/recordAdVisit';
@@ -582,6 +582,13 @@ export const StoneAndTimberApp: React.FC = () => {
   const designEstimate = useShrink ? shrink.estimate : estimate;
   const designCraft: Exclude<CraftMode, 'timber'> = designAccents.length > 0 ? 'harmony' : 'stone';
   const planFits = revisionCap ? designEstimate.high <= revisionCap : true;
+  const missingForDesign = designReadinessMessage({
+    hasPhoto: photo !== null,
+    hasProject: projects.length > 0,
+    needsTimberAccent: craftMode === 'harmony' && timberAccents.length === 0,
+    email: clientEmail,
+    planFits,
+  });
   const fitDeltas = changesVersus(
     { projects: designProjects, timberAccents: designAccents },
     fit,
@@ -728,8 +735,12 @@ export const StoneAndTimberApp: React.FC = () => {
   };
 
   const handleSubmit = async () => {
-    if (!isContactReady(clientName, clientEmail)) {
-      setSubmitError('Please enter your name and a valid email so we can reach you.');
+    if (!isContactReady(clientEmail)) {
+      setSubmitError(clientEmail.trim() ? 'Please enter a valid email so we can reach you.' : 'Please enter your email so we can reach you.');
+      return;
+    }
+    if (clientName.trim().length > 120) {
+      setSubmitError('Please shorten your name to 120 characters.');
       return;
     }
     if (!photo) {
@@ -1088,7 +1099,8 @@ export const StoneAndTimberApp: React.FC = () => {
               notes={notes}
               setNotes={setNotes}
               onGenerate={handleGenerate}
-              canGenerate={photo !== null && projects.length > 0 && (craftMode !== 'harmony' || timberAccents.length > 0) && isContactReady(clientName, clientEmail) && planFits}
+              canGenerate={missingForDesign === null}
+              missingForDesign={missingForDesign}
               fitNote={fitNote}
               onFitToBudget={designEstimate.high > cap && !holdSelections && !revisionCap && fitDeltas.length > 0 ? () => {
                 setProjects(fit.projects);
@@ -1127,7 +1139,7 @@ export const StoneAndTimberApp: React.FC = () => {
               shareNote={shareNote}
               onShare={() => { void shareConcept(viewDesign?.image ?? transformedImage ?? '', setShareNote); }}
               onSubmit={handleSubmit}
-              canSubmit={isContactReady(clientName, clientEmail)}
+              canSubmit={isContactReady(clientEmail)}
               submitBusy={submitBusy}
               submitError={submitError}
               atDesignLimit={atDesignLimit}
@@ -1393,7 +1405,7 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
 
       <div className="bg-[#121316] rounded-2xl p-4 border border-white/10 space-y-3">
         <h4 className="text-[11px] text-stone-400 uppercase tracking-wider">Confirm your contact</h4>
-        <input value={clientName} onChange={(e) => setClientName(e.target.value)} placeholder="Your full name"
+        <input value={clientName} onChange={(e) => setClientName(e.target.value)} placeholder="Your name (optional)"
           className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none" />
         <input value={clientEmail} onChange={(e) => setClientEmail(e.target.value)} type="email" placeholder="you@email.com"
           className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none" />
@@ -1430,7 +1442,11 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
           {!submitBusy && <ArrowRight size={16} />}
         </button>
         <p className="text-center text-[11px] text-stone-400 leading-relaxed">A local mason reviews your design and you&apos;ll get your estimate by email, usually within 1–2 days.</p>
-        {!canSubmit && <p className="text-center text-[11px] text-stone-500">Enter your name and a valid email to send this brief.</p>}
+        {!canSubmit && (
+          <p className="text-center text-sm leading-relaxed text-stone-200">
+            {clientEmail.trim() && !isValidEmail(clientEmail) ? 'Enter a valid email to send this brief.' : 'Enter your email to send this brief.'}
+          </p>
+        )}
       </div>
 
       {onCreateAnother && (
@@ -1636,7 +1652,7 @@ const MasonLeadCard: React.FC<{ lead: Lead; onClaim: (id: string, bid: MasonBid)
       <div className="p-4 space-y-3">
         <div className="flex items-start justify-between">
           <div>
-            <h4 className="text-sm font-semibold text-stone-100">{lead.clientName}</h4>
+            <h4 className="text-sm font-semibold text-stone-100">{clientDisplayName(lead.clientName)}</h4>
             <p className="text-[11px] text-stone-400 flex items-center gap-1 mt-0.5"><MapPin size={11} />{lead.location}</p>
             {lead.phone && <p className="text-[11px] text-stone-400 flex items-center gap-1 mt-0.5"><Phone size={11} />{lead.phone}</p>}
           </div>
@@ -1742,7 +1758,7 @@ const MasonLeadCard: React.FC<{ lead: Lead; onClaim: (id: string, bid: MasonBid)
         {lead.status === 'accepted_by_client' && (
           <div className="bg-emerald-950/40 border border-emerald-500/40 rounded-xl p-3 flex items-center gap-2">
             <Calendar size={16} className="text-emerald-400" />
-            <div className="flex-1"><p className="text-xs font-semibold text-emerald-200">Client accepted — schedule site visit</p><p className="text-[10px] text-stone-400 mt-0.5">Contact {lead.clientName} within 48 hrs</p></div>
+            <div className="flex-1"><p className="text-xs font-semibold text-emerald-200">Client accepted — schedule site visit</p><p className="text-[10px] text-stone-400 mt-0.5">Contact {clientDisplayName(lead.clientName)} within 48 hrs</p></div>
             <a href={`tel:${lead.phone}`} className="w-8 h-8 rounded-lg bg-emerald-600/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400"><Phone size={14} /></a>
           </div>
         )}
