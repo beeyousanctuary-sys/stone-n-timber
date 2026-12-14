@@ -1,3 +1,5 @@
+import { inStatsWindow, isIgnoredStatSource } from "./statsWindow.ts";
+
 const TOKEN = /^[a-z0-9][a-z0-9._-]{0,79}$/;
 
 export interface AdVisitRow {
@@ -29,12 +31,11 @@ function clean(value: string | null | undefined): string | null {
 }
 
 export function summarizeAdSources(visits: AdVisitRow[], leads: AdLeadRow[], now: number, days: number): AdSourceTotal[] {
-  const since = now - days * 24 * 60 * 60 * 1000;
   const groups = new Map<string, AdSourceTotal>();
   const bucket = (source: string | null, campaign: string | null) => {
     const name = clean(source) ?? "direct";
-    if (name === "test") return null;
     const camp = clean(campaign) ?? "";
+    if (isIgnoredStatSource(name, camp)) return null;
     const key = `${name}\u0000${camp}`;
     const found = groups.get(key);
     if (found) return found;
@@ -43,16 +44,14 @@ export function summarizeAdSources(visits: AdVisitRow[], leads: AdLeadRow[], now
     return row;
   };
   for (const visit of visits) {
-    const at = Date.parse(visit.created_at);
-    if (!Number.isFinite(at) || at < since) continue;
+    if (!inStatsWindow(visit.created_at, now, days)) continue;
     const row = bucket(visit.utm_source, visit.utm_campaign);
     if (!row) continue;
     if (visit.event === "brief_started") row.started += 1;
     else if (visit.event === "visit") row.visits += 1;
   }
   for (const lead of leads) {
-    const at = Date.parse(lead.created_at);
-    if (!Number.isFinite(at) || at < since) continue;
+    if (!inStatsWindow(lead.created_at, now, days)) continue;
     const row = bucket(lead.utm_source, lead.utm_campaign);
     if (row) row.submitted += 1;
   }
