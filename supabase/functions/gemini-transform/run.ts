@@ -252,7 +252,7 @@ function correctionFor(problems: string[], input?: ConceptPromptInput): string {
   if (has(/^size/i)) {
     lines.push("CORRECTIVE SIZE: Resize each piece to the size stated above, judged against the doors, windows, fence boards, and chairs in this photo.");
   }
-  if (has(/metal|steel|wire|bowl|fire ring/i)) {
+  if (input?.setting !== "indoor" && has(/metal|steel|wire|bowl|fire ring/i)) {
     lines.push(`CORRECTIVE FIRE PIT: Replace it with a stone-built ${firePitShape(input?.notes)} fire pit: natural stone walls about 16 inches tall with a flat stone cap. No metal, steel, or wire bowl.`);
   }
   if (has(/not requested/i)) {
@@ -264,6 +264,9 @@ function correctionFor(problems: string[], input?: ConceptPromptInput): string {
     lines.push(`CORRECTIVE STEPS: The steps were stacked on top of the patio. Remove them from the patio surface and place them at a door, deck, porch, stoop, or slope, meeting the edge of the paving. Draw ${flightWords}.`);
   } else if (has(/step/i)) {
     lines.push(`CORRECTIVE STEPS: Draw ${flightWords} at the most logical door, deck, porch, stoop, or slope. Never on top of the patio.`);
+  }
+  if (input?.setting === "indoor" && input.existingFire !== false && has(/^Firebox:/)) {
+    lines.push("CORRECTIVE FIREBOX: Put back the firebox and insert from the original photograph, including its opening, interior, surround, doors, grate, screen, fender and any stove already there. Do not add, remove or swap a wood stove, insert, gas unit, doors or fender, and do not change an open fireplace into a stove or the reverse. Keep the new stone face on the wall around that firebox.");
   }
   if (input?.setting === "indoor" && has(/shelf|nook|mantel|timber/i)) {
     const shelves = input.timberAccents.includes("timber_shelves");
@@ -338,6 +341,13 @@ function scrubFalsePositiveCritique(text: string, input: ConceptPromptInput): st
   return kept.join(" ").replace(/\s{2,}/g, " ").trim();
 }
 
+/** An existing indoor fireplace keeps its photographed insert. A new build, and every outdoor job, does not use this check. */
+function keepsExistingFirebox(input?: ConceptPromptInput): boolean {
+  if (!input) return true;
+  if (input.setting !== "indoor") return false;
+  return input.existingFire !== false;
+}
+
 export function readCritique(text: string, allowOmitSteps = false, notes = "", input?: ConceptPromptInput): Critique {
   const unreadable: Critique = { passed: false, critique: "The design check could not be read.", problems: ["The design check could not be read."], readable: false };
   const jsonMatch = text.match(/\{[\s\S]*\}/);
@@ -370,6 +380,9 @@ export function readCritique(text: string, allowOmitSteps = false, notes = "", i
       named.push(`Size: ${note}`);
     }
     if (parsed.firePitIsMetal === true) named.push("The fire pit is a metal bowl, not stone-built.");
+    if (parsed.fireboxChanged === true && keepsExistingFirebox(input)) {
+      named.push("Firebox: the insert, stove, doors or fender was replaced or added.");
+    }
     const stepsOnPatio = parsed.stepsOnPatio === true
       || /steps? (sit|sits|are|were|stacked|placed|put) (right )?(on top of|on|in the middle of) (the )?(patio|paving)/i.test(critiqueText);
     let stepsOmitted = parsed.stepsOmitted === true;

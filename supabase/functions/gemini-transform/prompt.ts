@@ -637,19 +637,27 @@ function buildIndoorConceptPrompt(input: ConceptPromptInput): string {
   const buildOut = input.existingFire === false
     ? "There is no fireplace yet. Place the new stone where the fireplace will be built, and keep the camera unchanged."
     : "Keep the firebox opening where it already is.";
+  // An existing opening must stay the photographed unit. A new build has nothing there to keep.
+  const preserveFirebox = input.existingFire === false
+    ? ""
+    : "Keep the existing firebox and insert exactly as photographed, including its opening, interior, surround, doors, grate, screen, fender and any stove already there. Do not add, remove or swap a wood stove, insert, gas unit, doors or fender, and do not change an open fireplace into a stove or the reverse. The new stone face goes on the wall around that firebox and does not replace it.";
   const notes = input.notes.trim()
     ? `HOMEOWNER NOTES — follow these where they fit the fireplace: ${input.notes.trim()}`
     : "HOMEOWNER NOTES: none.";
   const orderedWood = [mantel ? "mantel" : "", shelves ? "shelves" : "", nooks ? "nooks" : ""].filter(Boolean);
-  const finish = shelves || nooks
+  const finishBase = shelves || nooks
     ? `Stone should show real joints. The ${orderedWood.join(" and ")} should show wood grain. The result must look like work a mason could quote.`
     : "Stone should show real joints. Any mantel should show wood grain. The result must look like work a mason could quote.";
+  const finish = preserveFirebox
+    ? `${finishBase} Leave the firebox and insert exactly as photographed.`
+    : finishBase;
   return [
     "Edit this exact photograph of an indoor fireplace. Produce a photorealistic design of the same camera view. Do not create a new room.",
     "",
     "SCOPE: Reface only the fireplace area named below, at the same size and position.",
     buildOut,
     input.firebox ? `The current firebox is ${input.firebox}. Do not replace the insert itself.` : "",
+    ...(preserveFirebox ? [preserveFirebox] : []),
     ...stoneLines,
     "Keep the room, furniture, floors, walls, lighting, and camera exactly as photographed.",
     "Do not add grass, plants, outdoor paving, or any feature that was not requested.",
@@ -817,14 +825,26 @@ export function buildScopeCritiquePrompt(input: ConceptPromptInput): string {
   if (input.setting === "indoor") {
     const pieces = piecesOf(input);
     const areas = pieces.map((piece) => `${piece.label} about ${Math.round(piece.sqft)} sq ft in ${piece.stoneLabel}`).join(", ");
-    return `You are checking an indoor fireplace concept against the original photo.
-The concept was supposed to reface only the existing fireplace, same size and position: ${areas}.
-${indoorTimberCheck(input)}
-The room, furniture, floors, walls, lighting, and camera should still match the original photo.
-Pass only if the fireplace stone matches that area and colour, and the timber rule above is met.
-Fail if the fireplace moved or grew into a new wall, if the room, furniture, floors, walls, lighting, or camera changed, if grass, plants, or outdoor paving appeared, if the stone colour is clearly wrong, or if ordered timber is missing or unordered timber was added.
-Return JSON only:
-{"passed":false,"critique":"one sentence","missingAccents":[],"extraFeatures":[]}`;
+    const keepFirebox = input.existingFire !== false;
+    const fireboxCheck = keepFirebox
+      ? "FIREBOX: Compare the firebox in the edited design with the original photo. Set fireboxChanged to true if the insert, stove, doors or fender was replaced or added, or if an open fireplace was changed into a stove or the reverse. A new stone face on the wall around the firebox is expected and is not a firebox change. Set fireboxChanged to false when the firebox matches the original photo."
+      : "";
+    const passExtra = keepFirebox ? ", and the firebox still matches the original photo" : "";
+    const failExtra = keepFirebox ? ", or if the insert, stove, doors or fender was replaced or added" : "";
+    const json = keepFirebox
+      ? '{"passed":false,"critique":"one sentence","missingAccents":[],"extraFeatures":[],"fireboxChanged":false}'
+      : '{"passed":false,"critique":"one sentence","missingAccents":[],"extraFeatures":[]}';
+    return [
+      "You are checking an indoor fireplace concept against the original photo.",
+      `The concept was supposed to reface only the existing fireplace, same size and position: ${areas}.`,
+      indoorTimberCheck(input),
+      fireboxCheck,
+      "The room, furniture, floors, walls, lighting, and camera should still match the original photo.",
+      `Pass only if the fireplace stone matches that area and colour, and the timber rule above is met${passExtra}.`,
+      `Fail if the fireplace moved or grew into a new wall, if the room, furniture, floors, walls, lighting, or camera changed, if grass, plants, or outdoor paving appeared, if the stone colour is clearly wrong, or if ordered timber is missing or unordered timber was added${failExtra}.`,
+      "Return JSON only:",
+      json,
+    ].filter(Boolean).join("\n");
   }
   const pieces = resolvedPieces(input);
   const look = paletteLook(input.palette);

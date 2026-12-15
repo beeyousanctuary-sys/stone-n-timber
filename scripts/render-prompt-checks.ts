@@ -380,8 +380,29 @@ const nooksCheck = critic(nooksOnly);
 if (!/floating timber shelves beside the fireplace/.test(shelvesCheck) || !/missingAccents/.test(shelvesCheck) || /No mantel or other timber should be added/.test(shelvesCheck)) fail('the checker must require shelves and must not waive them');
 if (!/built-in wood nooks in the stone/.test(nooksCheck) || /No mantel or other timber should be added/.test(nooksCheck)) fail('the checker must require nooks and must not waive them');
 if (!/Do not add a mantel/.test(shelvesCheck)) fail('the checker must still forbid a mantel when only shelves were ordered');
+const fireboxRule = 'Keep the existing firebox and insert exactly as photographed, including its opening, interior, surround, doors, grate, screen, fender and any stove already there. Do not add, remove or swap a wood stove, insert, gas unit, doors or fender, and do not change an open fireplace into a stove or the reverse.';
+if (!shelvesPrompt.includes(fireboxRule) || !nooksPrompt.includes(fireboxRule)) fail('an existing fireplace must keep the photographed firebox, insert, doors and fender');
+if (!/Leave the firebox and insert exactly as photographed/.test(nooksPrompt) || !/The new stone face goes on the wall around that firebox/.test(nooksPrompt)) fail('the firebox rule must stay with the stone reface');
+if (!/The current firebox is unsure/.test(prompt({ ...nooksOnly, firebox: 'unsure', existingFire: true })) || !prompt({ ...nooksOnly, firebox: 'unsure', existingFire: true }).includes(fireboxRule)) fail('an unsure existing firebox must still be kept as photographed');
+if (/wood stove, insert, gas unit/.test(stepsMedium)) fail('outdoor steps must not get the indoor firebox rule');
+const newBuildPrompt = prompt({ ...nooksOnly, existingFire: false });
+if (/including its opening, interior, surround/.test(newBuildPrompt) || !/There is no fireplace yet/.test(newBuildPrompt) || !/Add small built-in wood nooks in the stone/.test(newBuildPrompt)) fail('a new build has no photographed firebox to keep, and it still draws the nooks');
+if (!/FIREBOX: Compare the firebox in the edited design with the original photo/.test(nooksCheck) || !/fireboxChanged/.test(nooksCheck) || !/insert, stove, doors or fender was replaced or added/.test(nooksCheck)) fail('the checker must compare the firebox with the original photo and fail a replaced insert');
+if (!/new stone face on the wall around the firebox is expected and is not a firebox change/.test(nooksCheck) || !/built-in wood nooks in the stone/.test(nooksCheck)) fail('the firebox check must not reject the stone reface or the ordered nooks');
+if (!/floating timber shelves beside the fireplace/.test(shelvesCheck) || !/fireboxChanged/.test(shelvesCheck)) fail('the shelves checker must still require the shelves and must check the firebox');
+if (/fireboxChanged/.test(critic({ ...nooksOnly, existingFire: false }))) fail('a new build checker must not judge a photographed firebox');
+if (/fireboxChanged/.test(critic({ projects: [piece('stone_steps', 'stone steps', 'm')] }))) fail('the outdoor checker must not judge an indoor firebox');
 const missingShelves = readCritique('{"passed":true,"missingAccents":["floating timber shelves"],"critique":"The stone is there."}', false, '', { ...base, ...shelvesOnly });
 if (missingShelves.passed) fail('missing ordered shelves must fail');
+const indoorOrder = { ...base, setting: 'indoor' as const, existingFire: true, craftMode: 'harmony' as const, timberAccents: ['timber_nooks'], projects: [indoorFire] };
+const swappedFirebox = readCritique('{"passed":true,"fireboxChanged":true,"critique":"The fireplace was successfully refaced in slate ledger veneer featuring the required built-in wood nooks while preserving the original room details."}', false, '', indoorOrder);
+if (swappedFirebox.passed || !swappedFirebox.problems.includes('Firebox: the insert, stove, doors or fender was replaced or added.')) fail('a replaced firebox must fail and be listed in problems');
+const sameFirebox = readCritique('{"passed":true,"fireboxChanged":false,"missingAccents":[],"critique":"The fireplace was successfully refaced in slate ledger veneer featuring the required built-in wood nooks while preserving the original room details."}', false, '', indoorOrder);
+if (!sameFirebox.passed || sameFirebox.problems.length !== 0) fail('a matching firebox with the ordered nooks must still pass');
+const outdoorFireboxFlag = readCritique('{"passed":true,"fireboxChanged":true,"critique":"Five treads with risers."}', false, '', { ...r3Order, setting: 'outdoor' });
+if (!outdoorFireboxFlag.passed || outdoorFireboxFlag.problems.length !== 0) fail('an outdoor check must ignore the indoor firebox flag');
+const newBuildFlag = readCritique('{"passed":true,"fireboxChanged":true,"critique":"A new fireplace was drawn."}', false, '', { ...base, setting: 'indoor', existingFire: false });
+if (!newBuildFlag.passed) fail('a new build must not fail for adding a firebox');
 {
   const r7Body = {
     originalImageBase64: 'data:image/jpeg;base64,/9j/abc',
@@ -408,10 +429,46 @@ if (missingShelves.passed) fail('missing ordered shelves must fail');
   if (/No mantel or other timber should be added/.test(criticText) || !/floating timber shelves/.test(criticText)) fail('the shelves checker must require the shelves');
   if (!/CORRECTIVE TIMBER: Draw a pair of floating timber shelves/.test(redraw) || !/Do not add a mantel/.test(redraw)) fail('a missing shelf must be redrawn without a mantel');
   if (result.body.verification?.retries !== 1 || result.body.roughConcept !== false) fail('missing shelves must be redrawn and can then pass');
-  const r8 = fakeGemini(imageReply, () => criticReply({ passed: true, missingAccents: [] }));
-  await runTransform({ ...r7Body, selectedJobs: ['indoor_fireplace', 'timber_nooks'], timberAccents: ['timber_nooks'] }, 'test-key', r8.impl, wait);
+  const r8 = fakeGemini(imageReply, () => criticReply({ passed: true, missingAccents: [], fireboxChanged: false }));
+  const kept = await runTransform({ ...r7Body, selectedJobs: ['indoor_fireplace', 'timber_nooks'], timberAccents: ['timber_nooks'] }, 'test-key', r8.impl, wait);
   const nookPrompt = r8.calls.find((call) => call.kind === 'image')?.text ?? '';
+  const nookCritic = r8.calls.find((call) => call.kind === 'critic')?.text ?? '';
   if (/This fireplace is stone only/.test(nookPrompt) || !/Add small built-in wood nooks in the stone/.test(nookPrompt)) fail('the nooks order must ask for the nooks');
+  if (!/Keep the existing firebox and insert exactly as photographed/.test(nookPrompt) || !/fireboxChanged/.test(nookCritic)) fail('the nooks order must keep the firebox and the checker must look at it');
+  if (kept.body.verification?.retries !== 0 || kept.body.verification?.passed !== true || kept.body.roughConcept !== false) fail('nooks with the original firebox must pass without a retry');
+  if (r8.calls.filter((call) => call.kind === 'image').length !== 1) fail('a matching firebox must not be redrawn');
+}
+{
+  const r8Body = {
+    originalImageBase64: 'data:image/jpeg;base64,/9j/abc',
+    setting: 'indoor',
+    craftMode: 'harmony',
+    selectedJobs: ['indoor_fireplace', 'timber_nooks'],
+    timberAccents: ['timber_nooks'],
+    coverage: 'full',
+    ceiling: '9',
+    indoorStyle: 'stacked',
+    hearthKind: 'flush',
+    firebox: 'unsure',
+    existingFire: true,
+    palette: 'cool',
+    projects: [{ job: 'indoor_fireplace', band: 'l', sqft: 115, stone: 'Slate Ledger Veneer' }],
+  };
+  const swapped = fakeGemini(imageReply, (n) => criticReply(n === 1
+    ? { passed: true, fireboxChanged: true, missingAccents: [], critique: 'The fireplace was successfully refaced in slate ledger veneer featuring the required built-in wood nooks while preserving the original room details.' }
+    : { passed: true, fireboxChanged: false, missingAccents: [] }));
+  const result = await runTransform(r8Body, 'test-key', swapped.impl, wait);
+  const imageCalls = swapped.calls.filter((call) => call.kind === 'image');
+  const first = imageCalls[0]?.text ?? '';
+  const redraw = imageCalls[1]?.text ?? '';
+  const criticText = swapped.calls.find((call) => call.kind === 'critic')?.text ?? '';
+  if (!/Keep the existing firebox and insert exactly as photographed/.test(first) || !/Do not add, remove or swap a wood stove, insert, gas unit, doors or fender/.test(first)) fail('the indoor prompt must forbid swapping the insert, stove, doors or fender');
+  if (!/Add small built-in wood nooks in the stone/.test(first) || /Add one timber mantel/.test(first)) fail('the firebox rule must not drop the nooks or add a mantel');
+  if (!/FIREBOX: Compare the firebox/.test(criticText) || !/fireboxChanged/.test(criticText)) fail('the live checker prompt must compare the firebox');
+  if (!/CORRECTIVE FIREBOX: Put back the firebox and insert from the original photograph/.test(redraw)) fail('a replaced firebox must be redrawn from the original photograph');
+  if (/CORRECTIVE FIRE PIT/.test(redraw)) fail('an indoor firebox retry must not ask for an outdoor fire pit');
+  if (result.body.verification?.retries !== 1 || result.body.verification?.passed !== true || result.body.roughConcept !== false) fail('a replaced firebox must retry once and can then pass');
+  if (!result.body.verification?.problems || result.body.verification.problems.length !== 0) fail('a firebox retry that then matches must not stay failed');
 }
 
 console.log(`render-prompt-checks: sizes, shape, path, fire pit, checker, veneer, wall colour, kitchen, busy/timeout/unchecked OK (combo prompt ${combo.length} chars)`);
