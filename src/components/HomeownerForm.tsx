@@ -183,7 +183,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
             <p className="text-sm font-medium text-amber-100">Free design preview. No obligation.</p>
             <div className="grid grid-cols-2 gap-2">
               <ExampleShot src={EXAMPLE_YARD} label="Before" alt="A homeowner's backyard photo before the design" />
-              <ExampleShot src={EXAMPLE_DESIGN} label="Design" alt="The same backyard with a stone pathway, garden wall and bench" />
+              <ExampleShot src={EXAMPLE_DESIGN} label="Design" alt="The same backyard with a flagstone patio and stone fire pit" />
             </div>
             <p className="text-xs text-stone-400">Example: one backyard photo and the design made from it.</p>
             <div className="flex items-stretch gap-2">
