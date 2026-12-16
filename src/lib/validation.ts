@@ -9,7 +9,7 @@ export function isValidName(value: string): boolean {
   return name.length >= 2 && name.length <= 120;
 }
 
-/** A design can be shown with only a valid email. The name may be blank. */
+/** A brief can be sent with only a valid email. The name may be blank. Seeing the design does not require an email. */
 export function isContactReady(email: string): boolean {
   return isValidEmail(email);
 }
@@ -24,15 +24,12 @@ export function designReadinessMessage(input: {
   hasPhoto: boolean;
   hasProject: boolean;
   needsTimberAccent: boolean;
-  email: string;
   planFits: boolean;
 }): string | null {
   const missing: string[] = [];
   if (!input.hasPhoto) missing.push('a photo');
   if (!input.hasProject) missing.push('a project');
   if (input.needsTimberAccent) missing.push('a timber accent');
-  const email = input.email.trim();
-  if (!isValidEmail(email)) missing.push(email ? 'a valid email' : 'your email');
   if (!input.planFits) missing.push('a design within the approved price');
   if (missing.length === 0) return null;
   return `To see your design, add: ${missing.join(', ')}.`;

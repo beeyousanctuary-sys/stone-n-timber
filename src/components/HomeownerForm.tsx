@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { designChoiceSummary, saveBriefDraft } from '@/lib/briefDraft';
+import { saveBriefDraft } from '@/lib/briefDraft';
 import { recordBriefStep } from '@/lib/briefSteps';
 import { finishLaterUrl } from '@/lib/finishLater';
 import { requestFinishLaterEmail } from '@/lib/finishLaterApi';
@@ -9,7 +9,7 @@ import { currentBriefSource } from '@/lib/recordAdVisit';
 import { commitCustomMeasure } from '@/lib/customSize';
 import {
   Upload, X, Image as ImageIcon, Hammer, Mountain, TreePine, Palette, Ruler,
-  MapPin, ChevronRight, ArrowRight, AlertCircle, Check, ShieldCheck,
+  ArrowRight, AlertCircle, Check, ShieldCheck,
 } from 'lucide-react';
 import {
   type CraftMode, type StoneJob, type TimberAccent, type StoneType, type ProjectScope,
@@ -31,6 +31,10 @@ import { VENEER_AREAS, VENEER_PHOTO_NOTE, VENEER_SEPARATE_QUOTE_NOTE } from '@/l
 import {
   featureCountLabel, featureLimitState, stoneCapHint, timberCapHint, FEATURE_LIMIT_MESSAGE, RENDER_TIP_EMAIL,
 } from '@/lib/featureLimits';
+
+/** No yard-before and concept pair is in the repo. Swap these two files when a real pair exists. */
+const EXAMPLE_YARD = '/builders/rockstar-masonry/stone-steps.webp';
+const EXAMPLE_DESIGN = '/builders/rockstar-masonry/patio.webp';
 
 export interface HomeownerFormProps {
   setting: ProjectSetting;
@@ -63,15 +67,6 @@ export interface HomeownerFormProps {
   setTimberType: (timber: TimberType) => void;
   timberTone: TimberTone;
   setTimberTone: (tone: TimberTone) => void;
-  location: string;
-  setLocation: (location: string) => void;
-  locations: string[];
-  clientName: string;
-  setClientName: (name: string) => void;
-  clientEmail: string;
-  setClientEmail: (email: string) => void;
-  phone: string;
-  setPhone: (phone: string) => void;
   photo: string | null;
   setPhoto: (photo: string | null) => void;
   photoError: string | null;
@@ -103,14 +98,13 @@ export interface HomeownerFormProps {
   sharedVisit: boolean;
 }
 
-const STEPS = ['Photo', 'Project', 'Colour', 'Send'];
+const STEPS = ['Photo', 'Project', 'Colour', 'Design'];
 
 export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
   const {
     setting, setSetting, craftMode, setCraftMode, projects, toggleProject, updateProject, palette, setPalette,
     comfortBudget, setComfortBudget, timberAccents, toggleAccent, timberSizes, setTimberSize, mantel, setMantel, hearth, setHearth, kitchenLayout,
     countertopType, setCountertopType, timberType, setTimberType, timberTone, setTimberTone,
-    location, setLocation, locations, clientName, setClientName, clientEmail, setClientEmail, phone, setPhone,
     photo, setPhoto, photoError, photoWarning, fitNote, onKeepSelections, onFitToBudget, fileInputRef, handlePhotoSelect, handleDrop, notes, setNotes, ceiling, setCeiling, stoneStyle, setStoneStyle, hearthKind, setHearthKind,
     firebox, setFirebox, existingFire, setExistingFire, mantelStyle, setMantelStyle,
     onGenerate, canGenerate, missingForDesign, genError, sharedVisit,
@@ -138,23 +132,6 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
     nodes.forEach((node) => observer.observe(node));
     return () => observer.disconnect();
   }, []);
-
-  const draftSummary = designChoiceSummary({
-    setting,
-    craftMode,
-    projects,
-    timberAccents,
-    palette,
-    comfortBudget,
-  });
-
-  useEffect(() => {
-    if (!validContactEmail(clientEmail)) return;
-    const timer = window.setTimeout(() => {
-      saveBriefDraft({ name: clientName, email: clientEmail, summary: draftSummary, lastStepKey: 'send' });
-    }, 700);
-    return () => window.clearTimeout(timer);
-  }, [clientEmail, clientName, draftSummary]);
 
   return (
     <>
@@ -199,17 +176,24 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
       )}
 
       <Section step="photo" title="Upload your space" icon={<Upload size={14} className="text-amber-500" />}>
-        <p className="text-[11px] text-stone-400 leading-relaxed -mt-1">{indoor ? INDOOR_PHOTO_GUIDANCE : 'Photograph the exact area to be built. Hold steady, in daylight, landscape if you can. Include a door, the fence, or a chair so the size is clear.'}</p>
-        {projects.some((project) => project.job === 'house_veneer') && <p className="text-[11px] text-amber-200 leading-relaxed">{VENEER_PHOTO_NOTE}</p>}
         <input ref={fileInputRef} type="file" accept="image/*" className="hidden"
           onChange={(e) => { const file = e.target.files?.[0]; if (file) handlePhotoSelect(file); }} />
         {!photo ? (
-          <button type="button" onClick={() => fileInputRef.current?.click()} onDragOver={(e) => e.preventDefault()} onDrop={handleDrop}
-            className="w-full border-2 border-dashed border-white/15 rounded-2xl py-10 flex flex-col items-center gap-2.5 text-stone-400 hover:border-amber-500/40 hover:text-amber-300 transition bg-[#1C1F25]">
-            <Upload size={26} />
-            <span className="text-base font-semibold">Tap to upload or drag a photo here</span>
-            <span className="text-[10px] text-stone-500">Clear daylight photo · JPG or PNG</span>
-          </button>
+          <div className="space-y-2">
+            <p className="text-sm font-medium text-amber-100">Free design preview. No obligation.</p>
+            <div className="flex items-stretch gap-2">
+              <div className="grid w-[7.25rem] shrink-0 grid-cols-1 gap-1">
+                <ExampleShot src={EXAMPLE_YARD} label="Yard" alt="A residential yard" />
+                <ExampleShot src={EXAMPLE_DESIGN} label="Example" alt="A finished stone patio" />
+              </div>
+              <button type="button" onClick={() => fileInputRef.current?.click()} onDragOver={(e) => e.preventDefault()} onDrop={handleDrop}
+                className="flex min-h-[7.25rem] min-w-0 flex-1 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-white/15 bg-[#1C1F25] px-3 py-3 text-stone-400 transition hover:border-amber-500/40 hover:text-amber-300">
+                <Upload size={20} />
+                <span className="text-center text-sm font-semibold leading-snug">Tap to upload or drag a photo here</span>
+                <span className="text-center text-[10px] text-stone-500">Clear daylight photo · JPG or PNG</span>
+              </button>
+            </div>
+          </div>
         ) : (
           <div className="relative rounded-2xl overflow-hidden border border-white/10">
             <img src={photo} alt="Your space" className="w-full max-h-72 object-contain bg-[#0B0C0E]" />
@@ -223,6 +207,8 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
             </div>
           </div>
         )}
+        <p className="text-[11px] text-stone-400 leading-relaxed">{indoor ? INDOOR_PHOTO_GUIDANCE : 'Photograph the exact area to be built. Hold steady, in daylight, landscape if you can. Include a door, the fence, or a chair so the size is clear.'}</p>
+        {projects.some((project) => project.job === 'house_veneer') && <p className="text-[11px] text-amber-200 leading-relaxed">{VENEER_PHOTO_NOTE}</p>}
         {photoError && <p className="text-xs text-red-300 leading-relaxed">{photoError}</p>}
         {photoWarning && <p className="text-xs text-amber-200 leading-relaxed">{photoWarning}</p>}
         <FinishLater />
@@ -421,25 +407,6 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
           className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none resize-y"
           placeholder={veneerMixed ? 'Suggestion: please quote the stone veneer separately from the other work.' : 'Optional'} />
         {(notesNeedCustomReview(notes) || projects.some((project) => project.job === 'house_veneer' && project.band === 'custom')) && <HigherCostNote />}
-      </Section>
-
-      <Section step="send" title="Where to reach you" icon={<MapPin size={14} className="text-amber-500" />}>
-        <div className="space-y-3">
-          <div className="relative">
-            <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-500 pointer-events-none" />
-            <select value={location} onChange={(e) => setLocation(e.target.value)}
-              className="w-full bg-[#21252D] border border-white/10 rounded-xl pl-9 pr-3 py-3 text-sm appearance-none">
-              {locations.map((loc) => <option key={loc}>{loc}</option>)}
-            </select>
-            <ChevronRight size={14} className="absolute right-3 top-1/2 -translate-y-1/2 rotate-90 text-stone-500 pointer-events-none" />
-          </div>
-          <input value={clientName} onChange={(e) => setClientName(e.target.value)} onBlur={() => saveBriefDraft({ name: clientName, email: clientEmail, summary: draftSummary, lastStepKey: 'send' })} placeholder="Your name (optional)" autoComplete="name"
-            className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
-          <input value={clientEmail} onChange={(e) => setClientEmail(e.target.value)} onBlur={() => saveBriefDraft({ name: clientName, email: clientEmail, summary: draftSummary, lastStepKey: 'send' })} type="email" autoComplete="email" placeholder="Email"
-            className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
-          <input value={phone} onChange={(e) => setPhone(e.target.value)} type="tel" autoComplete="tel" placeholder="Phone, optional until deposit"
-            className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
-        </div>
       </Section>
 
       <div className="grid grid-cols-3 gap-2">
@@ -812,6 +779,13 @@ const FinishLater: React.FC = () => {
     </div>
   );
 };
+
+const ExampleShot: React.FC<{ src: string; label: string; alt: string }> = ({ src, label, alt }) => (
+  <div className="relative h-[3.4rem] overflow-hidden rounded-lg border border-white/10">
+    <img src={src} alt={alt} className="h-full w-full object-cover" />
+    <span className="absolute bottom-0.5 left-0.5 rounded bg-black/70 px-1 py-0.5 text-[9px] font-medium leading-none text-stone-100">{label}</span>
+  </div>
+);
 
 const Section: React.FC<{ title: string; icon: React.ReactNode; children: React.ReactNode; aside?: React.ReactNode; step?: string }> = ({ title, icon, children, aside, step }) => (
   <div data-brief-step={step} className="bg-[#121316] rounded-3xl p-6 border border-white/10 space-y-4">
