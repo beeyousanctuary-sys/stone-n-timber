@@ -120,13 +120,12 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
   const done = [Boolean(photo), Boolean(photo) && projects.length > 0, Boolean(photo) && projects.length > 0, canGenerate];
 
   useEffect(() => {
-    const nodes = document.querySelectorAll<HTMLElement>('[data-brief-step]');
+    const nodes = document.querySelectorAll<HTMLElement>('[data-brief-step="photo"]');
     if (nodes.length === 0) return;
     const observer = new IntersectionObserver((entries) => {
       for (const entry of entries) {
         if (entry.intersectionRatio < 0.4) continue;
-        const key = (entry.target as HTMLElement).dataset.briefStep;
-        if (key) recordBriefStep(key);
+        recordBriefStep('photo');
       }
     }, { threshold: [0.4] });
     nodes.forEach((node) => observer.observe(node));
@@ -227,7 +226,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
         </div>
       </Section>
 
-      <Section step="project" title={indoor ? 'Indoor fireplace' : 'Stone projects'} icon={<Mountain size={14} className="text-amber-500" />} aside={<FeatureCounter count={featureCountLabel(featureLimits)} />}>
+      <Section title={indoor ? 'Indoor fireplace' : 'Stone projects'} icon={<Mountain size={14} className="text-amber-500" />} aside={<FeatureCounter count={featureCountLabel(featureLimits)} />}>
         <div className="grid grid-cols-2 gap-2">
           {(['outdoor', 'indoor'] as const).map((place) => (
             <button key={place} type="button" onClick={() => setSetting(place)}
@@ -370,7 +369,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
         </Section>
       )}
 
-      <Section step="colour" title="Colour" icon={<Palette size={14} className="text-amber-500" />}>
+      <Section title="Colour" icon={<Palette size={14} className="text-amber-500" />}>
         <p className="text-base leading-snug text-stone-200 -mt-1">A colour tone. Every picture is the same flagstone. We match a local stone to it.</p>
         <div className="grid grid-cols-2 gap-2">
           {PALETTES.map((item) => (

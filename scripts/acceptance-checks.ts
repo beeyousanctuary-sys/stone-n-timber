@@ -1717,6 +1717,55 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
   if (withLater.find((row) => row.key === 'saved_for_later')?.reached !== 1) throw new Error('finish later must count on its own');
   const allWeek = summarizeBriefDropoff(laterRows, now, 7, null);
   if (allWeek.find((row) => row.key === 'photo')?.reached !== 2) throw new Error('bolt.new and the placeholder must stay out of photo reach');
+  const { summarizeBriefFunnel } = await import('../src/lib/briefDropoff.ts');
+  const actionRows = [
+    { session_id: 'a', source: 'devtest', campaign: null, step_key: 'photo', step_index: 0, created_at: new Date(now - day).toISOString() },
+    { session_id: 'a', source: 'devtest', campaign: null, step_key: 'photo_uploaded', step_index: 6, created_at: new Date(now - day).toISOString() },
+    { session_id: 'a', source: 'devtest', campaign: null, step_key: 'project_picked', step_index: 7, created_at: new Date(now - day).toISOString() },
+    { session_id: 'b', source: 'devtest', campaign: null, step_key: 'photo', step_index: 0, created_at: new Date(now - day).toISOString() },
+    { session_id: 'b', source: 'devtest', campaign: null, step_key: 'photo_uploaded', step_index: 6, created_at: new Date(now - day).toISOString() },
+    { session_id: 'b', source: 'devtest', campaign: null, step_key: 'project_picked', step_index: 7, created_at: new Date(now - day).toISOString() },
+    { session_id: 'b', source: 'devtest', campaign: null, step_key: 'colour_picked', step_index: 8, created_at: new Date(now - day).toISOString() },
+    { session_id: 'b', source: 'devtest', campaign: null, step_key: 'design_created', step_index: 9, created_at: new Date(now - day).toISOString() },
+    { session_id: 'b', source: 'devtest', campaign: null, step_key: 'quote_requested', step_index: 10, created_at: new Date(now - day).toISOString() },
+    { session_id: 'b', source: 'devtest', campaign: null, step_key: 'project', step_index: 1, created_at: new Date(now - day).toISOString() },
+    { session_id: 'c', source: 'other', campaign: null, step_key: 'photo_uploaded', step_index: 6, created_at: new Date(now - 20 * day).toISOString() },
+    { session_id: 'e', source: 'bolt.new', campaign: null, step_key: 'photo_uploaded', step_index: 6, created_at: new Date(now - day).toISOString() },
+  ];
+  const funnel = summarizeBriefFunnel(actionRows, now, 7, 'devtest', 4);
+  const funnelCount = (key: string) => funnel.find((row) => row.key === key);
+  if (funnelCount('visits')?.count !== 4 || funnelCount('visits')?.percent !== 1) throw new Error('funnel visits must be the visit count passed in');
+  if (funnelCount('photo')?.count !== 2 || funnelCount('photo')?.percent !== 0.5) throw new Error('saw upload box must count sessions, not scroll rows');
+  if (funnelCount('photo_uploaded')?.count !== 2) throw new Error('photo uploaded count drifted');
+  if (funnelCount('project_picked')?.count !== 2) throw new Error('project picked count drifted');
+  if (funnelCount('colour_picked')?.count !== 1 || funnelCount('colour_picked')?.percent !== 0.25) throw new Error('colour picked percent drifted');
+  if (funnelCount('design_created')?.count !== 1) throw new Error('design created count drifted');
+  if (funnelCount('quote_requested')?.count !== 1) throw new Error('quote requested count drifted');
+  if (funnel.some((row) => row.key === 'project' || row.key === 'send' || row.key === 'design')) {
+    throw new Error('old scroll steps must not appear in the action funnel');
+  }
+  const funnelMonth = summarizeBriefFunnel(actionRows, now, 30, null, 5);
+  if (funnelMonth.find((row) => row.key === 'photo_uploaded')?.count !== 3) throw new Error('a 30 day funnel must include every source except preview traffic');
+  const funnelFiltered = summarizeBriefFunnel(actionRows, now, 30, 'devtest', 4);
+  if (funnelFiltered.find((row) => row.key === 'photo_uploaded')?.count !== 2) throw new Error('funnel source filter leaked another source');
+  const empty = summarizeBriefFunnel([], now, 7, null, 0);
+  if (empty.find((row) => row.key === 'visits')?.percent !== null) throw new Error('a window with no visits has no percent');
+  const labels = funnel.map((row) => row.label);
+  if (labels.join(' | ') !== 'Visits | Saw upload box | Photo uploaded | Project picked | Colour picked | Design created | Quote requested') {
+    throw new Error(`funnel labels drifted: ${labels.join(' | ')}`);
+  }
+  const formTracking = readFileSync(join(repoRoot, 'src/components/HomeownerForm.tsx'), 'utf8');
+  const appTracking = readFileSync(join(repoRoot, 'src/components/StoneAndTimberApp.tsx'), 'utf8');
+  if (!formTracking.includes('step="photo"') || !formTracking.includes('[data-brief-step="photo"]') || !formTracking.includes("recordBriefStep('photo')")) {
+    throw new Error('the upload box must still be recorded when it is on screen');
+  }
+  if (formTracking.includes('step="project"') || formTracking.includes('step="colour"') || formTracking.includes('step="send"')) {
+    throw new Error('project, colour, and contact must not be recorded by scrolling');
+  }
+  for (const key of ['photo_uploaded', 'project_picked', 'colour_picked', 'design_created', 'quote_requested']) {
+    if (!appTracking.includes(`recordBriefStep('${key}')`)) throw new Error(`missing action record for ${key}`);
+  }
+  if (appTracking.includes("recordBriefStep('design')")) throw new Error('showing the concept screen must not record the old design scroll step');
   console.log('brief step drop-off checks OK');
 }
 {
@@ -1748,8 +1797,11 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
   if (!form.includes('Free design preview. No obligation.')) {
     throw new Error('the first screen must say the preview is free');
   }
-  if (!app.includes('Send this design to a local mason for a quote') || !app.includes('data-brief-step="send"') || !app.includes("recordBriefStep('design')")) {
-    throw new Error('the reveal screen must collect the send step after the design');
+  if (!app.includes('Send this design to a local mason for a quote') || !app.includes("recordBriefStep('quote_requested')") || !app.includes("recordBriefStep('design_created')")) {
+    throw new Error('the reveal screen must collect the quote after the design, and that quote is an action');
+  }
+  if (app.includes('data-brief-step="send"') || app.includes("recordBriefStep('send')") || app.includes("recordBriefStep('design')")) {
+    throw new Error('scrolling the quote form or opening the concept must not be counted as an action');
   }
   if (!form.includes('Not at home right now? We can send you a link to finish later.')) {
     throw new Error('the finish-later heading must stay above the email box');
