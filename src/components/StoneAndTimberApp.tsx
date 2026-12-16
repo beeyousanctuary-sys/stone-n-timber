@@ -464,6 +464,7 @@ export const StoneAndTimberApp: React.FC = () => {
         setPhotoError(null);
         setPhotoWarning(review.warning);
         setImageAspectRatio(img.naturalWidth / img.naturalHeight);
+        recordBriefStep('photo_uploaded');
       };
       img.src = dataUrl;
     };
@@ -485,10 +486,14 @@ export const StoneAndTimberApp: React.FC = () => {
     if (nextBudget !== comfortBudget) setComfortBudget(nextBudget);
     const job = next === 'indoor' ? 'indoor_fireplace' as const : 'patio' as const;
     setProjects([{ ...scopeFromBand(job, 'm'), stone: stoneForPalette(job, palette, nextBudget) }]);
+    recordBriefStep('project_picked');
   };
 
   const toggleProject = (job: StoneJob) => {
     setHoldSelections(false);
+    const selected = projects.some((project) => project.job === job);
+    const blocked = !selected && featureLimitState(projects.length, craftMode === 'harmony' ? pricedAccents.length : 0).blockStone;
+    if (!selected && !blocked) recordBriefStep('project_picked');
     setProjects((prev) => {
       if (prev.some((project) => project.job === job)) return prev.filter((project) => project.job !== job);
       if (featureLimitState(prev.length, craftMode === 'harmony' ? pricedAccents.length : 0).blockStone) return prev;
@@ -741,6 +746,7 @@ export const StoneAndTimberApp: React.FC = () => {
       setActiveDesignId(entry.id);
       setDesignTotal(bumpDesignTotal(clientEmail));
       setStep('concept');
+      recordBriefStep('design_created');
     } catch (err) {
       if (loaderTimerRef.current) clearInterval(loaderTimerRef.current);
       setGenError(err instanceof Error ? err.message : 'The design could not be prepared.');
@@ -783,6 +789,7 @@ export const StoneAndTimberApp: React.FC = () => {
           design: { projects: base.projects, timberAccents: base.timberAccents, palette: base.palette, comfortBudget: base.comfortBudget, setting: base.setting, notes: base.notes },
         });
         markBriefDraftSubmitted();
+        recordBriefStep('quote_requested');
         setRevisionSent(true);
         setSubmitBusy(false);
         return;
@@ -796,6 +803,7 @@ export const StoneAndTimberApp: React.FC = () => {
         conceptImageBase64: base.transformedImageBase64 ?? '',
       });
       markBriefDraftSubmitted();
+      recordBriefStep('quote_requested');
       const saved: Lead = { ...newLead, id: result.id, serverId: result.id, accessToken: result.accessToken };
       const updated = await addLead(saved);
       setLeads(updated);
@@ -1065,7 +1073,7 @@ export const StoneAndTimberApp: React.FC = () => {
               toggleProject={toggleProject}
               updateProject={updateProject}
               palette={palette}
-              setPalette={(value) => { setHoldSelections(false); setPalette(value); }}
+              setPalette={(value) => { setHoldSelections(false); setPalette(value); recordBriefStep('colour_picked'); }}
               comfortBudget={comfortBudget}
               setComfortBudget={(value) => { setHoldSelections(false); setComfortBudget(value); }}
               timberAccents={pricedAccents}
@@ -1327,16 +1335,6 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
 }) => {
   const comfortHigh = COMFORT_BUDGETS.find((item) => item.id === comfortBudget)?.high ?? 30000;
   const overBudget = estimate.high > comfortHigh;
-  useEffect(() => { recordBriefStep('design'); }, []);
-  useEffect(() => {
-    const node = document.querySelector<HTMLElement>('[data-brief-step="send"]');
-    if (!node) return;
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.intersectionRatio >= 0.4)) recordBriefStep('send');
-    }, { threshold: [0.4] });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
 
   return (
     <>
@@ -1433,7 +1431,7 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
       </button>
       {shareNote && <p className="text-center text-[11px] text-stone-400 -mt-3 break-all">{shareNote}</p>}
 
-      <div data-brief-step="send" className="bg-gradient-to-br from-amber-950/30 to-[#121316] rounded-3xl p-5 border border-amber-500/20 space-y-3">
+      <div className="bg-gradient-to-br from-amber-950/30 to-[#121316] rounded-3xl p-5 border border-amber-500/20 space-y-3">
         <h3 className="text-base font-semibold text-stone-100">Send this design to a local mason for a quote</h3>
         <div className="relative">
           <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-500 pointer-events-none" />

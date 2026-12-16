@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BrandLogo } from '@/components/BrandLogo';
 import { EmailSignIn } from '@/components/EmailSignIn';
-import { summarizeBriefDropoff, type BriefStepRow } from '@/lib/briefSteps';
+import { summarizeBriefFunnel, type BriefStepRow } from '@/lib/briefSteps';
 import { isAdminEmail } from '@/lib/quoteFlow';
 import { isIgnoredStatSource } from '@/lib/statsWindow';
 import { supabase } from '@/lib/supabase';
@@ -48,6 +48,11 @@ function samplePayload(now: number): { visits: AdVisitRow[]; leads: AdLeadRow[];
     leads: [],
     steps: [
       { session_id: 'sample-1', source: 'sample-data', campaign: 'screenshot', step_key: 'photo', step_index: 0, created_at: postgresStamp(now - 2 * day) },
+      { session_id: 'sample-1', source: 'sample-data', campaign: 'screenshot', step_key: 'photo_uploaded', step_index: 6, created_at: postgresStamp(now - 2 * day) },
+      { session_id: 'sample-1', source: 'sample-data', campaign: 'screenshot', step_key: 'project_picked', step_index: 7, created_at: postgresStamp(now - 2 * day) },
+      { session_id: 'sample-1', source: 'sample-data', campaign: 'screenshot', step_key: 'colour_picked', step_index: 8, created_at: postgresStamp(now - 2 * day) },
+      { session_id: 'sample-1', source: 'sample-data', campaign: 'screenshot', step_key: 'design_created', step_index: 9, created_at: postgresStamp(now - 2 * day) },
+      { session_id: 'sample-1', source: 'sample-data', campaign: 'screenshot', step_key: 'quote_requested', step_index: 10, created_at: postgresStamp(now - 2 * day) },
       { session_id: 'sample-1', source: 'sample-data', campaign: 'screenshot', step_key: 'saved_for_later', step_index: 5, created_at: postgresStamp(now - 2 * day) },
       { session_id: 'sample-bolt', source: 'bolt.new', campaign: null, step_key: 'photo', step_index: 0, created_at: postgresStamp(now - day) },
     ],
@@ -84,7 +89,8 @@ export const AdminSourcesPage: React.FC<{ email: string | null; role: string | n
   const rows = (windows.find((window) => window.days === days)?.rows ?? []).filter((row) => !isIgnoredStatSource(row.source, row.campaign));
   const visibleSteps = steps.filter((row) => !isIgnoredStatSource(row.source, row.campaign));
   const totalVisits = rows.reduce((sum, row) => sum + row.visits, 0);
-  const dropoff = summarizeBriefDropoff(visibleSteps, Date.now(), days, source);
+  const funnelVisits = source === 'all' ? totalVisits : rows.filter((row) => row.source === source).reduce((sum, row) => sum + row.visits, 0);
+  const funnel = summarizeBriefFunnel(visibleSteps, Date.now(), days, source, funnelVisits);
   const sources = ['all', ...new Set(visibleSteps.map((row) => (row.source || 'direct').trim().toLowerCase()))];
 
   return (
@@ -157,11 +163,11 @@ export const AdminSourcesPage: React.FC<{ email: string | null; role: string | n
                 </table>
               </div>
             )}
-            <div className="pt-4 space-y-3" data-testid="brief-dropoff">
+            <div className="pt-4 space-y-3" data-testid="brief-funnel">
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
-                  <h2 className="font-serif text-xl font-bold">Where people stop</h2>
-                  <p className="text-base text-stone-300 mt-1">Sessions that reached each step, and how many did not reach the next one. No names or answers.</p>
+                  <h2 className="font-serif text-xl font-bold">Funnel</h2>
+                  <p className="text-base text-stone-300 mt-1">Visits, who saw the upload box, and who took each action. Each percent is of visits in this window. No names or answers.</p>
                 </div>
                 <label className="text-base text-stone-200">
                   Source
@@ -175,16 +181,16 @@ export const AdminSourcesPage: React.FC<{ email: string | null; role: string | n
                   <thead className="text-stone-300">
                     <tr>
                       <th className="px-3 py-3 font-medium">Step</th>
-                      <th className="px-3 py-3 font-medium">Reached</th>
-                      <th className="px-3 py-3 font-medium">Stopped here</th>
+                      <th className="px-3 py-3 font-medium">Count</th>
+                      <th className="px-3 py-3 font-medium">% of visits</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {dropoff.map((row) => (
+                    {funnel.map((row) => (
                       <tr key={row.key} className="border-t border-white/10 text-stone-100">
-                        <td className="px-3 py-3">{row.index + 1}. {row.label}</td>
-                        <td className="px-3 py-3">{row.reached}</td>
-                        <td className="px-3 py-3">{row.stopped}</td>
+                        <td className="px-3 py-3">{row.label}</td>
+                        <td className="px-3 py-3">{row.count}</td>
+                        <td className="px-3 py-3">{percent(row.percent)}</td>
                       </tr>
                     ))}
                   </tbody>
