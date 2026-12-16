@@ -1721,28 +1721,35 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
 }
 {
   if (!isContactReady('ada@example.com') || isContactReady('') || isContactReady('ada@') || isContactReady('not-an-email')) {
-    throw new Error('seeing a design requires only a valid email');
+    throw new Error('sending a brief requires only a valid email');
   }
   if (clientDisplayName('') !== 'Homeowner' || clientDisplayName('   ') !== 'Homeowner' || clientDisplayName(null) !== 'Homeowner' || clientDisplayName('Ada Morgan') !== 'Ada Morgan') {
     throw new Error('a blank name should display as Homeowner');
   }
-  const missingEmail = designReadinessMessage({ hasPhoto: true, hasProject: true, needsTimberAccent: false, email: '', planFits: true });
-  if (missingEmail !== 'To see your design, add: your email.') throw new Error(`missing email hint: ${missingEmail}`);
-  const invalidEmail = designReadinessMessage({ hasPhoto: true, hasProject: true, needsTimberAccent: false, email: 'ada@', planFits: true });
-  if (invalidEmail !== 'To see your design, add: a valid email.') throw new Error(`invalid email hint: ${invalidEmail}`);
-  const blocked = designReadinessMessage({ hasPhoto: false, hasProject: false, needsTimberAccent: true, email: 'ada@', planFits: false });
-  if (blocked !== 'To see your design, add: a photo, a project, a timber accent, a valid email, a design within the approved price.') {
+  const readyWithoutEmail = designReadinessMessage({ hasPhoto: true, hasProject: true, needsTimberAccent: false, planFits: true });
+  if (readyWithoutEmail !== null) throw new Error('email must not block the design');
+  const blocked = designReadinessMessage({ hasPhoto: false, hasProject: false, needsTimberAccent: true, planFits: false });
+  if (blocked !== 'To see your design, add: a photo, a project, a timber accent, a design within the approved price.') {
     throw new Error(`missing list drifted: ${blocked}`);
   }
-  const ready = designReadinessMessage({ hasPhoto: true, hasProject: true, needsTimberAccent: false, email: 'ada@example.com', planFits: true });
+  const ready = designReadinessMessage({ hasPhoto: true, hasProject: true, needsTimberAccent: false, planFits: true });
   if (ready !== null) throw new Error('a ready design should hide the hint');
   const form = readFileSync(join(repoRoot, 'src/components/HomeownerForm.tsx'), 'utf8');
   const app = readFileSync(join(repoRoot, 'src/components/StoneAndTimberApp.tsx'), 'utf8');
   if (form.includes('Add a clear photo, a project, and your name and email.') || form.includes('Your full name')) {
     throw new Error('the old name requirement is still on the form');
   }
-  if (!form.includes('Your name (optional)') || !form.includes('data-testid="design-missing"') || !form.includes('{missingForDesign}')) {
-    throw new Error('the form must label the name as optional and list what is still missing');
+  if (!form.includes('data-testid="design-missing"') || !form.includes('{missingForDesign}')) {
+    throw new Error('the form must list what is still missing');
+  }
+  if (form.includes('Where to reach you') || form.includes('step="send"') || form.includes('your email')) {
+    throw new Error('the first form must not ask for email before the design');
+  }
+  if (!form.includes('Free design preview. No obligation.')) {
+    throw new Error('the first screen must say the preview is free');
+  }
+  if (!app.includes('Send this design to a local mason for a quote') || !app.includes('data-brief-step="send"') || !app.includes("recordBriefStep('design')")) {
+    throw new Error('the reveal screen must collect the send step after the design');
   }
   if (!form.includes('Not at home right now? We can send you a link to finish later.')) {
     throw new Error('the finish-later heading must stay above the email box');

@@ -129,7 +129,7 @@ import { AdminSourcesPage } from '@/components/AdminSourcesPage';
 import { AdminHome, AdminLeadPage, CarpenterQuotePage, ConnectPage, ProjectPage, QuotePage } from '@/components/QuoteFlowPages';
 import { quoteWorkflow } from '@/services/quoteApi';
 import { designShareUrl, DESIGN_SHARE_TEXT } from '@/lib/shareDesign';
-import { DIRECT_PAY_NOTE, isAdminEmail, PROJECT_DEPOSIT_LINE } from '@/lib/quoteFlow';
+import { DIRECT_PAY_NOTE, isAdminEmail, PROJECT_DEPOSIT_LINE, validContactEmail } from '@/lib/quoteFlow';
 import { clearAuthReturn, destinationAfterAuth, establishSession, hasAuthCallback, peekAuthReturn } from '@/lib/authCallback';
 import type { Session } from '@supabase/supabase-js';
 import { EmailSignIn } from '@/components/EmailSignIn';
@@ -137,7 +137,7 @@ import { clientDisplayName, designReadinessMessage, isContactReady, isValidEmail
 import { isStaffRole, isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { markInternalVisitor } from '@/lib/internalVisitor';
 import { recordBriefStart, recordLandingVisit } from '@/lib/recordAdVisit';
-import { markBriefDraftSubmitted } from '@/lib/briefDraft';
+import { designChoiceSummary, markBriefDraftSubmitted, saveBriefDraft } from '@/lib/briefDraft';
 import { recordBriefStep } from '@/lib/briefSteps';
 import { submitLeadToServer } from '@/services/submitLead';
 import { fetchPartnerLeads, updatePartnerLead } from '@/services/partnerLeads';
@@ -586,9 +586,23 @@ export const StoneAndTimberApp: React.FC = () => {
     hasPhoto: photo !== null,
     hasProject: projects.length > 0,
     needsTimberAccent: craftMode === 'harmony' && timberAccents.length === 0,
-    email: clientEmail,
     planFits,
   });
+  const draftSummary = designChoiceSummary({
+    setting,
+    craftMode,
+    projects: activeProjects,
+    timberAccents: craftMode === 'harmony' ? pricedAccents : [],
+    palette,
+    comfortBudget,
+  });
+  useEffect(() => {
+    if (!validContactEmail(clientEmail)) return;
+    const timer = window.setTimeout(() => {
+      saveBriefDraft({ name: clientName, email: clientEmail, summary: draftSummary, lastStepKey: 'send' });
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [clientEmail, clientName, draftSummary]);
   const fitDeltas = changesVersus(
     { projects: designProjects, timberAccents: designAccents },
     fit,
@@ -951,8 +965,8 @@ export const StoneAndTimberApp: React.FC = () => {
             activeDesignId={null}
             onSelectDesign={() => undefined}
             softNudge={false}
-            photo="/stones/basalt-flagstone.jpg"
-            transformedImage="/stones/rundle-flagstone.jpg"
+            photo="/builders/rockstar-masonry/stone-steps.webp"
+            transformedImage="/builders/rockstar-masonry/patio.webp"
             imageAspectRatio={1}
             sliderPos={sliderPos}
             setSliderPos={setSliderPos}
@@ -967,13 +981,18 @@ export const StoneAndTimberApp: React.FC = () => {
             shareNote={shareNote}
             onShare={() => { void shareConcept('/stones/basalt-flagstone.jpg', setShareNote); }}
             onSubmit={() => undefined}
-            canSubmit
             submitBusy={false}
             submitError={null}
-            clientName="Preview"
+            clientName=""
             setClientName={() => undefined}
-            clientEmail="preview@example.com"
+            clientEmail=""
             setClientEmail={() => undefined}
+            phone=""
+            setPhone={() => undefined}
+            location="Victoria / Oak Bay"
+            setLocation={() => undefined}
+            locations={LOCATION_OPTIONS}
+            canSubmit={false}
           />
         </main>
       </div>
@@ -1080,15 +1099,6 @@ export const StoneAndTimberApp: React.FC = () => {
               setExistingFire={setExistingFire}
               mantelStyle={mantelStyle}
               setMantelStyle={setMantelStyle}
-              location={location}
-              setLocation={setLocation}
-              locations={LOCATION_OPTIONS}
-              clientName={clientName}
-              setClientName={setClientName}
-              clientEmail={clientEmail}
-              setClientEmail={setClientEmail}
-              phone={phone}
-              setPhone={setPhone}
               photo={photo}
               setPhoto={setPhoto}
               photoError={photoError}
@@ -1147,6 +1157,11 @@ export const StoneAndTimberApp: React.FC = () => {
               setClientName={setClientName}
               clientEmail={clientEmail}
               setClientEmail={setClientEmail}
+              phone={phone}
+              setPhone={setPhone}
+              location={location}
+              setLocation={setLocation}
+              locations={LOCATION_OPTIONS}
               onCreateAnother={() => { setStep('form'); setGenError(null); setShareNote(null); }}
               stepsOmitted={viewDesign?.snapshot.stepsOmitted === true}
               roughConcept={viewDesign?.snapshot.verification ? viewDesign.snapshot.verification.checked === false || viewDesign.snapshot.verification.passed === false : false}
@@ -1293,6 +1308,11 @@ interface ConceptRevealProps {
   setClientName: (name: string) => void;
   clientEmail: string;
   setClientEmail: (email: string) => void;
+  phone: string;
+  setPhone: (phone: string) => void;
+  location: string;
+  setLocation: (location: string) => void;
+  locations: string[];
   onCreateAnother?: () => void;
   stepsOmitted?: boolean;
   roughConcept?: boolean;
@@ -1302,11 +1322,21 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
   designs, activeDesignId, onSelectDesign, softNudge, photo, transformedImage, imageAspectRatio, sliderPos, setSliderPos,
   craftMode, setting = 'outdoor', projects, timberAccents, timberSizes, timberType, customReview = false, palette, comfortBudget, estimate, shareNote, onShare, onSubmit,
   canSubmit, submitBusy, submitError, atDesignLimit = false, clientName, setClientName, clientEmail, setClientEmail,
+  phone, setPhone, location, setLocation, locations,
   onCreateAnother, stepsOmitted = false, roughConcept = false,
 }) => {
   const comfortHigh = COMFORT_BUDGETS.find((item) => item.id === comfortBudget)?.high ?? 30000;
   const overBudget = estimate.high > comfortHigh;
   useEffect(() => { recordBriefStep('design'); }, []);
+  useEffect(() => {
+    const node = document.querySelector<HTMLElement>('[data-brief-step="send"]');
+    if (!node) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.intersectionRatio >= 0.4)) recordBriefStep('send');
+    }, { threshold: [0.4] });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <>
@@ -1403,22 +1433,24 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
       </button>
       {shareNote && <p className="text-center text-[11px] text-stone-400 -mt-3 break-all">{shareNote}</p>}
 
-      <div className="bg-[#121316] rounded-2xl p-4 border border-white/10 space-y-3">
-        <h4 className="text-[11px] text-stone-400 uppercase tracking-wider">Confirm your contact</h4>
-        <input value={clientName} onChange={(e) => setClientName(e.target.value)} placeholder="Your name (optional)"
-          className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none" />
-        <input value={clientEmail} onChange={(e) => setClientEmail(e.target.value)} type="email" placeholder="you@email.com"
-          className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none" />
-        <p className="text-[11px] text-stone-500">Your uploaded photo of the space is kept as the reference for this brief.</p>
-      </div>
-
-      <div className="bg-gradient-to-br from-amber-950/30 to-[#121316] rounded-3xl p-5 border border-amber-500/20 space-y-3">
-        <div className="flex items-start gap-3">
-          <Rocket size={20} className="text-amber-400 shrink-0 mt-0.5" />
-          <div>
-            <p className="text-[11px] text-stone-400 mt-1 leading-relaxed">We will send your concept, the photo of your space, and your brief to a local mason for review.</p>
-          </div>
+      <div data-brief-step="send" className="bg-gradient-to-br from-amber-950/30 to-[#121316] rounded-3xl p-5 border border-amber-500/20 space-y-3">
+        <h3 className="text-base font-semibold text-stone-100">Send this design to a local mason for a quote</h3>
+        <div className="relative">
+          <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-500 pointer-events-none" />
+          <select value={location} onChange={(e) => setLocation(e.target.value)}
+            className="w-full bg-[#21252D] border border-white/10 rounded-xl pl-9 pr-3 py-3 text-sm appearance-none">
+            {locations.map((loc) => <option key={loc}>{loc}</option>)}
+          </select>
+          <ChevronRight size={14} className="absolute right-3 top-1/2 -translate-y-1/2 rotate-90 text-stone-500 pointer-events-none" />
         </div>
+        <input value={clientName} onChange={(e) => setClientName(e.target.value)} placeholder="Your name (optional)" autoComplete="name"
+          className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none" />
+        <input value={clientEmail} onChange={(e) => setClientEmail(e.target.value)} type="email" autoComplete="email" placeholder="Email"
+          className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none" />
+        <input value={phone} onChange={(e) => setPhone(e.target.value)} type="tel" autoComplete="tel" placeholder="Phone (optional)"
+          className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none" />
+        <p className="text-[11px] text-stone-400 leading-relaxed">We will send your concept, the photo of your space, and your brief to a local mason for review.</p>
+        <p className="text-[11px] text-stone-500">Your uploaded photo of the space is kept as the reference for this brief.</p>
         {softNudge && !atDesignLimit && <p className="rounded-xl border border-amber-500/30 bg-amber-950/40 p-3 text-sm text-amber-100 leading-relaxed">{SOFT_NUDGE_COPY}</p>}
         {designs.length > 1 && <p className="text-[11px] text-stone-400">Sending Design {Math.max(1, designs.findIndex((item) => item.id === activeDesignId) + 1)}. Flip between your designs above and send the one you like best.</p>}
         {atDesignLimit && (
