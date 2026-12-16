@@ -33,8 +33,8 @@ import {
 } from '@/lib/featureLimits';
 
 /** No yard-before and concept pair is in the repo. Swap these two files when a real pair exists. */
-const EXAMPLE_YARD = '/builders/rockstar-masonry/stone-steps.webp';
-const EXAMPLE_DESIGN = '/builders/rockstar-masonry/patio.webp';
+const EXAMPLE_YARD = '/builders/rockstar-masonry/example-before.webp';
+const EXAMPLE_DESIGN = '/builders/rockstar-masonry/example-after.webp';
 
 export interface HomeownerFormProps {
   setting: ProjectSetting;
@@ -181,11 +181,12 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
         {!photo ? (
           <div className="space-y-2">
             <p className="text-sm font-medium text-amber-100">Free design preview. No obligation.</p>
+            <div className="grid grid-cols-2 gap-2">
+              <ExampleShot src={EXAMPLE_YARD} label="Before" alt="A homeowner's backyard photo before the design" />
+              <ExampleShot src={EXAMPLE_DESIGN} label="Design" alt="The same backyard with a flagstone patio and stone fire pit" />
+            </div>
+            <p className="text-xs text-stone-400">Example: one backyard photo and the design made from it.</p>
             <div className="flex items-stretch gap-2">
-              <div className="grid w-[7.25rem] shrink-0 grid-cols-1 gap-1">
-                <ExampleShot src={EXAMPLE_YARD} label="Yard" alt="A residential yard" />
-                <ExampleShot src={EXAMPLE_DESIGN} label="Example" alt="A finished stone patio" />
-              </div>
               <button type="button" onClick={() => fileInputRef.current?.click()} onDragOver={(e) => e.preventDefault()} onDrop={handleDrop}
                 className="flex min-h-[7.25rem] min-w-0 flex-1 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-white/15 bg-[#1C1F25] px-3 py-3 text-stone-400 transition hover:border-amber-500/40 hover:text-amber-300">
                 <Upload size={20} />
@@ -781,9 +782,9 @@ const FinishLater: React.FC = () => {
 };
 
 const ExampleShot: React.FC<{ src: string; label: string; alt: string }> = ({ src, label, alt }) => (
-  <div className="relative h-[3.4rem] overflow-hidden rounded-lg border border-white/10">
+  <div className="relative aspect-[4/3] overflow-hidden rounded-lg border border-white/10">
     <img src={src} alt={alt} className="h-full w-full object-cover" />
-    <span className="absolute bottom-0.5 left-0.5 rounded bg-black/70 px-1 py-0.5 text-[9px] font-medium leading-none text-stone-100">{label}</span>
+    <span className="absolute bottom-1 left-1 rounded bg-black/70 px-1.5 py-0.5 text-[11px] font-medium leading-none text-stone-100">{label}</span>
   </div>
 );
 
