@@ -48,10 +48,10 @@ export const FeedbackPrompt: React.FC = () => {
   return (
     <div className="bg-[#121316] rounded-3xl border border-white/10 p-6 space-y-4" data-testid="feedback-prompt">
       <p className="text-base leading-relaxed text-stone-200">
-        Like what you see? This tool is free and always improving. Tell us what would make it better.
+        Like what you see? Tell us what would make it better.
       </p>
       <p className="text-base leading-relaxed text-stone-200" data-testid="custom-work-note">
-        We&apos;re just getting started, so the pictures aren&apos;t always perfect. Want stonework that&apos;s different from what the app offers? Send us an{' '}
+        Want stonework that&apos;s different from what you see here? Send us an{' '}
         <a className="text-amber-300 underline underline-offset-2" href="mailto:stoneandtimbermarketplace@gmail.com">email</a>
         {' '}or give us a{' '}
         <a className="text-amber-300 underline underline-offset-2" href="tel:+17786790781">call</a>

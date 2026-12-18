@@ -15,7 +15,7 @@ export const DESIGN_FEATURE_LIMITS = {
 };
 
 export const FEATURE_LIMIT_MESSAGE =
-  'For the best results, we keep each design to a few features. If you want more, design and send them separately. Your builder will go through everything at the site visit.';
+  'For the best results, we keep each design to a few features. If you want more, design and send them separately. Our team will go through everything at the site visit.';
 
 export interface FeatureLimitState {
   stone: number;

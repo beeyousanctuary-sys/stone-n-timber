@@ -119,9 +119,9 @@ export function clientBidHeadline(input: {
   if (!splitOpen) {
     if (visible) return { showPrices: true, headline: "" };
     if (input.status === "quoted" || input.masonQuoted) {
-      return { showPrices: false, headline: "Your mason has sent a quote, final review in progress" };
+      return { showPrices: false, headline: "Our team has prepared your quote, final review in progress" };
     }
-    return { showPrices: false, headline: "Your local mason is preparing your quote" };
+    return { showPrices: false, headline: "Our team is preparing your quote" };
   }
   if (visible) return { showPrices: true, headline: "" };
   if (input.masonQuoted && input.carpenterQuoted) {

@@ -729,8 +729,8 @@ if (!/tradesperson_company/.test(contactMigration) || !/mason_connect_token/.tes
 if (!workflow.includes('parseMasonContact') || !workflow.includes('action === "connectGet"') || !workflow.includes('masonSafe({ lead: await present(lead, "connect"')) {
   throw new Error('the connect link must be a separate token and must not return the client project link');
 }
-if (PREPARING_QUOTE !== 'Your local mason is preparing your quote') throw new Error('the project page heading drifted');
-if (balanceHeading(1) !== 'Balance paid directly to your builder' || balanceHeading(2) !== 'Balance paid directly to your builders') {
+if (PREPARING_QUOTE !== 'Our team is preparing your quote') throw new Error('the project page heading drifted');
+if (balanceHeading(1) !== 'Balance paid directly to our team' || balanceHeading(2) !== 'Balance paid directly to our team') {
   throw new Error('the balance line drifted');
 }
 const implied = impliedDepositCopy(12_000, 20_000);
@@ -986,9 +986,9 @@ if (conceptSource.includes('lineItems') || conceptSource.includes('tradeSplitLin
 if (!conceptSource.includes('ESTIMATE_DISCLAIMER}') || !conceptSource.includes('<ConceptDisclaimer />')) {
   throw new Error('the client concept is missing the price note or the render note');
 }
-if (BUILDER_CONFIRMS_PRICE !== 'Your builder confirms the final price after a site visit.') throw new Error('builder price note drifted');
+if (BUILDER_CONFIRMS_PRICE !== 'Our team confirms the final price after a site visit.') throw new Error('builder price note drifted');
 if (!CONCEPT_RENDER_NOTE.startsWith('This image is a basic concept render')) throw new Error('render note drifted');
-if (CONCEPT_DISCLAIMER !== "This preview shows the general layout and style. It's a basic concept for inspiration, not a design drawing or a quote, and renders aren't always perfect. Your local mason will fine-tune placement and sizing with you at the site walkthrough, keeping roughly the same square footage. If the design isn't quite what you're envisioning, send us an email at stoneandtimbermarketplace@gmail.com for a more personalized concept.") {
+if (CONCEPT_DISCLAIMER !== "This preview shows the general layout and style. It's a basic concept for inspiration, not a design drawing or a quote, and renders aren't always perfect. Our team will fine-tune placement and sizing with you at the site walkthrough, keeping roughly the same square footage. If the design isn't quite what you're envisioning, send us an email at stoneandtimbermarketplace@gmail.com for a more personalized concept.") {
   throw new Error('concept disclaimer drifted');
 }
 if (CONCEPT_EMAIL !== 'stoneandtimbermarketplace@gmail.com') throw new Error('concept email drifted');
@@ -1148,7 +1148,7 @@ const twoTeam = tradesForClient(true, {
 if (twoTeam.trades.map((row) => row.role).join(',') !== 'Mason,Carpenter') throw new Error('a separate carpenter bid is listed after the deposit');
 
 if (PROJECT_DEPOSIT_NAME !== 'Project deposit — credited in full toward your build') throw new Error('the project deposit name drifted');
-if (PROJECT_DEPOSIT_LINE !== 'Reserves your design and your local builder. Credited in full toward your final build.') throw new Error('the project deposit line drifted');
+if (PROJECT_DEPOSIT_LINE !== 'Reserves your design and your spot with our team. Credited in full toward your final build.') throw new Error('the project deposit line drifted');
 if (!DIRECT_PAY_NOTE.startsWith('The client pays you your quoted price directly.')) throw new Error('the direct-pay note drifted');
 if (/\bfee\b/i.test(PROJECT_DEPOSIT_NAME + PROJECT_DEPOSIT_LINE + implied + ready.html + reminder.html)) {
   throw new Error('client copy must not call the deposit a fee');
@@ -1185,15 +1185,15 @@ const singleMail = bookedLetter({
   startDate: '',
   trades: [{ role: 'Mason', company: 'Harbour Stone Co.', email: 'jobs@harbourstone.example', phone: '250-555-0148' }],
 });
-if (singleMail.html.includes('Carpenter') || !singleMail.html.includes('Balance paid directly to your builder')) {
+if (singleMail.html.includes('Carpenter') || !singleMail.html.includes('Balance paid directly to our team')) {
   throw new Error('a single-trade receipt shows only that tradesperson');
 }
-if (!projectSource.includes('Contact your builder') || !projectSource.includes('Project total')) {
+if (!projectSource.includes('Contact your team') || !projectSource.includes('Project total')) {
   throw new Error('the client project page must show the project total and the trades team');
 }
 if (/6% fee|design & reservation deposit/i.test(projectSource)) throw new Error('the client project page still uses the old deposit name');
 const paymentsSource = readFileSync(join(repoRoot, 'supabase/functions/lead-workflow/payments.ts'), 'utf8');
-if (!paymentsSource.includes('Project deposit — credited in full toward your build') || !paymentsSource.includes('Reserves your design and your local builder.') || !paymentsSource.includes('unit_amount')) {
+if (!paymentsSource.includes('Project deposit — credited in full toward your build') || !paymentsSource.includes('Reserves your design and your spot with our team.') || !paymentsSource.includes('unit_amount')) {
   throw new Error('Stripe Checkout must name the project deposit and still charge the computed amount');
 }
 const splitMigration = readFileSync(join(repoRoot, 'supabase/migrations/20261203193000_split_trade_bids.sql'), 'utf8');
@@ -1259,7 +1259,7 @@ const veneerPrefs = materialPrefsForLead({
   jobs: ['house_veneer'],
   projects: [{ job: 'house_veneer', sqft: 100, stone: 'Basalt Thin Veneer', veneerArea: 'chimney', band: 'custom' }],
 });
-if (!veneerPrefs['House stone veneer']?.includes('Chimney or columns/posts') || !veneerPrefs['House stone veneer']?.includes('Custom — discuss with your tradesperson')) {
+if (!veneerPrefs['House stone veneer']?.includes('Chimney or columns/posts') || !veneerPrefs['House stone veneer']?.includes('Custom — discuss with our team')) {
   throw new Error(`veneer brief missing area: ${veneerPrefs['House stone veneer']}`);
 }
 const veneerPrompt = buildConceptPrompt({
@@ -1527,11 +1527,11 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
   const order = ['<BuilderHeader builder={lead.builder}', 'Reserve your spot</h2>'].map((needle) => projectSource.indexOf(needle));
   if (order[0] < 0 || order[1] < 0 || order[0] > order[1]) throw new Error('the builder header must come above "Reserve your spot"');
   if (projectSource.includes('<BuilderProfile')) throw new Error('the builder profile must not be shown twice');
-  if (!projectSource.includes('Your builder&apos;s contact details are below.') || projectSource.includes('email shortly')) throw new Error('the paid-state line must say the contact details are below');
+  if (!projectSource.includes('Your team&apos;s contact details are below.') || projectSource.includes('email shortly')) throw new Error('the paid-state line must say the contact details are below');
   for (const old of ['Your builder confirms the final price after a site visit.', 'step back', 'DEPOSIT_ESTIMATE_NOTE', 'INITIAL_DEPOSIT_LINE']) {
     if (projectSource.includes(old)) throw new Error(`the client project page still repeats: ${old}`);
   }
-  const wanted = 'This is an estimate. Your builder confirms the final price at the site walkthrough. Your deposit is part of your project total and is credited in full toward your final price. If a cancellation happens, your deposit can be credited toward another design within 12 months, or you can contact us to request a refund, which we review.';
+  const wanted = 'This is an estimate. Our team confirms the final price at the site walkthrough. Your deposit is part of your project total and is credited in full toward your final price. If a cancellation happens, your deposit can be credited toward another design within 12 months, or you can contact us to request a refund, which we review.';
   const flowSource = readFileSync(join(repoRoot, 'src/lib/quoteFlow.ts'), 'utf8');
   if (!flowSource.includes(`CLIENT_ESTIMATE_DISCLAIMER = '${wanted}'`)) throw new Error('the client estimate disclaimer must match the requested text exactly');
   const pricingSource = readFileSync(join(repoRoot, 'src/lib/pricing.ts'), 'utf8');
@@ -1567,13 +1567,13 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
   }
   if (concept.includes('impliedDepositAmount')) throw new Error('the results estimate card must not show the deposit line');
   if (impliedDepositAmount(12_000, 20_000) !== 'Deposit to secure your spot (6%) $720 – $1,200') throw new Error('results deposit label');
-  if ((appSource2.match(/Request a verified trades bid/g) ?? []).length !== 1) throw new Error('the gold heading above the send button must be removed, the button stays');
+  if ((appSource2.match(/Get my free quote from our team/g) ?? []).length !== 1) throw new Error('the gold heading above the send button must be removed, the button stays');
   if (appSource2.includes('A phone number is optional until a deposit is paid')) throw new Error('the confusing phone line must be removed');
-  if (!appSource2.includes('A local mason reviews your design and you&apos;ll get your estimate by email, usually within 1–2 days.')) throw new Error('the next-step line near the send button is missing');
+  if (!appSource2.includes('Our team reviews your design and you&apos;ll get your estimate by email, usually within 1–2 days.')) throw new Error('the next-step line near the send button is missing');
   if (!projectSource.includes("lead.paid ? 'Deposit paid' : 'Pay 6% to secure your spot'")) throw new Error('paid client page must say Deposit paid');
   if (!projectSource.includes('Secure my spot – ${lead.depositLabel}')) throw new Error('the pay button must read "Secure my spot – $X"');
-  if (!projectSource.includes('Call or email {lead.builder?.contactName || \'your builder\'} to book your site visit.')) throw new Error('paid contact box text');
-  const contactBox = projectSource.slice(projectSource.indexOf('Contact your builder'));
+  if (!projectSource.includes('Call or email {lead.builder?.contactName || \'our team\'} to book your site visit.')) throw new Error('paid contact box text');
+  const contactBox = projectSource.slice(projectSource.indexOf('Contact your team'));
   if (contactBox.indexOf('tel:${trade.phone}') > contactBox.indexOf('mailto:${trade.email}')) throw new Error('phone must come before email in the contact box');
   if (projectSource.includes('{chosenBuilder && (!lead.hasTimber || coversTimber === \'yes\')')) throw new Error('portal summary must show before the timber question');
   const webhook = readFileSync(join(repoRoot, 'supabase/functions/stripe-webhook/index.ts'), 'utf8');
@@ -1794,10 +1794,10 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
   if (form.includes('Where to reach you') || form.includes('step="send"') || form.includes('your email')) {
     throw new Error('the first form must not ask for email before the design');
   }
-  if (!form.includes('Free design preview. No obligation.')) {
+  if (!form.includes('Free design preview.')) {
     throw new Error('the first screen must say the preview is free');
   }
-  if (!app.includes('Send this design to a local mason for a quote') || !app.includes("recordBriefStep('quote_requested')") || !app.includes("recordBriefStep('design_created')")) {
+  if (!app.includes('Send this design to our team for a free quote') || !app.includes("recordBriefStep('quote_requested')") || !app.includes("recordBriefStep('design_created')")) {
     throw new Error('the reveal screen must collect the quote after the design, and that quote is an action');
   }
   if (app.includes('data-brief-step="send"') || app.includes("recordBriefStep('send')") || app.includes("recordBriefStep('design')")) {

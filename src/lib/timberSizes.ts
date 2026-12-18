@@ -67,7 +67,7 @@ export const TIMBER_LIMITS: Record<TimberItemId, { width?: [number, number]; len
   timber_bench: { length: [3, 20] },
 };
 
-export const TIMBER_FINISH_NOTE = 'Wood style and finish details (such as live-edge) can be discussed with your builder at the site visit.';
+export const TIMBER_FINISH_NOTE = 'Wood style and finish details (such as live-edge) can be discussed with our team at the site visit.';
 export const SIZE_NOT_SPECIFIED = 'Size not specified';
 
 export function isTimberItem(value: string): value is TimberItemId {

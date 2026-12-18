@@ -125,7 +125,7 @@ export interface BudgetTierInfo {
 
 export const OFFERED_CRAFT_MODES: { id: Exclude<CraftMode, 'timber'>; label: string; blurb: string }[] = [
   { id: 'stone', label: 'Stone only', blurb: 'Patios, walls, steps, and other stone work' },
-  { id: 'harmony', label: 'Harmonized mix', blurb: 'A stone project plus timber accents' },
+  { id: 'harmony', label: 'Stone + wood accents', blurb: 'A stone project plus timber accents' },
 ];
 
 export interface StoneJobInfo {
@@ -367,7 +367,7 @@ export const SIZE_OPTIONS: Record<StoneJob, SizeOption[]> = {
     { band: 's', label: 'Small', detail: 'About 40 sq ft of veneer', sqft: 40 },
     { band: 'm', label: 'Medium', detail: 'About 100 sq ft of veneer', sqft: 100 },
     { band: 'l', label: 'Large', detail: 'About 200 sq ft of veneer', sqft: 200 },
-    { band: 'custom', label: 'Custom', detail: 'Custom — discuss with your tradesperson', sqft: 100 },
+    { band: 'custom', label: 'Custom', detail: 'Custom — discuss with our team', sqft: 100 },
   ],
 };
 
@@ -1052,7 +1052,7 @@ function scopeLines(scope: ProjectScope, input: EstimateInput): RangeLine[] {
       : scope.veneerArea === 'chimney'
         ? 'Chimney or columns/posts'
         : 'Bottom trim / wainscot band';
-    const custom = scope.band === 'custom' ? ' Custom — discuss with your tradesperson.' : '';
+    const custom = scope.band === 'custom' ? ' Custom — discuss with our team.' : '';
     lines.push({
       label: `${rate.id} house stone veneer`,
       detail: `${sqft} sq ft, ${area}.${custom}`,
@@ -1326,16 +1326,16 @@ export const ESTIMATE_RANGE_NOTE =
   'This range is wide on purpose. It covers everything from standard stone to premium stone and finishes, and your exact price is confirmed at the free site visit.';
 
 export const ESTIMATE_DISCLAIMER_INDOOR =
-  'This estimate is to plan your design and does not include GST or permits. When your builder confirms your estimate range and is available to take on your build, you pay a deposit to secure your spot. That deposit comes off your project total at the site walkthrough, and the remaining balance is paid directly to your builder.';
+  'This estimate is to plan your design and does not include GST or permits. When our team confirms your estimate range and is available to take on your build, you pay a deposit to secure your spot. That deposit comes off your project total at the site walkthrough, and the remaining balance is paid directly to our team.';
 
 export const INDOOR_PHOTO_GUIDANCE =
   'Stand back so the whole fireplace wall is in frame, straight on, lights on.';
 
 export const PREVIEW_PLACEMENT_NOTE =
-  'This preview shows the layout and style. Your local mason will fine-tune placement with you on the site walkthrough, keeping roughly the same size and square footage, before any work starts.';
+  'This preview shows the layout and style. Our team will fine-tune placement with you on the site walkthrough, keeping roughly the same size and square footage, before any work starts.';
 
 export const ESTIMATE_DISCLAIMER =
-  'This estimate is to plan your design and does not include GST or permits. When your builder confirms your estimate range and is available to take on your build, you pay a deposit to secure your spot. That deposit comes off your project total at the site walkthrough, and the remaining balance is paid directly to your builder.';
+  'This estimate is to plan your design and does not include GST or permits. When our team confirms your estimate range and is available to take on your build, you pay a deposit to secure your spot. That deposit comes off your project total at the site walkthrough, and the remaining balance is paid directly to our team.';
 
 export interface AutoSelection {
   craft: Craft;
@@ -1433,7 +1433,7 @@ export function budgetTierLabel(tier: BudgetTier): string {
 export function craftModeLabel(mode: CraftMode): string {
   switch (mode) {
     case 'stone': return 'Stone only';
-    case 'harmony': return 'Harmonized mix';
+    case 'harmony': return 'Stone + wood accents';
     case 'timber': return 'Timber';
   }
 }

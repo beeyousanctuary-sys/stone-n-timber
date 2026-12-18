@@ -283,7 +283,7 @@ export function materialPrefsForLead(source: PrefSource): Record<string, string>
             ? "Chimney or columns/posts"
             : "Bottom trim / wainscot band";
         bits.push(area);
-        if (project.band === "custom") bits.push("Custom — discuss with your tradesperson");
+        if (project.band === "custom") bits.push("Custom — discuss with our team");
       }
       if (bits.length > 0) lines[labelOf(job)] = bits.join(", ");
     }

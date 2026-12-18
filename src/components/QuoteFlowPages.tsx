@@ -82,7 +82,7 @@ const previewLead = (kind: 'admin' | 'quote' | 'project'): LeadCard => ({
   startDate: kind === 'project' ? '2026-06-15' : '',
   priceLabel: kind === 'quote' ? '' : '$33,920',
   depositLabel: kind === 'project' ? '$1,920' : '',
-  balanceHeading: kind === 'project' ? 'Balance paid directly to your builder' : '',
+  balanceHeading: kind === 'project' ? 'Balance paid directly to our team' : '',
   balances: kind === 'project' ? [{ label: 'Mason', amountLabel: '$32,000' }] : [],
   timberItems: [{ label: 'Pergola', detail: '12 by 12 ft' }],
   hasTimber: true,
@@ -214,7 +214,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-[#0B0C0E] text-stone-100 font-sans pb-16">
       <header className="sticky top-0 z-50 bg-[#0B0C0E] border-b border-white/10 px-4 py-3 sm:py-6">
-        <div className="flex justify-center"><BrandLogo prominent centered /></div>
+        <div className="flex justify-center"><BrandLogo prominent centered header /></div>
       </header>
       <main className="max-w-xl mx-auto px-4 pt-6 space-y-5">{children}</main>
     </div>
@@ -622,7 +622,7 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
         ]
         : [{ role: 'Mason', company: 'Harbour Stone Co.', email: 'jobs@harbourstone.example', phone: '250-555-0148', address: '12 Wharf Street, Victoria' }],
       ...(token === 'paid-split' ? {
-        balanceHeading: 'Balance paid directly to your builders',
+        balanceHeading: 'Balance paid directly to our team',
         balances: [{ label: 'Mason', amountLabel: '$10,000' }, { label: 'Carpenter', amountLabel: '$6,000' }],
       } : {}),
     } : {}),
@@ -667,11 +667,11 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
     <Shell>
       {quoteReady && lead.builder && <BuilderHeader builder={lead.builder} />}
       {lead.paid ? (
-        <h2 className="font-serif text-2xl font-bold text-emerald-200 leading-snug">Deposit received. Your spot is secured. Your builder&apos;s contact details are below.</h2>
+        <h2 className="font-serif text-2xl font-bold text-emerald-200 leading-snug">Deposit received. Your spot is secured. Your team&apos;s contact details are below.</h2>
       ) : quoteReady ? (
         <div className="space-y-2">
           <h2 className="font-serif text-2xl font-bold text-stone-100">Reserve your spot</h2>
-          <p className="text-sm text-stone-300 leading-relaxed">Stone &amp; Timber Marketplace. Your deposit is credited toward your final project price.</p>
+          <p className="text-sm text-stone-300 leading-relaxed">Stone &amp; Timber. Your deposit is credited toward your final project price.</p>
         </div>
       ) : (
         <p className="text-[11px] uppercase tracking-wider text-amber-300">Your project</p>
@@ -690,7 +690,7 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
         <p className="text-sm text-stone-200 leading-relaxed">{lead.summary}</p>
         {quoteReady && lead.quoteNotes && <p className="text-sm text-stone-300 leading-relaxed">{lead.quoteNotes}</p>}
         {quoteReady && lead.startDate && <p className="text-sm text-stone-300">Earliest start {lead.startDate}</p>}
-        {lead.needsCustomReview && <p className="rounded-xl border border-[#C5A059] bg-[#C5A059]/10 px-3 py-2 text-[11px] leading-relaxed text-amber-100">Your budget range and render assume a basic ground-level layout. Raised areas, grade changes and custom add-ons are not included in the budget range or the image, and may cost more. Your connected tradesperson can discuss and price them with you.</p>}
+        {lead.needsCustomReview && <p className="rounded-xl border border-[#C5A059] bg-[#C5A059]/10 px-3 py-2 text-[11px] leading-relaxed text-amber-100">Your budget range and render assume a basic ground-level layout. Raised areas, grade changes and custom add-ons are not included in the budget range or the image, and may cost more. Our team can discuss and price them with you.</p>}
         {quoteReady && lead.depositLabel && (
           <>
             <p className="font-serif text-xl font-bold text-amber-200"><span>{lead.paid ? 'Deposit paid' : 'Pay 6% to secure your spot'}</span> <span className="whitespace-nowrap" data-testid="deposit-amount">{lead.depositLabel}</span></p>
@@ -709,8 +709,8 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
       </div>
       {lead.paid && (lead.trades?.length || lead.tradesCompany || lead.tradesName || lead.tradesEmail) && (
         <div className="bg-[#121316] rounded-3xl p-5 border border-emerald-500/30 space-y-3">
-          <h3 className="text-sm font-semibold text-emerald-200">Contact your builder</h3>
-          <p className="text-[11px] text-stone-400 leading-relaxed">Call or email {lead.builder?.contactName || 'your builder'} to book your site visit.</p>
+          <h3 className="text-sm font-semibold text-emerald-200">Contact your team</h3>
+          <p className="text-[11px] text-stone-400 leading-relaxed">Call or email {lead.builder?.contactName || 'our team'} to book your site visit.</p>
           {(lead.trades?.length ? lead.trades : [{
             role: 'Mason',
             company: lead.tradesCompany || lead.tradesName || '',
@@ -732,7 +732,7 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
       {quoteReady && !lead.paid && (
         <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-2">
           <h3 className="text-sm font-semibold text-stone-200">What happens next</h3>
-          <p className="text-xs text-stone-400 leading-relaxed">Once your deposit is paid, your spot is secured. We&apos;ll connect you and your builder directly to arrange your site visit. Your builder confirms the final price at the walkthrough.</p>
+          <p className="text-xs text-stone-400 leading-relaxed">Once your deposit is paid, your spot is secured. Our team will contact you to arrange your site visit and confirm the final price at the walkthrough.</p>
         </div>
       )}
       {message && <p className="text-sm text-stone-300 leading-relaxed">{message}</p>}
