@@ -40,21 +40,21 @@ export function masonCanQuote(status: string): boolean {
 export const PROJECT_DEPOSIT_NAME = 'Project deposit — credited in full toward your build';
 /** Results screen: the line under the initial project deposit. */
 export const INITIAL_DEPOSIT_LINE = 'To secure your spot and start your build.';
-export const PROJECT_DEPOSIT_LINE = 'Reserves your design and your local builder. Credited in full toward your final build.';
-export const TRADES_TEAM_HEADING = 'Your local curated trades team';
-export const TRADES_TEAM_NOTE = 'Your tradespeople will call you soon. If not, you can reach them here.';
+export const PROJECT_DEPOSIT_LINE = 'Reserves your design and your spot with our team. Credited in full toward your final build.';
+export const TRADES_TEAM_HEADING = 'Your Stone & Timber team';
+export const TRADES_TEAM_NOTE = 'Our team will call you soon. If not, you can reach them here.';
 export const DIRECT_PAY_NOTE = "The client pays you your quoted price directly. The client's reservation deposit is handled by Stone & Timber.";
 export const MASONRY_WAITING = 'Masonry bid received — waiting on carpenter';
 export const CARPENTER_WAITING = 'Carpenter bid received — waiting on mason';
 export const BIDS_PREPARING = 'Your bids are being prepared';
 export const BIDS_IN_REVIEW = 'Your bids are in for a final review';
-export const MASON_REVIEW = 'Your mason has sent a quote, final review in progress';
+export const MASON_REVIEW = 'Our team has prepared your quote, final review in progress';
 
-export const DEPOSIT_ESTIMATE_NOTE = "Your local mason's price is an estimate. The final price is confirmed after the on-site walkthrough and signed contract. Your project deposit is credited in full toward your build.";
+export const DEPOSIT_ESTIMATE_NOTE = "Our team's price is an estimate. The final price is confirmed after the on-site walkthrough and signed contract. Your project deposit is credited in full toward your build.";
 
-export const CLIENT_ESTIMATE_DISCLAIMER = 'This is an estimate. Your builder confirms the final price at the site walkthrough. Your deposit is part of your project total and is credited in full toward your final price. If a cancellation happens, your deposit can be credited toward another design within 12 months, or you can contact us to request a refund, which we review.';
+export const CLIENT_ESTIMATE_DISCLAIMER = 'This is an estimate. Our team confirms the final price at the site walkthrough. Your deposit is part of your project total and is credited in full toward your final price. If a cancellation happens, your deposit can be credited toward another design within 12 months, or you can contact us to request a refund, which we review.';
 
-export const PREPARING_QUOTE = 'Your local mason is preparing your quote';
+export const PREPARING_QUOTE = 'Our team is preparing your quote';
 
 export function impliedDepositAmount(lowDollars: number, highDollars: number): string {
   const low = depositForQuote(Math.round(lowDollars * 100)).depositCents;
@@ -69,7 +69,7 @@ export function impliedDepositCopy(lowDollars: number, highDollars: number): str
 }
 
 export function balanceHeading(count: number): string {
-  return count > 1 ? 'Balance paid directly to your builders' : 'Balance paid directly to your builder';
+  return count > 1 ? 'Balance paid directly to our team' : 'Balance paid directly to our team';
 }
 
 export const MASON_ESTIMATE_NOTE = 'This is an estimate for the client; the final price is set after your site walkthrough.';

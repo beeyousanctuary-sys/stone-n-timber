@@ -27,7 +27,7 @@ export function stripeProvider(): PaymentProvider {
       body.set("line_items[0][price_data][currency]", "cad");
       body.set("line_items[0][price_data][unit_amount]", String(input.amountCents));
       body.set("line_items[0][price_data][product_data][name]", "Project deposit — credited in full toward your build");
-      body.set("line_items[0][price_data][product_data][description]", "Reserves your design and your local builder.");
+      body.set("line_items[0][price_data][product_data][description]", "Reserves your design and your spot with our team.");
       body.set("metadata[lead_id]", input.leadId);
       body.set("metadata[project_token]", input.projectToken);
       body.set("payment_intent_data[metadata][lead_id]", input.leadId);

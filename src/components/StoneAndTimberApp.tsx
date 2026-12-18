@@ -613,7 +613,7 @@ export const StoneAndTimberApp: React.FC = () => {
     fit,
   );
   const fitNote = revisionCap
-    ? `Approved price $${revisionCap.toLocaleString('en-CA')}. ${designEstimate.high > revisionCap ? 'Reduce the design until the estimate fits that price.' : 'This design fits. Send it back to your tradesperson.'}`
+    ? `Approved price $${revisionCap.toLocaleString('en-CA')}. ${designEstimate.high > revisionCap ? 'Reduce the design until the estimate fits that price.' : 'This design fits. Send it back to our team.'}`
     : !holdSelections && designEstimate.high > cap
     ? `Your selections run ${formatRange(estimate.low, estimate.high)}, which is above your ${comfortBudgetLabel(comfortBudget)} budget. Everything you chose is still in your design.${fitDeltas.length ? ` Fit to my budget: ${fitDeltas.join('. ')}.` : ''}`
     : !holdSelections && useShrink
@@ -943,9 +943,9 @@ export const StoneAndTimberApp: React.FC = () => {
   if (revisionSent) {
     return (
       <div className="min-h-screen bg-[#0B0C0E] text-stone-100 font-sans">
-        <header className="sticky top-0 z-50 bg-[#0B0C0E] border-b border-white/10 px-4 py-3 sm:py-6"><div className="flex justify-center"><BrandLogo prominent centered /></div></header>
+        <header className="sticky top-0 z-50 bg-[#0B0C0E] border-b border-white/10 px-4 py-3 sm:py-6"><div className="flex justify-center"><BrandLogo prominent centered header /></div></header>
         <main className="max-w-xl mx-auto px-4 pt-10">
-          <p className="text-sm text-stone-200 leading-relaxed">Your change was sent back to the tradesperson. They will update the quote if the price needs to move.</p>
+          <p className="text-sm text-stone-200 leading-relaxed">Your change was sent back to our team. We'll update the quote if the price needs to move.</p>
         </main>
       </div>
     );
@@ -965,7 +965,7 @@ export const StoneAndTimberApp: React.FC = () => {
     return (
       <div className="min-h-screen bg-[#0B0C0E] text-stone-100 font-sans pb-16">
         <header className="sticky top-0 z-50 bg-[#0B0C0E] border-b border-white/10 px-4 py-3 sm:py-6">
-          <div className="flex justify-center"><BrandLogo prominent centered /></div>
+          <div className="flex justify-center"><BrandLogo prominent centered header /></div>
         </header>
         <main className="max-w-xl mx-auto px-4 pt-6 space-y-5">
           <ConceptReveal
@@ -1011,7 +1011,7 @@ export const StoneAndTimberApp: React.FC = () => {
     <div className="min-h-screen bg-[#0B0C0E] text-stone-100 font-sans pb-16">
       <header className="sticky top-0 z-50 bg-[#0B0C0E] border-b border-white/10 px-4 py-3 sm:py-6">
         <div className="mx-auto flex max-w-xl flex-col items-center gap-3">
-          <BrandLogo prominent centered />
+          <BrandLogo prominent centered header />
           {isStaff && (
             <div className="flex items-center gap-2">
               <div className="flex bg-[#20242B] p-0.5 rounded-full border border-white/10">
@@ -1432,7 +1432,7 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
       {shareNote && <p className="text-center text-[11px] text-stone-400 -mt-3 break-all">{shareNote}</p>}
 
       <div className="bg-gradient-to-br from-amber-950/30 to-[#121316] rounded-3xl p-5 border border-amber-500/20 space-y-3">
-        <h3 className="text-base font-semibold text-stone-100">Send this design to a local mason for a quote</h3>
+        <h3 className="text-base font-semibold text-stone-100">Send this design to our team for a free quote</h3>
         <div className="relative">
           <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-500 pointer-events-none" />
           <select value={location} onChange={(e) => setLocation(e.target.value)}
@@ -1447,8 +1447,8 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
           className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none" />
         <input value={phone} onChange={(e) => setPhone(e.target.value)} type="tel" autoComplete="tel" placeholder="Phone (optional)"
           className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none" />
-        <p className="text-[11px] text-stone-400 leading-relaxed">We will send your concept, the photo of your space, and your brief to a local mason for review.</p>
-        <p className="text-[11px] text-stone-500">Your uploaded photo of the space is kept as the reference for this brief.</p>
+        <p className="text-[11px] text-stone-400 leading-relaxed">Our team will review your design, your photo, and your choices.</p>
+        <p className="text-[11px] text-stone-500">Your uploaded photo of the space is kept as the reference for your design.</p>
         {softNudge && !atDesignLimit && <p className="rounded-xl border border-amber-500/30 bg-amber-950/40 p-3 text-sm text-amber-100 leading-relaxed">{SOFT_NUDGE_COPY}</p>}
         {designs.length > 1 && <p className="text-[11px] text-stone-400">Sending Design {Math.max(1, designs.findIndex((item) => item.id === activeDesignId) + 1)}. Flip between your designs above and send the one you like best.</p>}
         {atDesignLimit && (
@@ -1468,13 +1468,13 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
         <button id="send-step" onClick={onSubmit} disabled={!canSubmit || submitBusy}
           className={`w-full py-4 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 transition shadow-lg shadow-amber-600/20 ${canSubmit && !submitBusy ? 'bg-amber-600 text-white hover:bg-amber-500' : 'bg-[#21252D] text-stone-500 cursor-not-allowed border border-white/5'}`}>
           {submitBusy ? <Loader2 size={18} className="animate-spin" /> : <Rocket size={18} />}
-          {submitBusy ? 'Sending your brief…' : submitError ? 'Try again' : 'Request a verified trades bid'}
+          {submitBusy ? 'Sending your design…' : submitError ? 'Try again' : 'Get my free quote from our team'}
           {!submitBusy && <ArrowRight size={16} />}
         </button>
-        <p className="text-center text-[11px] text-stone-400 leading-relaxed">A local mason reviews your design and you&apos;ll get your estimate by email, usually within 1–2 days.</p>
+        <p className="text-center text-[11px] text-stone-400 leading-relaxed">Our team reviews your design and you&apos;ll get your estimate by email, usually within 1–2 days.</p>
         {!canSubmit && (
           <p className="text-center text-sm leading-relaxed text-stone-200">
-            {clientEmail.trim() && !isValidEmail(clientEmail) ? 'Enter a valid email to send this brief.' : 'Enter your email to send this brief.'}
+            {clientEmail.trim() && !isValidEmail(clientEmail) ? 'Enter a valid email to send this design.' : 'Enter your email to send this design.'}
           </p>
         )}
       </div>
@@ -1500,18 +1500,18 @@ const SubmittedStatusCard: React.FC<{ lead: Lead; onAccept: () => void; onNewPro
       <div className="flex-1">
         {lead.status === 'pending_mason' && (<>
           <span className="text-[10px] bg-amber-500/20 text-amber-300 font-bold uppercase tracking-wider px-2 py-0.5 rounded-full">Brief received</span>
-          <h4 className="text-sm font-semibold text-amber-200 mt-2">Your design is with a local Stone & Timber mason</h4>
-          <p className="text-xs text-stone-300 mt-1 leading-relaxed">We'll email you within 1 business day. Your original photo of the space is kept as the reference for this brief.</p>
+          <h4 className="text-sm font-semibold text-amber-200 mt-2">Your design is with our Stone & Timber team</h4>
+          <p className="text-xs text-stone-300 mt-1 leading-relaxed">We'll email you within 1 business day. Your original photo of the space is kept as the reference for your design.</p>
         </>)}
         {lead.status === 'approved_by_mason' && (<>
           <span className="text-[10px] bg-emerald-500/20 text-emerald-300 font-bold uppercase tracking-wider px-2 py-0.5 rounded-full">Official Bid Approved</span>
-          <h4 className="text-sm font-semibold text-emerald-200 mt-2">Reviewed by your mason</h4>
+          <h4 className="text-sm font-semibold text-emerald-200 mt-2">Reviewed by our team</h4>
           <p className="text-xs text-stone-300 mt-1 leading-relaxed">Your specs and schedule have been verified. Review the approved estimate below. A phone number is shared only after the project deposit is paid.</p>
         </>)}
         {(lead.status === 'accepted_by_client' || lead.status === 'deposit_paid') && (<>
           <span className="text-[10px] bg-emerald-500/30 text-emerald-200 font-bold uppercase tracking-wider px-2 py-0.5 rounded-full">Project Booked</span>
           <h4 className="text-sm font-semibold text-emerald-200 mt-2">Bid accepted</h4>
-          <p className="text-xs text-stone-300 mt-1 leading-relaxed">{lead.status === 'deposit_paid' ? 'Your project deposit is received. It is credited in full toward your build. Your local curated trades team will call you soon.' : 'We will email you next steps. Phone numbers are shared after the project deposit is paid.'}</p>
+          <p className="text-xs text-stone-300 mt-1 leading-relaxed">{lead.status === 'deposit_paid' ? 'Your project deposit is received. It is credited in full toward your build. Our team will call you soon.' : 'We will email you next steps. Phone numbers are shared after the project deposit is paid.'}</p>
         </>)}
       </div>
     </div>
@@ -1525,7 +1525,7 @@ const SubmittedStatusCard: React.FC<{ lead: Lead; onAccept: () => void; onNewPro
 
     <div className={`bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-2.5 ${lead.status === 'pending_mason' ? '' : 'hidden'}`}>
       <h4 className="text-sm font-semibold text-stone-200 mb-1">Project specs</h4>
-      <SpecRow label="Craft mix" value={craftModeLabel(lead.craftMode)} />
+      <SpecRow label="Stone & wood" value={craftModeLabel(lead.craftMode)} />
       <SpecRow label="Colour" value={lead.palette ? paletteLabel(lead.palette) : '—'} />
       <SpecRow label="Comfortable budget" value={lead.comfortBudget ? comfortBudgetLabel(lead.comfortBudget) : '—'} />
       {(lead.projects ?? []).map((project) => (
@@ -1568,7 +1568,7 @@ const SubmittedStatusCard: React.FC<{ lead: Lead; onAccept: () => void; onNewPro
                   <span className="text-sm text-stone-300">Project deposit</span>
                   <span className="text-sm font-semibold text-amber-300">{formatCadFromCents(fees.depositCents)}</span>
                 </div>
-                <p className="text-[11px] text-stone-500">{PROJECT_DEPOSIT_LINE} Balance paid directly to your builder {formatCadFromCents(fees.dueCents)}.</p>
+                <p className="text-[11px] text-stone-500">{PROJECT_DEPOSIT_LINE} Balance paid directly to our team {formatCadFromCents(fees.dueCents)}.</p>
               </>
             );
           })()}

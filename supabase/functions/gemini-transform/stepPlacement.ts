@@ -1,7 +1,7 @@
 /** Shared wording and rules for when stone or timber steps are left out of the picture. */
 
 export const STEPS_OMITTED_CLIENT_NOTE =
-  "We weren't sure where steps would fit best from your photo, so they aren't shown in the picture. They're still included in your estimate, and your builder will confirm placement at the site walkthrough.";
+  "We weren't sure where steps would fit best from your photo, so they aren't shown in the picture. They're still included in your estimate, and our team will confirm placement at the site walkthrough.";
 
 export const STEPS_OMITTED_TRADES_NOTE = "Steps placement to confirm on site";
 

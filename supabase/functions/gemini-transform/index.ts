@@ -25,7 +25,7 @@ function isRateLimited(ip: string): boolean {
 }
 
 const DAILY_IP_LIMIT = 6;
-const IP_BACKSTOP_MESSAGE = "You've explored a lot of designs today. Send your favourite for a free builder quote, or come back tomorrow for more.";
+const IP_BACKSTOP_MESSAGE = "You've explored a lot of designs today. Send your favourite for a free quote from our team, or come back tomorrow for more.";
 
 async function hashIp(ip: string): Promise<string> {
   const bytes = new TextEncoder().encode(`design-ip:${ip}`);

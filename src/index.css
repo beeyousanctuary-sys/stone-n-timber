@@ -105,3 +105,37 @@ h3.font-semibold svg {
 .brand-loading-copy {
   animation: brand-pulse 2.4s ease-in-out infinite;
 }
+
+/* Site header only: "MASONRY & ARCHITECTURAL WOOD" as live text in its original
+   spot under STONE & TIMBER (centre x 62.03%, centre y 68.33% of the lockup). */
+
+.brand-header-tagline {
+  position: absolute;
+  left: 62.03%;
+  top: 68.33%;
+  transform: translate(-50%, -50%);
+  white-space: nowrap;
+  font-family: 'Cormorant SC', 'Cormorant Garamond', Georgia, serif;
+  font-weight: 600;
+  line-height: 1;
+  color: #D9BC84;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  padding-left: 0.04em;
+}
+
+@media (min-width: 640px) {
+  .brand-header-tagline {
+    font-size: 13px;
+    letter-spacing: 0.1em;
+    padding-left: 0.1em;
+  }
+}
+
+@media (min-width: 1024px) {
+  .brand-header-tagline {
+    font-size: 16px;
+    letter-spacing: 0.14em;
+    padding-left: 0.14em;
+  }
+}

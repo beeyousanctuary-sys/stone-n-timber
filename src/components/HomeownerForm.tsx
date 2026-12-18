@@ -18,7 +18,7 @@ import {
   type CeilingHeight, type IndoorStoneStyle, type HearthKind, type FireboxKind, type MantelStyle,
   STONE_JOBS, TIMBER_ACCENTS, INDOOR_TIMBER_ACCENTS, SIZE_OPTIONS, PALETTES, OFFERED_CRAFT_MODES,
   KITCHEN_INSERTS_NOTE, stonesForJob, stonesForIndoorStyle, stoneRate, scopeFromBand, ceilingSqft, sqftForSteps, sqftForWall, sqftForBeds, sqftForKitchen, kitchenLayoutLabel,
-  comfortBudgetsFor, INDOOR_SCOPE_NOTE, INDOOR_PHOTO_GUIDANCE,
+  comfortBudgetsFor, INDOOR_SCOPE_NOTE,
   INDOOR_STONE_STYLES, HEARTH_KINDS, MANTEL_STYLES, FIREBOX_KINDS, CEILING_HEIGHTS,
   MANTEL_OPTIONS, HEARTH_OPTIONS, COUNTERTOP_OPTIONS, TIMBER_OPTIONS,
 } from '@/lib/pricing';
@@ -156,11 +156,11 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
       </nav>
 
       <div className="text-center pb-1">
-        <h2 className="font-serif text-3xl font-semibold text-stone-50 leading-tight">{indoor ? 'Design your fireplace' : 'Design your backyard'}</h2>
-        <p className="mx-auto mt-3 max-w-md text-base leading-relaxed text-stone-200">{indoor ? 'Upload the fireplace wall. A local mason reviews the concept before anyone quotes the work.' : 'Upload the area you want built. A local mason reviews the concept before anyone quotes the work.'}</p>
+        <h2 className="font-serif text-3xl font-semibold text-stone-50 leading-tight">{indoor ? 'Interested in updating your fireplace?' : 'Interested in getting stonework?'}</h2>
+        <p className="mx-auto mt-3 max-w-md text-base leading-relaxed text-stone-200">Snap a photo of your space, pick your stone and wood, and see your free design from our Vancouver Island masons and woodworkers.</p>
         <p className="mx-auto mt-3 flex w-full max-w-md items-start gap-2 rounded-2xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-left text-sm font-medium leading-snug text-amber-100 sm:w-fit sm:items-center">
           <ShieldCheck size={18} className="mt-0.5 shrink-0 text-amber-400 sm:mt-0" aria-hidden="true" />
-          <span className="text-pretty">Partnered with local Vancouver Island trade companies with over 10 years experience.</span>
+          <span className="text-pretty">Our Vancouver Island masons and woodworkers, with over 10 years of experience.</span>
         </p>
       </div>
 
@@ -179,7 +179,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
           onChange={(e) => { const file = e.target.files?.[0]; if (file) handlePhotoSelect(file); }} />
         {!photo ? (
           <div className="space-y-2">
-            <p className="text-sm font-medium text-amber-100">Free design preview. No obligation.</p>
+            <p className="text-sm font-medium text-amber-100">Free design preview.</p>
             <div className="grid grid-cols-2 gap-2">
               <ExampleShot src={EXAMPLE_YARD} label="Before" alt="A homeowner's backyard photo before the design" />
               <ExampleShot src={EXAMPLE_DESIGN} label="Design" alt="The same backyard with a flagstone patio and stone fire pit" />
@@ -190,7 +190,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
                 className="flex min-h-[7.25rem] min-w-0 flex-1 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-white/15 bg-[#1C1F25] px-3 py-3 text-stone-400 transition hover:border-amber-500/40 hover:text-amber-300">
                 <Upload size={20} />
                 <span className="text-center text-sm font-semibold leading-snug">Tap to upload or drag a photo here</span>
-                <span className="text-center text-[10px] text-stone-500">Clear daylight photo · JPG or PNG</span>
+                <span className="text-center text-[10px] text-stone-500">JPG or PNG</span>
               </button>
             </div>
           </div>
@@ -207,14 +207,14 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
             </div>
           </div>
         )}
-        <p className="text-[11px] text-stone-400 leading-relaxed">{indoor ? INDOOR_PHOTO_GUIDANCE : 'Photograph the exact area to be built. Hold steady, in daylight, landscape if you can. Include a door, the fence, or a chair so the size is clear.'}</p>
+        <p className="text-[11px] text-stone-400 leading-relaxed">Any photo of the area works, even one already on your phone.</p>
         {projects.some((project) => project.job === 'house_veneer') && <p className="text-[11px] text-amber-200 leading-relaxed">{VENEER_PHOTO_NOTE}</p>}
         {photoError && <p className="text-xs text-red-300 leading-relaxed">{photoError}</p>}
         {photoWarning && <p className="text-xs text-amber-200 leading-relaxed">{photoWarning}</p>}
         <FinishLater />
       </Section>
 
-      <Section title="Craft mix" icon={<Hammer size={14} className="text-amber-500" />}>
+      <Section title="Stone &amp; wood" icon={<Hammer size={14} className="text-amber-500" />}>
         <div className="grid grid-cols-2 gap-2">
           {OFFERED_CRAFT_MODES.map((mode) => (
             <button key={mode.id} type="button" onClick={() => setCraftMode(mode.id)}
@@ -411,8 +411,8 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
 
       <div className="grid grid-cols-3 gap-2">
         <Trust label="Vancouver Island" />
-        <Trust label="A local mason" />
-        <Trust label="Your photo stays with the brief" />
+        <Trust label="Our masons & woodworkers" />
+        <Trust label="Your photo stays private" />
       </div>
 
       {fitNote && (
@@ -440,7 +440,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
           </p>
         )}
         <p data-testid="render-tip" className="mt-3 text-[11px] text-stone-500 leading-relaxed">
-          Complex designs can be harder for our renderer to get right. If your image doesn&apos;t look right, try one feature at a time. You can still send your brief as it is, and your builder will work out the details with you. Need help or can&apos;t quite get the design you want? Email{' '}
+          Complex designs can be harder to get just right. If your image doesn&apos;t look right, try one feature at a time. You can still send your design as it is, and our team will work out the details with you. Need help or can&apos;t quite get the design you want? Email{' '}
           <a href={`mailto:${RENDER_TIP_EMAIL}`} className="text-amber-300 underline underline-offset-2">{RENDER_TIP_EMAIL}</a> and we&apos;ll prepare a custom concept for you.
         </p>
       </div>
@@ -556,7 +556,7 @@ const CustomSize: React.FC<{ project: ProjectScope; updateProject: (job: StoneJo
   }
   if (project.job === 'indoor_hearth') return null;
   if (project.job === 'house_veneer') {
-    return <p className="text-[11px] text-amber-200 leading-relaxed">Custom — discuss with your tradesperson. The range uses a medium area until that visit.</p>;
+    return <p className="text-[11px] text-amber-200 leading-relaxed">Custom — discuss with our team. The range uses a medium area until that visit.</p>;
   }
   if (project.job === 'indoor_fireplace') {
     return <NumberField label="Stone face (sq ft)" value={project.sqft} min={30} max={200} onChange={(sqft) => updateProject(project.job, { sqft, band: 'custom' })} />;

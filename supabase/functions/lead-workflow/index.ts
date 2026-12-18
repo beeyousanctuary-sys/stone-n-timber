@@ -263,7 +263,7 @@ function isAdmin(user: { email: string; role: string } | null): boolean {
 }
 
 function balanceHeading(count: number): string {
-  return count > 1 ? "Balance paid directly to your builders" : "Balance paid directly to your builder";
+  return count > 1 ? "Balance paid directly to our team" : "Balance paid directly to our team";
 }
 
 function moneyLines(rows: { label: string; cents: number }[]) {
