@@ -157,7 +157,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
 
       <div className="text-center pb-1">
         <h2 className="font-serif text-3xl font-semibold text-stone-50 leading-tight">{indoor ? 'Interested in updating your fireplace?' : 'Interested in getting stonework?'}</h2>
-        <p className="mx-auto mt-3 max-w-md text-base leading-relaxed text-stone-200">Snap a photo of your space, pick your stone and wood, and see your free design from our Vancouver Island masons and woodworkers.</p>
+        <p className="mx-auto mt-3 max-w-md text-base leading-relaxed text-stone-200">Snap a photo of your space, pick your stone or stone with wood accents, and see your free design.</p>
         <p className="mx-auto mt-3 flex w-full max-w-md items-start gap-2 rounded-2xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-left text-sm font-medium leading-snug text-amber-100 sm:w-fit sm:items-center">
           <ShieldCheck size={18} className="mt-0.5 shrink-0 text-amber-400 sm:mt-0" aria-hidden="true" />
           <span className="text-pretty">Our Vancouver Island masons and woodworkers, with over 10 years of experience.</span>
