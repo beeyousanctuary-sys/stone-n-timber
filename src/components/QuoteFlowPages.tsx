@@ -7,7 +7,6 @@ import { absoluteAppLink, balanceHeading, clientCanSeeQuote, DIRECT_PAY_NOTE, is
 import { clientDisplayName } from '@/lib/validation';
 import { jobTypeLabel, type JobType } from '@/lib/pricing';
 import { builderEstimate, centsLabel, type BuilderListItem, type PublicBuilder } from '@/lib/builders';
-import { ConceptDisclaimer } from './ConceptDisclaimer';
 import { FeedbackAdmin } from './FeedbackPrompt';
 import { UnfinishedBriefs } from './UnfinishedBriefs';
 
@@ -671,13 +670,11 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
       ) : quoteReady ? (
         <div className="space-y-2">
           <h2 className="font-serif text-2xl font-bold text-stone-100">Reserve your spot</h2>
-          <p className="text-sm text-stone-300 leading-relaxed">Stone &amp; Timber. Your deposit is credited toward your final project price.</p>
         </div>
       ) : (
         <p className="text-[11px] uppercase tracking-wider text-amber-300">Your project</p>
       )}
       <Photos lead={lead} />
-      {lead.conceptUrl && <ConceptDisclaimer />}
       <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-2">
         {quoteReady ? (
           <>
@@ -732,7 +729,7 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
       {quoteReady && !lead.paid && (
         <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-2">
           <h3 className="text-sm font-semibold text-stone-200">What happens next</h3>
-          <p className="text-xs text-stone-400 leading-relaxed">Once your deposit is paid, your spot is secured. Our team will contact you to arrange your site visit and confirm the final price at the walkthrough.</p>
+          <p className="text-xs text-stone-400 leading-relaxed">Once your deposit is paid, our team will contact you to arrange your site visit.</p>
         </div>
       )}
       {message && <p className="text-sm text-stone-300 leading-relaxed">{message}</p>}

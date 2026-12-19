@@ -156,7 +156,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
       </nav>
 
       <div className="text-center pb-1">
-        <h2 className="font-serif text-3xl font-semibold text-stone-50 leading-tight">{indoor ? 'Interested in updating your fireplace?' : 'Interested in getting stonework?'}</h2>
+        <h2 className="font-serif text-3xl font-semibold text-stone-50 leading-tight">Interested in Stone & Timber?</h2>
         <p className="mx-auto mt-3 max-w-md text-base leading-relaxed text-stone-200">Snap a photo of your space, pick your stone or stone with wood accents, and see your free design.</p>
         <p className="mx-auto mt-3 flex w-full max-w-md items-start gap-2 rounded-2xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-left text-sm font-medium leading-snug text-amber-100 sm:w-fit sm:items-center">
           <ShieldCheck size={18} className="mt-0.5 shrink-0 text-amber-400 sm:mt-0" aria-hidden="true" />
@@ -179,12 +179,10 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
           onChange={(e) => { const file = e.target.files?.[0]; if (file) handlePhotoSelect(file); }} />
         {!photo ? (
           <div className="space-y-2">
-            <p className="text-sm font-medium text-amber-100">Free design preview.</p>
             <div className="grid grid-cols-2 gap-2">
               <ExampleShot src={EXAMPLE_YARD} label="Before" alt="A homeowner's backyard photo before the design" />
               <ExampleShot src={EXAMPLE_DESIGN} label="Design" alt="The same backyard with a flagstone patio and stone fire pit" />
             </div>
-            <p className="text-xs text-stone-400">Example: one backyard photo and the design made from it.</p>
             <div className="flex items-stretch gap-2">
               <button type="button" onClick={() => fileInputRef.current?.click()} onDragOver={(e) => e.preventDefault()} onDrop={handleDrop}
                 className="flex min-h-[7.25rem] min-w-0 flex-1 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-white/15 bg-[#1C1F25] px-3 py-3 text-stone-400 transition hover:border-amber-500/40 hover:text-amber-300">
@@ -214,7 +212,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
         <FinishLater />
       </Section>
 
-      <Section title="Stone &amp; wood" icon={<Hammer size={14} className="text-amber-500" />}>
+      <Section title="Stone &amp; wood accents" icon={<Hammer size={14} className="text-amber-500" />}>
         <div className="grid grid-cols-2 gap-2">
           {OFFERED_CRAFT_MODES.map((mode) => (
             <button key={mode.id} type="button" onClick={() => setCraftMode(mode.id)}
@@ -409,12 +407,6 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
         {(notesNeedCustomReview(notes) || projects.some((project) => project.job === 'house_veneer' && project.band === 'custom')) && <HigherCostNote />}
       </Section>
 
-      <div className="grid grid-cols-3 gap-2">
-        <Trust label="Vancouver Island" />
-        <Trust label="Our masons & woodworkers" />
-        <Trust label="Your photo stays private" />
-      </div>
-
       {fitNote && (
         <div className="rounded-2xl border border-amber-500/40 bg-amber-950/40 p-4 space-y-3">
           <p className="text-sm text-amber-100 leading-relaxed">{fitNote}</p>
@@ -440,7 +432,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
           </p>
         )}
         <p data-testid="render-tip" className="mt-3 text-[11px] text-stone-500 leading-relaxed">
-          Complex designs can be harder to get just right. If your image doesn&apos;t look right, try one feature at a time. You can still send your design as it is, and our team will work out the details with you. Need help or can&apos;t quite get the design you want? Email{' '}
+          Need help or can&apos;t quite get the design you want? Email{' '}
           <a href={`mailto:${RENDER_TIP_EMAIL}`} className="text-amber-300 underline underline-offset-2">{RENDER_TIP_EMAIL}</a> and we&apos;ll prepare a custom concept for you.
         </p>
       </div>

@@ -983,12 +983,12 @@ const submittedSource = appSource.slice(appSource.indexOf('const SubmittedStatus
 if (conceptSource.includes('lineItems') || conceptSource.includes('tradeSplitLines') || submittedSource.includes('tradeSplitLines')) {
   throw new Error('the client concept and confirmation must not show a price breakdown');
 }
-if (!conceptSource.includes('ESTIMATE_DISCLAIMER}') || !conceptSource.includes('<ConceptDisclaimer />')) {
+if (!conceptSource.includes('ESTIMATE_RANGE_NOTE}') || !conceptSource.includes('<ConceptDisclaimer />')) {
   throw new Error('the client concept is missing the price note or the render note');
 }
 if (BUILDER_CONFIRMS_PRICE !== 'Our team confirms the final price after a site visit.') throw new Error('builder price note drifted');
 if (!CONCEPT_RENDER_NOTE.startsWith('This image is a basic concept render')) throw new Error('render note drifted');
-if (CONCEPT_DISCLAIMER !== "This preview shows the general layout and style. It's a basic concept for inspiration, not a design drawing or a quote, and renders aren't always perfect. Our team will fine-tune placement and sizing with you at the site walkthrough, keeping roughly the same square footage. If the design isn't quite what you're envisioning, send us an email at stoneandtimbermarketplace@gmail.com for a more personalized concept.") {
+if (CONCEPT_DISCLAIMER !== "This preview shows the general layout and style. It's a concept, not a quote, and our team will fine-tune the details with you at the site walkthrough.") {
   throw new Error('concept disclaimer drifted');
 }
 if (CONCEPT_EMAIL !== 'stoneandtimbermarketplace@gmail.com') throw new Error('concept email drifted');
@@ -1547,7 +1547,7 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
   for (const gone of ['INITIAL_DEPOSIT_LINE', 'PROJECT_DEPOSIT_LINE', 'BUILDER_CONFIRMS_PRICE']) {
     if (concept.includes(gone)) throw new Error(`the results estimate card still stacks ${gone}`);
   }
-  const rangeNote = 'This range is wide on purpose. It covers everything from standard stone to premium stone and finishes, and your exact price is confirmed at the free site visit.';
+  const rangeNote = 'Estimate before GST. Final price confirmed at the free site visit.';
   const pricingForRange = readFileSync(join(repoRoot, 'src/lib/pricing.ts'), 'utf8');
   if (!pricingForRange.includes(`export const ESTIMATE_RANGE_NOTE =\n  '${rangeNote}';`)) {
     throw new Error('the range note must explain the wide estimate and the free site visit');
@@ -1557,9 +1557,11 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
   }
   const headingAt = concept.indexOf('{formatRange(estimate.low, estimate.high)}');
   const noteAt = concept.indexOf('{ESTIMATE_RANGE_NOTE}');
-  const disclaimerAt = concept.indexOf('{ESTIMATE_DISCLAIMER}');
-  if (headingAt < 0 || noteAt < headingAt || disclaimerAt < noteAt) {
-    throw new Error('the range note must sit directly under the estimate, ahead of the longer disclaimer');
+  if (headingAt < 0 || noteAt < headingAt) {
+    throw new Error('the estimate note must sit directly under the estimate');
+  }
+  if (concept.includes('{ESTIMATE_DISCLAIMER}')) {
+    throw new Error('the results estimate card must not repeat the long deposit disclaimer');
   }
   const submittedCard = appSource2.slice(appSource2.indexOf('const SubmittedStatusCard'), appSource2.indexOf('const BeforeAfterSlider'));
   if (!submittedCard.includes('lead.estimate?.low ? ESTIMATE_RANGE_NOTE : BUILDER_CONFIRMS_PRICE')) {
@@ -1569,7 +1571,7 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
   if (impliedDepositAmount(12_000, 20_000) !== 'Deposit to secure your spot (6%) $720 – $1,200') throw new Error('results deposit label');
   if ((appSource2.match(/Get my free quote from our team/g) ?? []).length !== 1) throw new Error('the gold heading above the send button must be removed, the button stays');
   if (appSource2.includes('A phone number is optional until a deposit is paid')) throw new Error('the confusing phone line must be removed');
-  if (!appSource2.includes('Our team reviews your design and you&apos;ll get your estimate by email, usually within 1–2 days.')) throw new Error('the next-step line near the send button is missing');
+  if (!appSource2.includes('Your design will be approved by email, usually within 1–4 business days.')) throw new Error('the next-step line near the send button is missing');
   if (!projectSource.includes("lead.paid ? 'Deposit paid' : 'Pay 6% to secure your spot'")) throw new Error('paid client page must say Deposit paid');
   if (!projectSource.includes('Secure my spot – ${lead.depositLabel}')) throw new Error('the pay button must read "Secure my spot – $X"');
   if (!projectSource.includes('Call or email {lead.builder?.contactName || \'our team\'} to book your site visit.')) throw new Error('paid contact box text');
@@ -1794,8 +1796,8 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
   if (form.includes('Where to reach you') || form.includes('step="send"') || form.includes('your email')) {
     throw new Error('the first form must not ask for email before the design');
   }
-  if (!form.includes('Free design preview.')) {
-    throw new Error('the first screen must say the preview is free');
+  if (form.includes('Free design preview.') || form.includes('one backyard photo') || form.includes('<Trust label=')) {
+    throw new Error('the first screen must not repeat the free-design line, the example caption, or the trust chips');
   }
   if (!app.includes('Send this design to our team for a free quote') || !app.includes("recordBriefStep('quote_requested')") || !app.includes("recordBriefStep('design_created')")) {
     throw new Error('the reveal screen must collect the quote after the design, and that quote is an action');

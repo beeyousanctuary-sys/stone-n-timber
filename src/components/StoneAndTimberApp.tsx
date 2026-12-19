@@ -1347,7 +1347,6 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
       <div className="bg-[#121316] rounded-3xl p-4 border border-white/10 shadow-xl space-y-3">
         <div>
           <h3 className="text-lg font-semibold text-stone-100 flex items-center gap-2"><Sparkles size={18} className="text-amber-500" /> Before / after</h3>
-          <p className="text-[11px] text-stone-400">Drag the center handle to compare</p>
         </div>
         {designs.length > 1 && (
           <div className="grid grid-cols-3 gap-1.5" role="tablist" aria-label="Your designs today">
@@ -1375,15 +1374,12 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
         {projects.map((project) => {
           const rate = stoneRate(project.stone);
           const look = paletteMaterialCopy(palette, project.stone);
-          const heading = look.note ? look.heading : rate.id;
-          const note = look.note || rate.note;
           const thumbnail = look.thumbnail || rate.thumbnail;
           return (
             <div key={project.job} className="flex items-center gap-3">
               <img src={thumbnail} alt="" className="h-12 w-12 rounded-lg object-cover" />
               <div>
                 <p className="text-sm text-stone-100">{projectTypeLabel(project.job)}{project.job === 'indoor_hearth' ? '' : project.job === 'stone_steps' ? ` · ${stepCountOf(project)} steps` : ` · ${project.sqft} sq ft`}</p>
-                <p className="text-[11px] text-stone-400 leading-relaxed">{heading}. {note}</p>
               </div>
             </div>
           );
@@ -1412,15 +1408,12 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
         {projects.some((project) => project.job === 'outdoor_kitchen') && <p className="text-xs text-stone-300 leading-relaxed">{KITCHEN_INSERTS_NOTE}</p>}
         {customReview && <HigherCostNote />}
         {overBudget && <p className="text-[11px] text-amber-200 leading-relaxed">This estimate is above your {comfortBudgetLabel(comfortBudget)} budget. Everything you chose is still in your design.</p>}
-        {setting === 'indoor' ? (
+        {setting === 'indoor' && (
           <>
-            <p className="text-xs text-stone-400 leading-relaxed">{ESTIMATE_DISCLAIMER_INDOOR}</p>
             <p className="text-xs text-stone-300 leading-relaxed">{INDOOR_CLEARANCE_NOTE}</p>
             <p className="text-xs text-stone-300 leading-relaxed">{INDOOR_SCOPE_NOTE}</p>
             <p className="text-xs text-stone-300 leading-relaxed">{INDOOR_PREP_NOTE}</p>
           </>
-        ) : (
-          <p className="text-xs text-stone-400 leading-relaxed">{ESTIMATE_DISCLAIMER}</p>
         )}
         {setting !== 'indoor' && <p className="text-xs text-stone-300 leading-relaxed">{LAWN_ILLUSTRATION_NOTE}</p>}
       </div>
@@ -1447,8 +1440,6 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
           className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none" />
         <input value={phone} onChange={(e) => setPhone(e.target.value)} type="tel" autoComplete="tel" placeholder="Phone (optional)"
           className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none" />
-        <p className="text-[11px] text-stone-400 leading-relaxed">Our team will review your design, your photo, and your choices.</p>
-        <p className="text-[11px] text-stone-500">Your uploaded photo of the space is kept as the reference for your design.</p>
         {softNudge && !atDesignLimit && <p className="rounded-xl border border-amber-500/30 bg-amber-950/40 p-3 text-sm text-amber-100 leading-relaxed">{SOFT_NUDGE_COPY}</p>}
         {designs.length > 1 && <p className="text-[11px] text-stone-400">Sending Design {Math.max(1, designs.findIndex((item) => item.id === activeDesignId) + 1)}. Flip between your designs above and send the one you like best.</p>}
         {atDesignLimit && (
@@ -1471,7 +1462,7 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
           {submitBusy ? 'Sending your design…' : submitError ? 'Try again' : 'Get my free quote from our team'}
           {!submitBusy && <ArrowRight size={16} />}
         </button>
-        <p className="text-center text-[11px] text-stone-400 leading-relaxed">Our team reviews your design and you&apos;ll get your estimate by email, usually within 1–2 days.</p>
+        <p className="text-center text-[11px] text-stone-400 leading-relaxed">Your design will be approved by email, usually within 1–4 business days.</p>
         {!canSubmit && (
           <p className="text-center text-sm leading-relaxed text-stone-200">
             {clientEmail.trim() && !isValidEmail(clientEmail) ? 'Enter a valid email to send this design.' : 'Enter your email to send this design.'}
@@ -1499,9 +1490,9 @@ const SubmittedStatusCard: React.FC<{ lead: Lead; onAccept: () => void; onNewPro
       {lead.status === 'pending_mason' ? <Clock className="text-amber-400 shrink-0 mt-0.5" size={22} /> : <ShieldCheck className="text-emerald-400 shrink-0 mt-0.5" size={22} />}
       <div className="flex-1">
         {lead.status === 'pending_mason' && (<>
-          <span className="text-[10px] bg-amber-500/20 text-amber-300 font-bold uppercase tracking-wider px-2 py-0.5 rounded-full">Brief received</span>
+          <span className="text-[10px] bg-amber-500/20 text-amber-300 font-bold uppercase tracking-wider px-2 py-0.5 rounded-full">Design received</span>
           <h4 className="text-sm font-semibold text-amber-200 mt-2">Your design is with our Stone & Timber team</h4>
-          <p className="text-xs text-stone-300 mt-1 leading-relaxed">We'll email you within 1 business day. Your original photo of the space is kept as the reference for your design.</p>
+          <p className="text-xs text-stone-300 mt-1 leading-relaxed">We'll email you within 1–4 business days.</p>
         </>)}
         {lead.status === 'approved_by_mason' && (<>
           <span className="text-[10px] bg-emerald-500/20 text-emerald-300 font-bold uppercase tracking-wider px-2 py-0.5 rounded-full">Official Bid Approved</span>
