@@ -52,7 +52,7 @@ export const MASON_REVIEW = 'Our team has prepared your quote, final review in p
 
 export const DEPOSIT_ESTIMATE_NOTE = "Our team's price is an estimate. The final price is confirmed after the on-site walkthrough and signed contract. Your project deposit is credited in full toward your build.";
 
-export const CLIENT_ESTIMATE_DISCLAIMER = 'This is an estimate. Our team confirms the final price at the site walkthrough. Your deposit is part of your project total and is credited in full toward your final price. If a cancellation happens, your deposit can be credited toward another design within 12 months, or you can contact us to request a refund, which we review.';
+export const CLIENT_ESTIMATE_DISCLAIMER = 'Your 6% booking deposit is credited toward your confirmed total. The remaining balance is paid directly to our team. If a cancellation happens, your deposit can be credited toward another design within 12 months, or you can contact us to request a refund, which we review.';
 
 export const PREPARING_QUOTE = 'Our team is preparing your quote';
 

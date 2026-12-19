@@ -39,7 +39,9 @@ Deno.serve(async (req: Request) => {
   if (!url || !key) return json({ error: "Server is not configured" }, 500);
   const headers = { Authorization: `Bearer ${key}`, apikey: key, "Content-Type": "application/json" };
   const cutoff = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
-  const query = `leads?select=id,email,project_token,quote_total_cents,deposit_cents,deposit_status,status&status=in.(approved,approved_by_mason)&deposit_reminder_sent_at=is.null&approved_at=lt.${encodeURIComponent(cutoff)}`;
+  const cutoffFilter = encodeURIComponent(cutoff);
+  // 48 hours after the deposit link was sent; legacy approved leads fall back to approved_at.
+  const query = `leads?select=id,email,project_token,quote_total_cents,deposit_cents,deposit_status,status,confirmed_price_sent_at,mason_covers_timber&status=in.(approved,approved_by_mason)&deposit_reminder_sent_at=is.null&or=(confirmed_price_sent_at.lt.${cutoffFilter},and(confirmed_price_sent_at.is.null,approved_at.lt.${cutoffFilter}))`;
   const listed = await fetch(`${url}/rest/v1/${query}`, { headers });
   if (!listed.ok) return json({ error: "Could not read leads" }, 500);
   const rows = await listed.json();
@@ -58,15 +60,18 @@ Deno.serve(async (req: Request) => {
     const claimed = claim.ok ? await claim.json() : [];
     if (!Array.isArray(claimed) || claimed.length === 0) continue;
     const quote = Number(row.quote_total_cents ?? 0);
+    // New flow: quote_total_cents is the all-in confirmed total. Legacy: the deposit is added on top of the trades quote.
+    const confirmedFlow = Boolean(row.confirmed_price_sent_at);
     const deposit = Number(row.deposit_cents) > 0
       ? Number(row.deposit_cents)
       : depositCentsFromQuote(quote);
+    const totalCents = quote > 0 ? (confirmedFlow ? quote : quote + deposit) : undefined;
     const mail = await deliverClientMail(reminderLetter({
       email: String(row.email),
       projectUrl: `${base}/project/${row.project_token}`,
       depositCents: deposit,
-      totalCents: quote > 0 ? quote + deposit : undefined,
-      balanceCents: quote > 0 ? quote : undefined,
+      totalCents,
+      balanceCents: totalCents ? totalCents - deposit : undefined,
     }));
     if (mail.sent) {
       sent += 1;

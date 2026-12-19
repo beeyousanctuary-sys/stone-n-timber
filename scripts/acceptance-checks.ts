@@ -18,7 +18,7 @@ import { clientBidHeadline as edgeBidHeadline, clientPackage as edgePackage, scr
 import { impliedDepositAmount } from '../src/lib/quoteFlow.ts';
 import { clientDisplayName, designReadinessMessage, isContactReady } from '../src/lib/validation.ts';
 import { canTransition, clientCanSeeQuote, clientBidHeadline, clientPackage, depositForQuote, checkoutOffer, leadStatusLabel, masonCanQuote, quoteClosedMessage, quoteRequestHeading, authRedirect, absoluteAppLink, isAdminEmail, parseAllowlist, PARTNER_TERMS, MANUAL_EMAIL_NOTE, SUPPORT_EMAIL, validContactEmail, validPhone, impliedDepositCopy, INITIAL_DEPOSIT_LINE, balanceHeading, PREPARING_QUOTE, PROJECT_DEPOSIT_NAME, PROJECT_DEPOSIT_LINE, TRADES_TEAM_HEADING, TRADES_TEAM_NOTE, DIRECT_PAY_NOTE, MASONRY_WAITING, CARPENTER_WAITING, BIDS_PREPARING } from '../src/lib/quoteFlow.ts';
-import { planClientMail, preparingLetter, priceReadyLetter, reminderLetter, bookedLetter, depositCentsFromQuote } from '../supabase/functions/lead-workflow/clientMail.ts';
+import { designApprovedLetter, planClientMail, preparingLetter, priceReadyLetter, reminderLetter, bookedLetter, depositCentsFromQuote } from '../supabase/functions/lead-workflow/clientMail.ts';
 import { parseMasonContact, tradesForClient, validContactEmail as edgeEmail, validPhone as edgePhone } from '../supabase/functions/lead-workflow/contact.ts';
 import { adminConnectMail, adminRecipients } from '../supabase/functions/stripe-webhook/depositNotice.ts';
 import { destinationAfterAuth, readAuthCallback } from '../src/lib/authCallback.ts';
@@ -1008,7 +1008,7 @@ const projectSource = pagesSource.slice(pagesSource.indexOf('export const Projec
 if (projectSource.includes('Stone work:') || projectSource.includes('Timber work:')) {
   throw new Error('the client project page still shows a category price');
 }
-if (!projectSource.includes("'Pay 6% to secure your spot'}") || !projectSource.includes('{CLIENT_ESTIMATE_DISCLAIMER}') || /fee/i.test(projectSource.slice(projectSource.indexOf('Initial project deposit'), projectSource.indexOf('Initial project deposit') + 200)) || !projectSource.includes('depositLabel') || !PROJECT_DEPOSIT_NAME.includes('credited in full')) {
+if (!projectSource.includes("'6% booking deposit'}") || !projectSource.includes('{CLIENT_ESTIMATE_DISCLAIMER}') || /fee/i.test(projectSource.slice(projectSource.indexOf('Initial project deposit'), projectSource.indexOf('Initial project deposit') + 200)) || !projectSource.includes('depositLabel') || !PROJECT_DEPOSIT_NAME.includes('credited in full')) {
   throw new Error('the client project page must keep the deposit');
 }
 for (const letter of [preparing, ready, reminder]) {
@@ -1017,7 +1017,7 @@ for (const letter of [preparing, ready, reminder]) {
   }
   if (!letter.html.includes('stoneandtimbermarketplace@gmail.com')) throw new Error('client email support address drifted');
 }
-if (!ready.html.includes('Credited in full') || !reminder.html.includes('Credited in full')) {
+if (!ready.html.includes('Credited toward your confirmed total') || !reminder.html.includes('Credited toward your confirmed total')) {
   throw new Error('client emails must keep the deposit credit wording');
 }
 const indexHtml = readFileSync(join(repoRoot, 'index.html'), 'utf8');
@@ -1153,7 +1153,7 @@ if (!DIRECT_PAY_NOTE.startsWith('The client pays you your quoted price directly.
 if (/\bfee\b/i.test(PROJECT_DEPOSIT_NAME + PROJECT_DEPOSIT_LINE + implied + ready.html + reminder.html)) {
   throw new Error('client copy must not call the deposit a fee');
 }
-if (!ready.html.includes('Deposit to secure your spot (6%) $720') || !ready.html.includes(PROJECT_DEPOSIT_LINE) || !reminder.html.includes('Deposit to secure your spot (6%) $') || !reminder.html.includes(PROJECT_DEPOSIT_LINE)) {
+if (!ready.html.includes('6% booking deposit $720') || !reminder.html.includes('6% booking deposit $')) {
   throw new Error('client emails must use the project deposit name');
 }
 const bookedMail = bookedLetter({
@@ -1172,7 +1172,7 @@ const bookedMail = bookedLetter({
     { role: 'Carpenter', company: 'Island Timber Co.', email: 'jobs@islandtimber.example', phone: '250-555-0199' },
   ],
 });
-if (!bookedMail.html.includes(TRADES_TEAM_HEADING) || !bookedMail.html.includes(TRADES_TEAM_NOTE) || !bookedMail.html.includes('Harbour Stone Co.') || !bookedMail.html.includes('Island Timber Co.') || !bookedMail.html.includes('$16,960') || !bookedMail.html.includes('$960') || /\bfee\b/i.test(bookedMail.html)) {
+if (!bookedMail.html.includes(TRADES_TEAM_HEADING) || !bookedMail.html.includes('Our team will confirm your build schedule. You can reach them here.') || !bookedMail.html.includes('Harbour Stone Co.') || !bookedMail.html.includes('Island Timber Co.') || !bookedMail.html.includes('$16,960') || !bookedMail.html.includes('$960') || /\bfee\b/i.test(bookedMail.html)) {
   throw new Error('the post-deposit email must show the trades team and the package numbers');
 }
 const singleMail = bookedLetter({
@@ -1193,7 +1193,7 @@ if (!projectSource.includes('Contact your team') || !projectSource.includes('Pro
 }
 if (/6% fee|design & reservation deposit/i.test(projectSource)) throw new Error('the client project page still uses the old deposit name');
 const paymentsSource = readFileSync(join(repoRoot, 'supabase/functions/lead-workflow/payments.ts'), 'utf8');
-if (!paymentsSource.includes('Project deposit — credited in full toward your build') || !paymentsSource.includes('Reserves your design and your spot with our team.') || !paymentsSource.includes('unit_amount')) {
+if (!paymentsSource.includes('6% booking deposit — credited toward your confirmed total') || !paymentsSource.includes('Secures your build date. The remaining balance is paid directly to our team.') || !paymentsSource.includes('unit_amount')) {
   throw new Error('Stripe Checkout must name the project deposit and still charge the computed amount');
 }
 const splitMigration = readFileSync(join(repoRoot, 'supabase/migrations/20261203193000_split_trade_bids.sql'), 'utf8');
@@ -1531,7 +1531,7 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
   for (const old of ['Your builder confirms the final price after a site visit.', 'step back', 'DEPOSIT_ESTIMATE_NOTE', 'INITIAL_DEPOSIT_LINE']) {
     if (projectSource.includes(old)) throw new Error(`the client project page still repeats: ${old}`);
   }
-  const wanted = 'This is an estimate. Our team confirms the final price at the site walkthrough. Your deposit is part of your project total and is credited in full toward your final price. If a cancellation happens, your deposit can be credited toward another design within 12 months, or you can contact us to request a refund, which we review.';
+  const wanted = 'Your 6% booking deposit is credited toward your confirmed total. The remaining balance is paid directly to our team. If a cancellation happens, your deposit can be credited toward another design within 12 months, or you can contact us to request a refund, which we review.';
   const flowSource = readFileSync(join(repoRoot, 'src/lib/quoteFlow.ts'), 'utf8');
   if (!flowSource.includes(`CLIENT_ESTIMATE_DISCLAIMER = '${wanted}'`)) throw new Error('the client estimate disclaimer must match the requested text exactly');
   const pricingSource = readFileSync(join(repoRoot, 'src/lib/pricing.ts'), 'utf8');
@@ -1572,15 +1572,15 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
   if ((appSource2.match(/Get my free quote from our team/g) ?? []).length !== 1) throw new Error('the gold heading above the send button must be removed, the button stays');
   if (appSource2.includes('A phone number is optional until a deposit is paid')) throw new Error('the confusing phone line must be removed');
   if (!appSource2.includes('Your design will be approved by email, usually within 1–4 business days.')) throw new Error('the next-step line near the send button is missing');
-  if (!projectSource.includes("lead.paid ? 'Deposit paid' : 'Pay 6% to secure your spot'")) throw new Error('paid client page must say Deposit paid');
-  if (!projectSource.includes('Secure my spot – ${lead.depositLabel}')) throw new Error('the pay button must read "Secure my spot – $X"');
-  if (!projectSource.includes('Call or email {lead.builder?.contactName || \'our team\'} to book your site visit.')) throw new Error('paid contact box text');
+  if (!projectSource.includes("lead.paid ? 'Booking deposit paid' : '6% booking deposit'")) throw new Error('paid client page must say Booking deposit paid');
+  if (!projectSource.includes('Pay 6% booking deposit – ${lead.depositLabel}')) throw new Error('the pay button must read "Pay 6% booking deposit – $X"');
+  if (!projectSource.includes('Call or email {lead.builder?.contactName || \'our team\'} to confirm your build schedule.')) throw new Error('paid contact box text');
   const contactBox = projectSource.slice(projectSource.indexOf('Contact your team'));
   if (contactBox.indexOf('tel:${trade.phone}') > contactBox.indexOf('mailto:${trade.email}')) throw new Error('phone must come before email in the contact box');
   if (projectSource.includes('{chosenBuilder && (!lead.hasTimber || coversTimber === \'yes\')')) throw new Error('portal summary must show before the timber question');
   const webhook = readFileSync(join(repoRoot, 'supabase/functions/stripe-webhook/index.ts'), 'utf8');
   if (!webhook.includes('builder_private?builder_id=eq.') || !webhook.includes('builders?id=eq.')) throw new Error('the receipt email must read the saved builder contact');
-  if (/fee/i.test(projectSource.slice(projectSource.indexOf('Pay 6% to secure your spot'), projectSource.indexOf('Pay 6% to secure your spot') + 300))) throw new Error('deposit must not be called a fee');
+  if (/fee/i.test(projectSource.slice(projectSource.indexOf('6% booking deposit'), projectSource.indexOf('6% booking deposit') + 300))) throw new Error('deposit must not be called a fee');
   console.log('review round checks: deposit naming, paid page, contact box, results trim, lead line, portal summary, receipt contact OK');
 }
 
@@ -1855,4 +1855,53 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
     throw new Error('finish-later mail must include the link');
   }
   console.log('internal flag and finish-later mail checks OK');
+}
+
+// Post-walkthrough 6% booking deposit flow.
+{
+  const mig = readFileSync(join(repoRoot, 'supabase/migrations/20261218200000_post_walkthrough_deposit_flow.sql'), 'utf8');
+  for (const col of ['design_approved_at timestamptz', 'confirmed_price_sent_at timestamptz']) {
+    if (!mig.includes('add column if not exists ' + col)) throw new Error('migration must add ' + col + ' idempotently');
+  }
+  if (/drop constraint|drop policy|revoke|grant |create policy/i.test(mig)) throw new Error('the deposit flow migration must not change constraints, policies or grants');
+
+  const wf = readFileSync(join(repoRoot, 'supabase/functions/lead-workflow/index.ts'), 'utf8');
+  const masonBlock = wf.slice(wf.indexOf('if (action === "quoteGet" || action === "quoteSubmit")'), wf.indexOf('if (action === "carpenterGet"'));
+  const carpenterBlock = wf.slice(wf.indexOf('if (action === "carpenterGet"'), wf.indexOf('if (action === "projectGet"'));
+  if (masonBlock.includes('deliverClientMail') || carpenterBlock.includes('deliverClientMail')) throw new Error('trade quote submissions must not email the client');
+  if (masonBlock.includes('status: "approved"')) throw new Error('a mason quote must not auto-approve the lead');
+  if (!wf.includes('if (action === "approveDesign" || action === "sendBookingDeposit")')) throw new Error('admin booking actions missing');
+
+  // All-in math: confirmed total 33,920 -> deposit 6% = 2,035.20 rounds to 2,035; balance 31,885.
+  const total = Math.round(33920 * 100);
+  const deposit = Math.round((total * 6) / 100);
+  if (deposit !== 203_520 && deposit !== 203520) throw new Error('booking deposit math');
+  if (total - deposit !== 3_188_480) throw new Error('booking balance math');
+  if (Math.round(Math.round(1000.10 * 100) * 0.06) !== 6001) throw new Error('booking deposit rounding');
+  if (!wf.includes('Math.round((Math.max(0, totalCents) * 6) / 100)')) throw new Error('server booking deposit must be 6% of the all-in total');
+  if (!wf.includes("quote_total_cents: total,\n        deposit_cents: deposit,")) throw new Error('sendBookingDeposit must store the all-in total and its 6% deposit');
+
+  const reminderSrc = readFileSync(join(repoRoot, 'supabase/functions/deposit-reminder/index.ts'), 'utf8');
+  if (!reminderSrc.includes('confirmed_price_sent_at.lt.') || !reminderSrc.includes('and(confirmed_price_sent_at.is.null,approved_at.lt.')) {
+    throw new Error('the reminder must run 48h after the deposit link, falling back to approved_at for legacy leads');
+  }
+  const webhookSrc = readFileSync(join(repoRoot, 'supabase/functions/stripe-webhook/index.ts'), 'utf8');
+  if (!webhookSrc.includes('confirmedFlow ? quote : quote + deposit')) throw new Error('the paid email must treat the confirmed total as all-in');
+
+  const approved = designApprovedLetter({ email: 'alex@example.com', projectUrl: 'https://example.com/project/abc' });
+  if (approved.subject !== 'Your design is approved' || !approved.html.includes('free site walkthrough') || !approved.html.includes('6% booking deposit secures your build date')) {
+    throw new Error('design approved email copy');
+  }
+  const confirmedMail = priceReadyLetter({ email: 'alex@example.com', projectUrl: 'https://example.com/project/abc', depositCents: 203_520, totalCents: 3_392_000, balances: [] });
+  if (!confirmedMail.html.includes('$33,920') || !confirmedMail.html.includes('$2,035') || !confirmedMail.html.includes('$31,885')) throw new Error('confirmed price email must show total, 6% deposit and 94% balance');
+  if (/estimate|walkthrough/i.test(confirmedMail.html) || /walkthrough/i.test(bookedMail.html)) throw new Error('confirmed and paid emails must not call the price an estimate confirmed at the walkthrough');
+
+  const pages = readFileSync(join(repoRoot, 'src/components/QuoteFlowPages.tsx'), 'utf8');
+  for (const text of ['Approve design & arrange walkthrough', 'Confirmed final price (all-in CAD total)', 'Send booking deposit link', 'Design approved — arranging your free site walkthrough', 'Once your deposit is paid, our team will confirm your build schedule.']) {
+    if (!pages.includes(text)) throw new Error('missing booking flow copy: ' + text);
+  }
+  if (pages.includes('>Approve quote<')) throw new Error('the old Approve quote button must be replaced');
+  const disclaimerLine = readFileSync(join(repoRoot, 'src/lib/quoteFlow.ts'), 'utf8').split('export const CLIENT_ESTIMATE_DISCLAIMER = ')[1].split('\n')[0];
+  if (/is an estimate/i.test(disclaimerLine)) throw new Error('the client disclaimer must not call the confirmed price an estimate');
+  console.log('post-walkthrough booking deposit flow checks OK');
 }

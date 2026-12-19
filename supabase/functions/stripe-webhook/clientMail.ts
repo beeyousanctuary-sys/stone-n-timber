@@ -96,6 +96,20 @@ export function preparingLetter(input: { email: string; projectUrl: string }): C
   };
 }
 
+/** Step 2: the admin approved the design and is arranging the free site walkthrough. No price, no deposit link. */
+export function designApprovedLetter(input: { email: string; projectUrl: string }): ClientLetter {
+  const link = escapeHtml(input.projectUrl);
+  return {
+    clientEmail: input.email,
+    subject: "Your design is approved",
+    html: `<h2>Your design is approved</h2>
+      <p>Our team will contact you to arrange your free site walkthrough.</p>
+      <p>Once a final price is confirmed after the walkthrough, a 6% booking deposit secures your build date. The deposit is credited toward your confirmed total, and the remaining balance is paid directly to our team.</p>
+      <p><a href="${link}">Open your project</a></p>
+      <p>Questions? Email stoneandtimbermarketplace@gmail.com</p>`,
+  };
+}
+
 export function priceReadyLetter(input: {
   email: string;
   projectUrl: string;
@@ -108,12 +122,11 @@ export function priceReadyLetter(input: {
   const totals = packageLines(input.totalCents, input.depositCents, input.balances);
   return {
     clientEmail: input.email,
-    subject: `Your price is ready: ${amount} deposit to secure your spot`,
-    html: `<h2>Your price is ready</h2>
+    subject: `Your confirmed price: ${amount} 6% booking deposit`,
+    html: `<h2>Your confirmed price</h2>
       ${totals}
-      <p><strong>Deposit to secure your spot (6%) ${escapeHtml(amount)}</strong></p>
-      <p>Reserves your design and your spot with our team. Credited in full toward your final build.</p>
-      <p>Our team's price is an estimate. The final price is confirmed after the on-site walkthrough and signed contract.</p>
+      <p><strong>6% booking deposit ${escapeHtml(amount)}</strong></p>
+      <p>Credited toward your confirmed total. The remaining balance is paid directly to our team. Your booking deposit secures your build date.</p>
       <p><a href="${link}">Open your project</a></p>
       <p>Questions? Email stoneandtimbermarketplace@gmail.com</p>`,
   };
@@ -133,11 +146,11 @@ export function reminderLetter(input: {
     : "";
   return {
     clientEmail: input.email,
-    subject: `Reminder: ${amount} deposit to secure your spot`,
+    subject: `Reminder: ${amount} 6% booking deposit`,
     html: `<h2>Your price is still waiting</h2>
       ${totals}
-      <p><strong>Deposit to secure your spot (6%) ${escapeHtml(amount)}</strong></p>
-      <p>Reserves your design and your spot with our team. Credited in full toward your final build.</p>
+      <p><strong>6% booking deposit ${escapeHtml(amount)}</strong></p>
+      <p>Credited toward your confirmed total. The remaining balance is paid directly to our team.</p>
       <p><a href="${link}">Open your project</a></p>
       <p>Questions? Email stoneandtimbermarketplace@gmail.com</p>`,
   };
@@ -158,16 +171,15 @@ export function bookedLetter(input: {
       <p>${escapeHtml(trade.company)}<br/>${escapeHtml(trade.phone)}<br/>${escapeHtml(trade.email)}</p>`).join("");
   return {
     clientEmail: input.email,
-    subject: "Your deposit to secure your spot is received",
-    html: `<h2>Your deposit to secure your spot is received</h2>
-      <p><strong>Deposit to secure your spot (6%) ${escapeHtml(money(input.depositCents))}</strong></p>
-      <p>Reserves your design and your spot with our team. Credited in full toward your final build.</p>
+    subject: "Your 6% booking deposit is received",
+    html: `<h2>Your 6% booking deposit is received</h2>
+      <p><strong>6% booking deposit ${escapeHtml(money(input.depositCents))}</strong></p>
+      <p>Credited toward your confirmed total. The remaining balance is paid directly to our team.</p>
       ${packageLines(input.totalCents, input.depositCents, input.balances)}
       ${input.summary ? `<p>${escapeHtml(input.summary)}</p>` : ""}
       ${input.startDate ? `<p>Earliest start ${escapeHtml(input.startDate)}</p>` : ""}
-      <p>Our team's price is an estimate. The final price is confirmed after the on-site walkthrough and signed contract. Your project deposit is credited in full toward your build.</p>
       <h3>Your Stone & Timber team</h3>
-      <p>Our team will call you soon. If not, you can reach them here.</p>
+      <p>Our team will confirm your build schedule. You can reach them here.</p>
       ${team}
       ${link ? `<p><a href="${link}">Open your project</a></p>` : ""}
       <p>Questions? Email stoneandtimbermarketplace@gmail.com</p>`,

@@ -1,6 +1,6 @@
 import { clientCanSeeQuote } from "./clientQuote.ts";
 import { labelForJob } from "./jobLabels.ts";
-import { deliverClientMail, priceReadyLetter } from "./clientMail.ts";
+import { deliverClientMail, designApprovedLetter, priceReadyLetter } from "./clientMail.ts";
 import { conceptPath, storageSignUrl } from "./signedPhoto.ts";
 import { parseMasonContact, tradesForClient } from "./contact.ts";
 import { builderContact, publicBuilder } from "./builders.ts";
@@ -70,6 +70,32 @@ function quoteClosedMessage(status: string): string {
 function depositCents(quoteCents: number): { depositCents: number; partnerFeeCents: number } {
   const pack = clientPackage([{ role: "mason", label: "Mason", cents: Math.max(0, quoteCents) }]);
   return { depositCents: pack.depositCents, partnerFeeCents: pack.partnerFeeCents };
+}
+
+/** Post-walkthrough flow: the admin sent the confirmed all-in total. Legacy approved leads have no confirmed_price_sent_at. */
+function isConfirmedFlow(lead: Record<string, unknown>): boolean {
+  return Boolean(lead.confirmed_price_sent_at);
+}
+
+function isBooked(lead: Record<string, unknown>): boolean {
+  return lead.deposit_status === "paid" || lead.status === "booked" || lead.status === "deposit_paid";
+}
+
+/** 6% of the all-in confirmed total, in integer cents. */
+function bookingDepositCents(totalCents: number): number {
+  return Math.round((Math.max(0, totalCents) * 6) / 100);
+}
+
+function confirmedLetter(lead: Record<string, unknown>, projectUrl: string) {
+  const total = Number(lead.quote_total_cents ?? 0);
+  const deposit = Number(lead.deposit_cents ?? 0) > 0 ? Number(lead.deposit_cents) : bookingDepositCents(total);
+  return priceReadyLetter({
+    email: String(lead.email ?? ""),
+    projectUrl,
+    depositCents: deposit,
+    totalCents: total,
+    balances: [],
+  });
 }
 
 function readyLetter(lead: Record<string, unknown>, projectUrl: string) {
@@ -284,7 +310,19 @@ async function present(lead: Record<string, unknown>, audience: "admin" | "quote
   const carpenterQuoted = carpenterHasQuoted(lead);
   const ready = packageReady(lead);
   const balances = tradeBalances(lead);
-  const pack = ready && balances.length > 0 ? clientPackage(balances) : null;
+  const confirmedFlow = isConfirmedFlow(lead);
+  const confirmedTotal = Number(lead.quote_total_cents ?? 0);
+  const confirmedDeposit = Number(lead.deposit_cents ?? 0) > 0 ? Number(lead.deposit_cents) : bookingDepositCents(confirmedTotal);
+  const pack = confirmedFlow && confirmedTotal > 0
+    ? {
+      quoteCents: confirmedTotal - confirmedDeposit,
+      totalCents: confirmedTotal,
+      depositCents: confirmedDeposit,
+      partnerFeeCents: 0,
+      balances: [{ label: "Balance", cents: confirmedTotal - confirmedDeposit }],
+      stripeCents: confirmedDeposit,
+    }
+    : ready && balances.length > 0 ? clientPackage(balances) : null;
   const bid = clientBidHeadline({
     hasTimber,
     masonCoversTimber: covers,
@@ -317,18 +355,22 @@ async function present(lead: Record<string, unknown>, audience: "admin" | "quote
     priceLabel: pack ? money(pack.totalCents) : "",
     depositLabel: pack ? money(pack.depositCents) : "",
     balanceHeading: pack ? balanceHeading(balances.length) : "",
-    balances: pack ? moneyLines(balances) : [],
+    balances: pack ? moneyLines(confirmedFlow ? pack.balances : balances) : [],
     hasTimber,
     masonCoversTimber: covers,
     masonQuoted,
     carpenterQuoted,
     approveReady: ready,
-    bidHeadline: bid.headline,
+    bidHeadline: lead.design_approved_at && !confirmedFlow && !clientCanSeeQuote(String(lead.status ?? ""))
+      ? "Design approved — arranging your free site walkthrough"
+      : bid.headline,
     paid,
     revisionNote: lead.revision_note ?? "",
     clientRequestedChanges: lead.client_requested_changes === true || (lead.brief as Record<string, unknown> | null)?.clientRequestedChanges === true,
     builderId: String(lead.builder_id ?? ""),
     needsCustomReview: lead.needs_custom_review === true || (lead.brief as Record<string, unknown> | null)?.needsCustomReview === true,
+    designApproved: Boolean(lead.design_approved_at),
+    confirmedPriceSent: confirmedFlow,
   };
   if (audience === "admin") {
     const builderRow = await loadBuilder(lead.builder_id);
@@ -612,7 +654,57 @@ Deno.serve(async (req: Request) => {
       }
       const updated = await patchLead(String(lead.id), patch);
       const link = `${origin}/project/${updated.project_token}`;
-      const mail = await deliverClientMail(readyLetter(updated, link));
+      // Trades prices stay internal. The client only gets a price when the admin sends the confirmed price.
+      return json({
+        lead: await present(updated, "admin", origin),
+        projectUrl: link,
+        emailSent: false,
+        emailNote: "Saved in admin. The client is not emailed until you send the confirmed price.",
+      });
+    }
+
+    if (action === "approveDesign" || action === "sendBookingDeposit") {
+      const user = await caller(req);
+      if (!isAdmin(user)) return json({ error: "Sign in as an admin to review leads." }, 401);
+      const lead = await leadBy("id", String(body.leadId ?? ""));
+      if (!lead) return json({ error: "Lead not found" }, 404);
+      if (isBooked(lead)) return json({ error: "This deposit is already paid." }, 400);
+      const link = `${origin}/project/${lead.project_token}`;
+
+      if (action === "approveDesign") {
+        if (isConfirmedFlow(lead)) return json({ error: "The confirmed price was already sent for this project." }, 400);
+        const updated = lead.design_approved_at
+          ? lead
+          : await patchLead(String(lead.id), { design_approved_at: new Date().toISOString() });
+        const mail = lead.design_approved_at
+          ? { sent: true }
+          : await deliverClientMail(designApprovedLetter({ email: String(updated.email ?? ""), projectUrl: link }));
+        return json({
+          lead: await present(updated, "admin", origin),
+          projectUrl: link,
+          emailSent: mail.sent,
+          emailNote: mail.sent ? undefined : MANUAL_EMAIL_NOTE,
+        });
+      }
+
+      const dollars = Number(body.confirmedTotalDollars);
+      const total = Math.round(dollars * 100);
+      if (!Number.isFinite(dollars) || dollars <= 0 || !Number.isInteger(total) || total <= 0) {
+        return json({ error: "Enter the confirmed final price in dollars." }, 400);
+      }
+      const deposit = bookingDepositCents(total);
+      const now = new Date().toISOString();
+      const updated = await patchLead(String(lead.id), {
+        status: "approved",
+        approved_at: lead.approved_at || now,
+        confirmed_price_sent_at: now,
+        quote_total_cents: total,
+        deposit_cents: deposit,
+        partner_fee_cents: deposit,
+        deposit_status: "unpaid",
+        deposit_reminder_sent_at: null,
+      });
+      const mail = await deliverClientMail(confirmedLetter(updated, link));
       return json({
         lead: await present(updated, "admin", origin),
         projectUrl: link,
@@ -661,16 +753,16 @@ Deno.serve(async (req: Request) => {
       const builderLine = builderRow ? ` Builder ${escapeHtml(String(builderRow.business_name ?? ""))}.` : "";
       const adminLink = `${origin}/admin/leads/${lead.id}`;
       if (coversTimber === false) {
+        // Internal quote only. A lead the client already has a price for keeps its status and price.
+        const keepStatus = quoteStatus === "approved" || quoteStatus === "approved_by_mason";
+        const priceLocked = keepStatus || isConfirmedFlow(lead);
         const updated = await patchLead(String(lead.id), {
           ...contactPatch,
-          status: "quoted",
+          status: keepStatus ? quoteStatus : "quoted",
           mason_covers_timber: false,
           quote_stone_cents: stone,
           quote_timber_cents: 0,
-          quote_total_cents: null,
-          deposit_cents: null,
-          partner_fee_cents: null,
-          approved_at: null,
+          ...(priceLocked ? {} : { quote_total_cents: null, deposit_cents: null, partner_fee_cents: null, approved_at: null }),
         });
         await sendMail({
           to: [adminEmail],
@@ -682,26 +774,24 @@ Deno.serve(async (req: Request) => {
         return json(masonSafe({ ok: true, lead: await present(updated, "quote", origin) }));
       }
       const total = stone + timber;
-      const fees = depositCents(total);
+      // Internal quote only: never approve the lead and never change a price the client was already sent.
+      const keepStatus = quoteStatus === "approved" || quoteStatus === "approved_by_mason";
+      const priceLocked = keepStatus || isConfirmedFlow(lead);
       const updated = await patchLead(String(lead.id), {
         ...contactPatch,
-        status: "approved",
+        status: keepStatus ? quoteStatus : "quoted",
         mason_covers_timber: coversTimber,
         quote_stone_cents: stone,
         quote_timber_cents: timber,
-        quote_total_cents: total,
-        approved_at: lead.approved_at || now,
-        deposit_cents: fees.depositCents,
-        partner_fee_cents: fees.partnerFeeCents,
+        ...(priceLocked ? {} : { quote_total_cents: total, deposit_cents: null, partner_fee_cents: null }),
       });
       await sendMail({
         to: [adminEmail],
         subject: `Quote sent for ${clientLabel(lead.name)}`,
         html: `<h2>A mason sent a quote</h2>
-          <p>Quoted price ${escapeHtml(money(total))}.${builderLine} Project total ${escapeHtml(money(total + fees.depositCents))}. Project deposit ${escapeHtml(money(fees.depositCents))}. Open the admin page to copy the client project link.</p>
+          <p>Quoted price ${escapeHtml(money(total))}.${builderLine} Internal quote only. The client is not emailed until you send the confirmed price after the site walkthrough.</p>
           <p><a href="${adminLink}">Review in admin</a></p>`,
       });
-      await deliverClientMail(readyLetter(updated, `${origin}/project/${updated.project_token}`));
       return json(masonSafe({ ok: true, lead: await present(updated, "quote", origin) }));
     }
 
@@ -732,7 +822,7 @@ Deno.serve(async (req: Request) => {
         carpenter_quoted_at: lead.carpenter_quoted_at || now,
         carpenter_terms_accepted_at: now,
       });
-      if (String(updated.status) === "approved" && updated.mason_covers_timber === false) {
+      if (String(updated.status) === "approved" && updated.mason_covers_timber === false && !isConfirmedFlow(updated)) {
         const stone = Number(updated.quote_stone_cents ?? 0);
         const total = stone + timber;
         const fees = depositCents(total);
@@ -791,13 +881,18 @@ Deno.serve(async (req: Request) => {
         return json({ ok: true, lead: await present(updated, "project") });
       }
 
-      if (String(lead.status) !== "approved") return json({ error: "The quote needs approval before a deposit." }, 400);
+      if (String(lead.status) !== "approved") return json({ error: "The confirmed price needs to be sent before a deposit." }, 400);
+      if (isBooked(lead)) return json({ available: false, message: "This deposit is already paid." });
       const provider = stripeProvider();
       if (!provider.configured) {
         return json({ available: false, message: "Deposit payments opening soon, we'll contact you" });
       }
       const total = Number(lead.quote_total_cents ?? 0);
-      const fees = depositCents(total);
+      // New flow: 6% of the all-in confirmed total. Legacy approved leads keep 6% of the trades quote.
+      const fees = isConfirmedFlow(lead)
+        ? { depositCents: Number(lead.deposit_cents ?? 0) > 0 ? Number(lead.deposit_cents) : bookingDepositCents(total), partnerFeeCents: Number(lead.partner_fee_cents ?? 0) }
+        : depositCents(total);
+      if (fees.depositCents <= 0) return json({ error: "The confirmed price is missing." }, 400);
       const session = await provider.createCheckout({
         leadId: String(lead.id),
         projectToken: String(lead.project_token),
