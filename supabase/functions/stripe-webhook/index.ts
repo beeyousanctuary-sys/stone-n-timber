@@ -96,7 +96,9 @@ Deno.serve(async (req: Request) => {
   const projectLink = origin ? `${origin}/project/${updated.project_token}` : "";
   const quote = Number(updated.quote_total_cents ?? 0);
   const deposit = Number(updated.deposit_cents ?? 0);
-  const separate = updated.mason_covers_timber === false && updated.carpenter_quoted_at;
+  // New flow: quote_total_cents is the all-in confirmed total and the balance is one line. Legacy: deposit added on top.
+  const confirmedFlow = Boolean(updated.confirmed_price_sent_at);
+  const separate = !confirmedFlow && updated.mason_covers_timber === false && updated.carpenter_quoted_at;
   const balances = separate
     ? [
       { label: "Mason", cents: Number(updated.quote_stone_cents ?? 0) },
@@ -141,7 +143,7 @@ Deno.serve(async (req: Request) => {
   await deliverClientMail(bookedLetter({
     email: String(updated.email),
     projectUrl: projectLink,
-    totalCents: quote + deposit,
+    totalCents: confirmedFlow ? quote : quote + deposit,
     depositCents: deposit,
     balances,
     summary: jobs,

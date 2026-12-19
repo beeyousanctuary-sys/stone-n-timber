@@ -63,6 +63,8 @@ interface LeadCard {
   builderId?: string;
   builder?: PublicBuilder | null;
   builderContact?: { phone: string; email: string } | null;
+  designApproved?: boolean;
+  confirmedPriceSent?: boolean;
 }
 
 const previewLead = (kind: 'admin' | 'quote' | 'project'): LeadCard => ({
@@ -109,8 +111,8 @@ function BuilderHeader({ builder }: { builder: PublicBuilder }) {
   const hide = (url: string) => setHidden((current) => ({ ...current, [url]: true }));
   const photos = builder.photoUrls.filter((url) => !hidden[url]);
   const received = builder.contactName
-    ? `Estimate received from ${builder.contactName} at ${builder.businessName}`
-    : `Estimate received from ${builder.businessName}`;
+    ? `From ${builder.contactName} at ${builder.businessName}`
+    : `From ${builder.businessName}`;
   return (
     <div className="space-y-3" data-testid="builder-header">
       <div className="flex items-center gap-4">
@@ -180,7 +182,7 @@ function LeadLinks({ quoteUrl, projectUrl, connectUrl, carpenterQuoteUrl, carpen
       {carpenter && <CopyLinkButton label="Copy carpenter quote link" url={carpenter} />}
       {carpenter && <p className="text-[11px] text-stone-500 leading-relaxed">Timber items only. The carpenter never sees the client project link.</p>}
       <CopyLinkButton label="Copy client project link" url={client} />
-      <p className="text-[11px] text-stone-500 leading-relaxed">Send the client link after approving. Only the admin shares this.</p>
+      <p className="text-[11px] text-stone-500 leading-relaxed">Send the client link after sending the confirmed price. Only the admin shares this.</p>
       {connected && <CopyLinkButton label="Copy mason connected link" url={connected} />}
       {connected && <p className="text-[11px] text-stone-500 leading-relaxed">After the project deposit is paid, forward this to the mason. It does not include the client project link.</p>}
       {carpenterConnected && <CopyLinkButton label="Copy carpenter connected link" url={carpenterConnected} />}
@@ -331,6 +333,7 @@ export const AdminLeadPage: React.FC<{ leadId: string; email: string | null; rol
   const [lead, setLead] = useState<LeadCard | null>(preview ? previewLead('admin') : null);
   const [masonEmail, setMasonEmail] = useState('');
   const [carpenterEmail, setCarpenterEmail] = useState('');
+  const [confirmedTotal, setConfirmedTotal] = useState('');
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -357,19 +360,41 @@ export const AdminLeadPage: React.FC<{ leadId: string; email: string | null; rol
     }
   };
 
-  const approve = async () => {
+  const approveDesign = async () => {
     if (preview) {
-      setLead((current) => current ? { ...current, status: 'approved' } : current);
-      setMessage(MANUAL_EMAIL_NOTE);
+      setLead((current) => current ? { ...current, designApproved: true } : current);
+      setMessage('Preview only.');
       return;
     }
     setBusy(true);
     try {
-      const payload = await quoteWorkflow<{ lead: LeadCard; emailSent?: boolean; emailNote?: string }>('approve', { leadId }, true);
+      const payload = await quoteWorkflow<{ lead: LeadCard; emailSent?: boolean; emailNote?: string }>('approveDesign', { leadId }, true);
       setLead(payload.lead);
-      setMessage(payload.emailSent ? 'Approved. Copy the client link and send it.' : (payload.emailNote || MANUAL_EMAIL_NOTE));
+      setMessage(payload.emailSent ? 'Design approved. The homeowner was emailed about the free site walkthrough.' : (payload.emailNote || MANUAL_EMAIL_NOTE));
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Could not approve.');
+      setMessage(err instanceof Error ? err.message : 'Could not approve the design.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const sendBookingDeposit = async () => {
+    const dollars = Number(confirmedTotal.replace(/[$,\s]/g, ''));
+    if (!Number.isFinite(dollars) || dollars <= 0) {
+      setMessage('Enter the confirmed final price in dollars.');
+      return;
+    }
+    if (preview) {
+      setMessage('Preview only.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const payload = await quoteWorkflow<{ lead: LeadCard; emailSent?: boolean; emailNote?: string }>('sendBookingDeposit', { leadId, confirmedTotalDollars: dollars }, true);
+      setLead(payload.lead);
+      setMessage(payload.emailSent ? 'Booking deposit link sent to the homeowner.' : 'Saved. ' + (payload.emailNote || MANUAL_EMAIL_NOTE));
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'Could not send the booking deposit link.');
     } finally {
       setBusy(false);
     }
@@ -389,6 +414,14 @@ export const AdminLeadPage: React.FC<{ leadId: string; email: string | null; rol
     );
   }
   if (!lead) return <Shell><p className="text-sm text-stone-400">{message || 'Loading the lead…'}</p></Shell>;
+  const confirmedDollars = Number(confirmedTotal.replace(/[$,\s]/g, ''));
+  const confirmedPreview = Number.isFinite(confirmedDollars) && confirmedDollars > 0
+    ? (() => {
+      const total = Math.round(confirmedDollars * 100);
+      const deposit = Math.round(total * 0.06);
+      return { deposit: centsLabel(deposit), balance: centsLabel(total - deposit) };
+    })()
+    : null;
 
   return (
     <Shell>
@@ -412,8 +445,37 @@ export const AdminLeadPage: React.FC<{ leadId: string; email: string | null; rol
         <input value={masonEmail} onChange={(event) => setMasonEmail(event.target.value)} type="email" placeholder="Mason email" className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
         <input value={carpenterEmail} onChange={(event) => setCarpenterEmail(event.target.value)} type="email" placeholder="Carpenter email, optional" className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
         <button type="button" onClick={() => void assign()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm">Send quote link</button>
-        {(lead.status === 'quoted' || lead.status === 'approved') && <button type="button" onClick={() => void approve()} disabled={busy || lead.approveReady === false} className="w-full min-h-12 rounded-2xl bg-emerald-600 text-white font-semibold text-sm disabled:opacity-40">Approve quote</button>}
-        {lead.approveHint && <p className="text-xs text-stone-400 leading-relaxed">{lead.approveHint}</p>}
+      </div>
+
+      <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-3" data-testid="admin-booking">
+        <h3 className="text-sm font-semibold">After the design review</h3>
+        <p className="text-xs text-stone-400 leading-relaxed">
+          {lead.paid ? 'Booking deposit paid.' : lead.confirmedPriceSent ? 'Confirmed price sent. Waiting for the 6% booking deposit.' : lead.designApproved ? 'Design approved. Arrange the free site walkthrough, then send the confirmed price.' : 'Design not approved yet.'}
+        </p>
+        {!lead.paid && !lead.confirmedPriceSent && (
+          <button type="button" onClick={() => void approveDesign()} disabled={busy || lead.designApproved === true} className="w-full min-h-12 rounded-2xl bg-emerald-600 text-white font-semibold text-sm disabled:opacity-40">
+            {lead.designApproved ? 'Design approved' : 'Approve design & arrange walkthrough'}
+          </button>
+        )}
+        {!lead.paid && (
+          <>
+            <label className="block text-xs text-stone-300">
+              Confirmed final price (all-in CAD total)
+              <input value={confirmedTotal} onChange={(event) => setConfirmedTotal(event.target.value)} inputMode="decimal" placeholder="e.g. 33920" className="mt-1 w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm" />
+            </label>
+            {confirmedPreview && (
+              <p className="text-xs text-stone-300 leading-relaxed" data-testid="admin-booking-preview">
+                6% booking deposit {confirmedPreview.deposit}. Balance paid directly to our team {confirmedPreview.balance}.
+              </p>
+            )}
+            <button type="button" onClick={() => void sendBookingDeposit()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm disabled:opacity-40">
+              {lead.confirmedPriceSent ? 'Resend booking deposit link' : 'Send booking deposit link'}
+            </button>
+          </>
+        )}
+      </div>
+
+      <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-3">
         <LeadLinks quoteUrl={lead.quoteUrl} projectUrl={lead.projectUrl} connectUrl={lead.connectUrl} carpenterQuoteUrl={lead.carpenterQuoteUrl} carpenterConnectUrl={lead.carpenterConnectUrl} />
         {message && <p className="text-xs text-stone-300">{message}</p>}
       </div>
@@ -599,9 +661,11 @@ export const QuotePage: React.FC<{ token: string }> = ({ token }) => {
 };
 
 export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
-  const preview = token === 'preview' || token === 'preparing' || token === 'paid' || token === 'paid-split' || token === 'waiting' || token === 'waiting-mason' || token === 'waiting-carpenter';
+  const preview = token === 'preview' || token === 'preparing' || token === 'walkthrough' || token === 'paid' || token === 'paid-split' || token === 'waiting' || token === 'waiting-mason' || token === 'waiting-carpenter';
   const [lead, setLead] = useState<LeadCard | null>(preview ? {
     ...previewLead('project'),
+    ...(token === 'walkthrough' ? { status: 'quoted', designApproved: true, priceLabel: '', depositLabel: '', balances: [], balanceHeading: '', quoteNotes: '', startDate: '', bidHeadline: 'Design approved — arranging your free site walkthrough' } : {}),
+    ...(token === 'preview' || token === 'paid' || token === 'paid-split' ? { confirmedPriceSent: true, priceLabel: '$33,920', depositLabel: '$2,035', balances: [{ label: 'Balance', amountLabel: '$31,885' }] } : {}),
     ...(token === 'preparing' ? { status: 'quoted', priceLabel: '', depositLabel: '', balances: [], balanceHeading: '', quoteNotes: '', startDate: '', bidHeadline: PREPARING_QUOTE } : {}),
     ...(token === 'waiting' ? { status: 'new', priceLabel: '', depositLabel: '', balances: [], balanceHeading: '', quoteNotes: '', startDate: '', bidHeadline: PREPARING_QUOTE } : {}),
     ...(token === 'waiting-mason' ? { status: 'quoted', hasTimber: true, priceLabel: '', depositLabel: '', balances: [], balanceHeading: '', quoteNotes: '', startDate: '', bidHeadline: 'Carpenter bid received — waiting on mason' } : {}),
@@ -666,7 +730,7 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
     <Shell>
       {quoteReady && lead.builder && <BuilderHeader builder={lead.builder} />}
       {lead.paid ? (
-        <h2 className="font-serif text-2xl font-bold text-emerald-200 leading-snug">Deposit received. Your spot is secured. Your team&apos;s contact details are below.</h2>
+        <h2 className="font-serif text-2xl font-bold text-emerald-200 leading-snug">Booking deposit received. Your build date is secured. Your team&apos;s contact details are below.</h2>
       ) : quoteReady ? (
         <div className="space-y-2">
           <h2 className="font-serif text-2xl font-bold text-stone-100">Reserve your spot</h2>
@@ -690,7 +754,7 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
         {lead.needsCustomReview && <p className="rounded-xl border border-[#C5A059] bg-[#C5A059]/10 px-3 py-2 text-[11px] leading-relaxed text-amber-100">Your budget range and render assume a basic ground-level layout. Raised areas, grade changes and custom add-ons are not included in the budget range or the image, and may cost more. Our team can discuss and price them with you.</p>}
         {quoteReady && lead.depositLabel && (
           <>
-            <p className="font-serif text-xl font-bold text-amber-200"><span>{lead.paid ? 'Deposit paid' : 'Pay 6% to secure your spot'}</span> <span className="whitespace-nowrap" data-testid="deposit-amount">{lead.depositLabel}</span></p>
+            <p className="font-serif text-xl font-bold text-amber-200"><span>{lead.paid ? 'Booking deposit paid' : '6% booking deposit'}</span> <span className="whitespace-nowrap" data-testid="deposit-amount">{lead.depositLabel}</span></p>
           </>
         )}
         {quoteReady && (lead.balances?.length ?? 0) > 0 && (
@@ -707,7 +771,7 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
       {lead.paid && (lead.trades?.length || lead.tradesCompany || lead.tradesName || lead.tradesEmail) && (
         <div className="bg-[#121316] rounded-3xl p-5 border border-emerald-500/30 space-y-3">
           <h3 className="text-sm font-semibold text-emerald-200">Contact your team</h3>
-          <p className="text-[11px] text-stone-400 leading-relaxed">Call or email {lead.builder?.contactName || 'our team'} to book your site visit.</p>
+          <p className="text-[11px] text-stone-400 leading-relaxed">Call or email {lead.builder?.contactName || 'our team'} to confirm your build schedule.</p>
           {(lead.trades?.length ? lead.trades : [{
             role: 'Mason',
             company: lead.tradesCompany || lead.tradesName || '',
@@ -725,11 +789,11 @@ export const ProjectPage: React.FC<{ token: string }> = ({ token }) => {
         </div>
       )}
       {quoteReady && <a href={`/?revise=${token}`} className="w-full min-h-12 rounded-2xl bg-[#21252D] border border-white/10 text-stone-100 font-semibold text-sm flex items-center justify-center">Adjust my design within this price</a>}
-      {quoteReady && !lead.paid && <button type="button" onClick={() => void pay()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm">{lead.depositLabel ? `Secure my spot – ${lead.depositLabel}` : 'Secure my spot'}</button>}
+      {quoteReady && !lead.paid && <button type="button" onClick={() => void pay()} disabled={busy} className="w-full min-h-12 rounded-2xl bg-amber-600 text-white font-semibold text-sm">{lead.depositLabel ? `Pay 6% booking deposit – ${lead.depositLabel}` : 'Pay 6% booking deposit'}</button>}
       {quoteReady && !lead.paid && (
         <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-2">
           <h3 className="text-sm font-semibold text-stone-200">What happens next</h3>
-          <p className="text-xs text-stone-400 leading-relaxed">Once your deposit is paid, our team will contact you to arrange your site visit.</p>
+          <p className="text-xs text-stone-400 leading-relaxed">Once your deposit is paid, our team will confirm your build schedule.</p>
         </div>
       )}
       {message && <p className="text-sm text-stone-300 leading-relaxed">{message}</p>}
