@@ -1311,7 +1311,7 @@ export function tradeSplitLines(estimate: { stoneLow?: number; stoneHigh?: numbe
 }
 
 export const LAWN_ILLUSTRATION_NOTE =
-  'Lawn and planting shown for illustration; landscaping not included in estimate';
+  'Lawn and planting shown for illustration only.';
 
 export const INDOOR_SCOPE_NOTE =
   'The gas line, insert, venting, chimney, electrical, and permits are not included unless we quote them.';
@@ -1323,7 +1323,7 @@ export const INDOOR_PREP_NOTE =
   'The old face may need to come off, or we may add cement board. That is in the demo and prep line.';
 
 export const ESTIMATE_RANGE_NOTE =
-  'This range is wide on purpose. It covers everything from standard stone to premium stone and finishes, and your exact price is confirmed at the free site visit.';
+  'Estimate before GST. Final price confirmed at the free site visit.';
 
 export const ESTIMATE_DISCLAIMER_INDOOR =
   'This estimate is to plan your design and does not include GST or permits. When our team confirms your estimate range and is available to take on your build, you pay a deposit to secure your spot. That deposit comes off your project total at the site walkthrough, and the remaining balance is paid directly to our team.';
