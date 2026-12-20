@@ -1,5 +1,5 @@
 import { computeCommission, STONE_TIMBER_FEE } from '../src/lib/commissionMath.ts';
-import { calculateEstimate, fitToBudget, shrinkToBudget, changesVersus, scopeFromBand, kitchenLayoutForLength, STONE_JOBS, OFFERED_CRAFT_MODES, stonesForJob, stoneForPalette, stoneRate, pavingVolumeFactor, projectTypeLabel, ceilingSqft, projectsForSetting, accentsForSetting, TIMBER_OPTIONS, KITCHEN_LAYOUT_OPTIONS, normalizeKitchenLayout, type EstimateInput, type StoneJob, type StoneType, type TimberAccent } from '../src/lib/pricing.ts';
+import { calculateEstimate, fitToBudget, shrinkToBudget, changesVersus, scopeFromBand, kitchenLayoutForLength, STONE_JOBS, OFFERED_CRAFT_MODES, stonesForJob, stoneForPalette, stoneRate, pavingVolumeFactor, projectTypeLabel, ceilingSqft, projectsForSetting, accentsForSetting, TIMBER_OPTIONS, KITCHEN_LAYOUT_OPTIONS, normalizeKitchenLayout, type EstimateInput, type StoneJob, type StoneType, type TimberAccent, formatRange, formatClientEstimateRange, clientEstimateHigh, leadBudgetWindow } from '../src/lib/pricing.ts';
 import { BUILDER_CONFIRMS_PRICE, CONCEPT_DISCLAIMER, CONCEPT_EMAIL, CONCEPT_RENDER_NOTE, ROUGH_CONCEPT_NOTE, notesNeedCustomReview } from '../src/lib/customReview.ts';
 import { timberSizeFromBand, timberSizeSummary, type TimberItemId, type TimberSizeBand, type TimberSizeChoice } from '../src/lib/timberSizes.ts';
 import { PUBLISHED_SITE_ORIGIN } from '../src/lib/publishedSite.ts';
@@ -1547,15 +1547,15 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
   for (const gone of ['INITIAL_DEPOSIT_LINE', 'PROJECT_DEPOSIT_LINE', 'BUILDER_CONFIRMS_PRICE']) {
     if (concept.includes(gone)) throw new Error(`the results estimate card still stacks ${gone}`);
   }
-  const rangeNote = 'Estimate before GST. Final price confirmed at the free site visit.';
+  const rangeNote = 'Typical range before GST—varies by stone choice, building style, and site prep. Custom stone or complex builds are priced at the free site walkthrough.';
   const pricingForRange = readFileSync(join(repoRoot, 'src/lib/pricing.ts'), 'utf8');
   if (!pricingForRange.includes(`export const ESTIMATE_RANGE_NOTE =\n  '${rangeNote}';`)) {
-    throw new Error('the range note must explain the wide estimate and the free site visit');
+    throw new Error('the range note must explain why the range varies and point custom work to the free site walkthrough');
   }
   if (pricingForRange.includes('The final quote is confirmed at a site visit')) {
     throw new Error('the estimate disclaimer must not repeat the site-visit price confirmation');
   }
-  const headingAt = concept.indexOf('{formatRange(estimate.low, estimate.high)}');
+  const headingAt = concept.indexOf('{formatClientEstimateRange(estimate)}');
   const noteAt = concept.indexOf('{ESTIMATE_RANGE_NOTE}');
   if (headingAt < 0 || noteAt < headingAt) {
     throw new Error('the estimate note must sit directly under the estimate');
@@ -1569,7 +1569,8 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
   }
   if (concept.includes('impliedDepositAmount')) throw new Error('the results estimate card must not show the deposit line');
   if (impliedDepositAmount(12_000, 20_000) !== 'Deposit to secure your spot (6%) $720 – $1,200') throw new Error('results deposit label');
-  if ((appSource2.match(/Get my free quote from our team/g) ?? []).length !== 1) throw new Error('the gold heading above the send button must be removed, the button stays');
+  if (appSource2.includes('Get my free quote from our team')) throw new Error('the old send button label must be gone');
+  if ((appSource2.match(/'Send design to our team'/g) ?? []).length !== 1) throw new Error('the send button must say Send design to our team');
   if (appSource2.includes('A phone number is optional until a deposit is paid')) throw new Error('the confusing phone line must be removed');
   if (!appSource2.includes('Your design will be approved by email, usually within 1–4 business days.')) throw new Error('the next-step line near the send button is missing');
   if (!projectSource.includes("lead.paid ? 'Booking deposit paid' : '6% booking deposit'")) throw new Error('paid client page must say Booking deposit paid');
@@ -1904,4 +1905,33 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
   const disclaimerLine = readFileSync(join(repoRoot, 'src/lib/quoteFlow.ts'), 'utf8').split('export const CLIENT_ESTIMATE_DISCLAIMER = ')[1].split('\n')[0];
   if (/is an estimate/i.test(disclaimerLine)) throw new Error('the client disclaimer must not call the confirmed price an estimate');
   console.log('post-walkthrough booking deposit flow checks OK');
+}
+
+// Homeowner estimate shows low to mid; stored low/high stay full for leads, admin and trades.
+{
+  const baseInput = (projects: ReturnType<typeof scopeFromBand>[], jobs: StoneJob[]): EstimateInput => ({
+    craft: 'stone', projectType: jobs[0], selectedJobs: jobs, stone: 'BC Basalt Flagstone', pavingType: 'BC Basalt Flagstone',
+    kitchenLayout: '8 ft straight stone island with grill opening', countertopType: 'Flamed Black Granite', mantel: 'Full Stone / No Mantel',
+    hearth: 'None / Flush Floor', timberType: 'Live-Edge Western Red Cedar', budget: 'tier2', crossCraftAddOn: 'none', projectSqft: 0,
+    projects, timberAccents: [], privacyScreenLf: 16, timberStepCount: 4,
+  });
+  const samples: [string, EstimateInput][] = [
+    ['medium patio', baseInput([scopeFromBand('patio', 'm', 'BC Basalt Flagstone')], ['patio'])],
+    ['indoor fireplace reface', baseInput([scopeFromBand('indoor_fireplace', 'm')], ['indoor_fireplace'])],
+  ];
+  for (const [name, input] of samples) {
+    const e = calculateEstimate(input);
+    const top = clientEstimateHigh(e);
+    if (!(e.low <= top && top <= e.high)) throw new Error(`${name}: client top must sit between low and high`);
+    if (top % 50 !== 0) throw new Error(`${name}: client top must be rounded to $50 like the bands`);
+    if (Math.abs(top - (e.low + e.high) / 2) > 25) throw new Error(`${name}: client top must be the midpoint`);
+    const [wl, wh] = leadBudgetWindow({ estimate: e, budget: 'tier2' });
+    if (wl !== e.low || wh !== e.high) throw new Error(`${name}: lead budget window must keep the full low to high`);
+    console.log(`${name}: before ${formatRange(e.low, e.high)} -> homeowner ${formatClientEstimateRange(e)} (stored ${e.low}-${e.high})`);
+  }
+  const appSrc = readFileSync(join(repoRoot, 'src/components/StoneAndTimberApp.tsx'), 'utf8');
+  const masonCard = appSrc.slice(appSrc.indexOf('const MasonLeadCard'));
+  if (!masonCard.includes('formatRange(lead.estimate.low, lead.estimate.high)')) throw new Error('the trade card must keep the full low to high estimate');
+  if (masonCard.includes('formatClientEstimateRange')) throw new Error('the trade card must not use the homeowner low-to-mid range');
+  console.log('homeowner low-to-mid estimate checks OK');
 }

@@ -65,6 +65,8 @@ import {
   budgetTierForRange,
   leadBudgetWindow,
   formatRange,
+  formatClientEstimateRange,
+  clientEstimateHigh,
   ESTIMATE_DISCLAIMER,
   ESTIMATE_DISCLAIMER_INDOOR,
   ESTIMATE_RANGE_NOTE,
@@ -614,8 +616,8 @@ export const StoneAndTimberApp: React.FC = () => {
   );
   const fitNote = revisionCap
     ? `Approved price $${revisionCap.toLocaleString('en-CA')}. ${designEstimate.high > revisionCap ? 'Reduce the design until the estimate fits that price.' : 'This design fits. Send it back to our team.'}`
-    : !holdSelections && designEstimate.high > cap
-    ? `Your selections run ${formatRange(estimate.low, estimate.high)}, which is above your ${comfortBudgetLabel(comfortBudget)} budget. Everything you chose is still in your design.${fitDeltas.length ? ` Fit to my budget: ${fitDeltas.join('. ')}.` : ''}`
+    : !holdSelections && designEstimate.high > cap && clientEstimateHigh(estimate) > cap
+    ? `Your selections run ${formatClientEstimateRange(estimate)}, which is above your ${comfortBudgetLabel(comfortBudget)} budget. Everything you chose is still in your design.${fitDeltas.length ? ` Fit to my budget: ${fitDeltas.join('. ')}.` : ''}`
     : !holdSelections && useShrink
     ? `To keep every piece you chose, the design uses ${shrink.changes.join(', ')}.`
     : null;
@@ -1120,7 +1122,7 @@ export const StoneAndTimberApp: React.FC = () => {
               canGenerate={missingForDesign === null}
               missingForDesign={missingForDesign}
               fitNote={fitNote}
-              onFitToBudget={designEstimate.high > cap && !holdSelections && !revisionCap && fitDeltas.length > 0 ? () => {
+              onFitToBudget={designEstimate.high > cap && clientEstimateHigh(designEstimate) > cap && !holdSelections && !revisionCap && fitDeltas.length > 0 ? () => {
                 setProjects(fit.projects);
                 setTimberAccents(fit.timberAccents);
                 if (fit.timberAccents.length === 0) setCraftMode('stone');
@@ -1334,7 +1336,8 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
   onCreateAnother, stepsOmitted = false, roughConcept = false,
 }) => {
   const comfortHigh = COMFORT_BUDGETS.find((item) => item.id === comfortBudget)?.high ?? 30000;
-  const overBudget = estimate.high > comfortHigh;
+  // Compare against the top of the range the homeowner actually sees (low to mid).
+  const overBudget = clientEstimateHigh(estimate) > comfortHigh;
 
   return (
     <>
@@ -1354,7 +1357,7 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
               <button key={item.id} type="button" role="tab" aria-selected={item.id === activeDesignId} onClick={() => onSelectDesign(item.id)}
                 className={`min-h-11 rounded-xl border px-1 py-2 text-[11px] font-medium ${item.id === activeDesignId ? 'border-amber-500 bg-amber-600/15 text-amber-300' : 'border-white/10 text-stone-400'}`}>
                 <span className="block">Design {index + 1}</span>
-                <span className="block text-[10px] opacity-80">{formatRange(item.estimate.low, item.estimate.high)}</span>
+                <span className="block text-[10px] opacity-80">{formatClientEstimateRange(item.estimate)}</span>
               </button>
             ))}
           </div>
@@ -1403,7 +1406,7 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
           <Calculator size={18} className="text-amber-400" />
           <span className="text-[10px] bg-amber-500/15 text-amber-200 font-bold uppercase tracking-wider px-2.5 py-1 rounded-full">Estimate</span>
         </div>
-        <h3 className="font-serif text-2xl font-bold text-amber-300">{formatRange(estimate.low, estimate.high)}</h3>
+        <h3 className="font-serif text-2xl font-bold text-amber-300">{formatClientEstimateRange(estimate)}</h3>
         <p className="text-xs text-stone-400 leading-relaxed">{ESTIMATE_RANGE_NOTE}</p>
         {projects.some((project) => project.job === 'outdoor_kitchen') && <p className="text-xs text-stone-300 leading-relaxed">{KITCHEN_INSERTS_NOTE}</p>}
         {customReview && <HigherCostNote />}
@@ -1459,7 +1462,7 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
         <button id="send-step" onClick={onSubmit} disabled={!canSubmit || submitBusy}
           className={`w-full py-4 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 transition shadow-lg shadow-amber-600/20 ${canSubmit && !submitBusy ? 'bg-amber-600 text-white hover:bg-amber-500' : 'bg-[#21252D] text-stone-500 cursor-not-allowed border border-white/5'}`}>
           {submitBusy ? <Loader2 size={18} className="animate-spin" /> : <Rocket size={18} />}
-          {submitBusy ? 'Sending your design…' : submitError ? 'Try again' : 'Get my free quote from our team'}
+          {submitBusy ? 'Sending your design…' : submitError ? 'Try again' : 'Send design to our team'}
           {!submitBusy && <ArrowRight size={16} />}
         </button>
         <p className="text-center text-[11px] text-stone-400 leading-relaxed">Your design will be approved by email, usually within 1–4 business days.</p>
@@ -1527,7 +1530,7 @@ const SubmittedStatusCard: React.FC<{ lead: Lead; onAccept: () => void; onNewPro
         <SpecRow key={accent} label={jobTypeLabel(accent)} value={[isTimberItem(accent) ? timberSizeSummary(accent, lead.timberSizes?.[accent]) : '', isTimberItem(accent) ? displayOutdoorTimber(lead.timberType) : lead.timberType, lead.timberTone].filter(Boolean).join(' · ')} />
       ))}
       <SpecRow label="Stone" value={lead.stoneStyle} />
-      <SpecRow label="Estimate" value={lead.estimate?.low ? formatRange(lead.estimate.low, lead.estimate.high) : budgetTierLabel(lead.budget)} />
+      <SpecRow label="Estimate" value={lead.estimate?.low ? formatClientEstimateRange(lead.estimate) : budgetTierLabel(lead.budget)} />
       <p className="text-[11px] text-stone-500 leading-relaxed">{lead.estimate?.low ? ESTIMATE_RANGE_NOTE : BUILDER_CONFIRMS_PRICE}</p>
       {lead.needsCustomReview && <HigherCostNote />}
       {lead.stepsOmitted && <p className="text-xs text-amber-200 leading-relaxed">{STEPS_OMITTED_TRADES_NOTE}</p>}
