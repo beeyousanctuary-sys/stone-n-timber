@@ -455,7 +455,7 @@ function stepRule(notes: string, pieces: PromptPiece[]): string {
   const flight = flightWords(step ? stepCountOf(step) : 3, true);
   return notesSpecifyStepPlacement(notes)
     ? `STEPS: Follow the homeowner notes for where the steps go. Draw ${flight}. Never stack them on top of or in the middle of the patio.`
-    : `STEPS: Draw ${flight}. Place them ${STEP_SPOT}, meeting the edge of the paving. Never on top of or in the middle of the patio. Leave them out only when the photo has no door, deck, porch, stoop, or slope at all; they stay in the estimate.`;
+    : `STEPS: Draw ${flight}. Place them ${STEP_SPOT}${hasKind(pieces, "patio") || hasKind(pieces, "path") ? ", meeting the edge of the paving" : ", with no paved landing or patio beside them"}. Never on top of or in the middle of the patio. Leave them out only when the photo has no door, deck, porch, stoop, or slope at all; they stay in the estimate.`;
 }
 
 function stepCountLock(pieces: PromptPiece[]): string {
@@ -568,7 +568,9 @@ function resolvedPieces(input: ConceptPromptInput): (PromptPiece & { family: str
         : `${paving.stoneLabel} (same flagstone as the ${paving.label})`;
       return { ...piece, stoneLabel: display, colour, family: look?.override ? familyFromPalette(input.palette, resolved.family) : resolved.family };
     }
-    const resolved = stoneColourForPalette(piece.stoneLabel, input.palette, piece.colour);
+    const resolved = piece.stoneLabel === "Match the flagstone"
+      ? { ...stoneColourForPalette(piece.stoneLabel, input.palette, piece.colour), prompt: "flagstone steps, with the same colour and texture as natural flagstone paving" }
+      : stoneColourForPalette(piece.stoneLabel, input.palette, piece.colour);
     if (look?.override) {
       return { ...piece, stoneLabel: paletteMaterialName(input.palette, piece.stoneLabel), colour: look.colour, family: familyFromPalette(input.palette, resolved.family) };
     }

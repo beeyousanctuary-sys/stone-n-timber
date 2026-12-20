@@ -260,7 +260,8 @@ function correctionFor(problems: string[], input?: ConceptPromptInput): string {
   }
   const flight = input ? orderedStepFlight(input) : null;
   const flightWords = flight ?? "a flight with visible treads and vertical risers, not a flat pad";
-  if (has(/step/i) && has(/patio/i)) {
+  const stackedOnPatio = has(/steps?OnPatio/i) || problems.some((problem) => /steps?/i.test(problem) && /patio/i.test(problem) && !/not requested/i.test(problem));
+  if (stackedOnPatio) {
     lines.push(`CORRECTIVE STEPS: The steps were stacked on top of the patio. Remove them from the patio surface and place them at a door, deck, porch, stoop, or slope, meeting the edge of the paving. Draw ${flightWords}.`);
   } else if (has(/step/i)) {
     lines.push(`CORRECTIVE STEPS: Draw ${flightWords} at the most logical door, deck, porch, stoop, or slope. Never on top of the patio.`);
