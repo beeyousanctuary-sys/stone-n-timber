@@ -1299,6 +1299,21 @@ export function formatRange(low: number, high: number): string {
   return `${money(low)} – ${money(high)}`;
 }
 
+/**
+ * Top of the range shown to homeowners: low to mid instead of low to high.
+ * Uses the estimate midpoint, rounded to the nearest $50 like every line band.
+ * The stored low/high stay untouched for leads, admin, trades and bid limits.
+ */
+export function clientEstimateHigh(estimate: { low: number; high: number; total?: number }): number {
+  const mid = estimate.total && estimate.total > 0 ? estimate.total : (estimate.low + estimate.high) / 2;
+  return Math.min(estimate.high, Math.max(estimate.low, round50(mid)));
+}
+
+/** Homeowner-facing estimate label, e.g. "$12,000 – $15,000" (low to mid). */
+export function formatClientEstimateRange(estimate: { low: number; high: number; total?: number }): string {
+  return formatRange(estimate.low, clientEstimateHigh(estimate));
+}
+
 export function tradeSplitLines(estimate: { stoneLow?: number; stoneHigh?: number; timberLow?: number; timberHigh?: number }): { label: string; value: string }[] {
   const lines: { label: string; value: string }[] = [];
   if ((estimate.stoneLow ?? 0) > 0 || (estimate.stoneHigh ?? 0) > 0) {
@@ -1323,7 +1338,7 @@ export const INDOOR_PREP_NOTE =
   'The old face may need to come off, or we may add cement board. That is in the demo and prep line.';
 
 export const ESTIMATE_RANGE_NOTE =
-  'Estimate before GST. Final price confirmed at the free site visit.';
+  'Typical range before GST—varies by stone choice, building style, and site prep. Custom stone or complex builds are priced at the free site walkthrough.';
 
 export const ESTIMATE_DISCLAIMER_INDOOR =
   'This estimate is to plan your design and does not include GST or permits. When our team confirms your estimate range and is available to take on your build, you pay a deposit to secure your spot. That deposit comes off your project total at the site walkthrough, and the remaining balance is paid directly to our team.';
