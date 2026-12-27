@@ -7,10 +7,12 @@ import {
   notesAskPathTowardFenceOrGate,
   notesSpecifyPathLayout,
   orderedStepFlight,
+  orderedIndoorHearth,
   pathDestinations,
   type ConceptPromptInput,
 } from "./prompt.ts";
 import { notesSpecifyStepPlacement, requestIncludesSteps } from "./stepPlacement.ts";
+import { resolveStoneColour } from "./stoneColour.ts";
 
 const IMAGE_MODEL = "gemini-3.1-flash-image";
 const CRITIC_MODEL = "gemini-3.6-flash";
@@ -269,6 +271,22 @@ function correctionFor(problems: string[], input?: ConceptPromptInput): string {
   if (input?.setting === "indoor" && input.existingFire !== false && has(/^Firebox:/)) {
     lines.push("CORRECTIVE FIREBOX: Put back the firebox and insert from the original photograph, including its opening, interior, surround, doors, grate, screen, fender and any stove already there. Do not add, remove or swap a wood stove, insert, gas unit, doors or fender, and do not change an open fireplace into a stove or the reverse. Keep the new stone face on the wall around that firebox.");
   }
+  if (input?.setting === "indoor" && has(/^Hearth:/)) {
+    const hearth = orderedIndoorHearth(input);
+    if (hearth) lines.push(`CORRECTIVE HEARTH: Remove the original hearth on the floor in front of the firebox and lay the new flush ${hearth.stoneLabel} slab, level with the floor, in ${resolveStoneColour(hearth.stoneLabel, hearth.colour).prompt}. The new slab must be clearly visible.`);
+  }
+  if (input?.setting === "indoor" && has(/^Stone too tall:/)) {
+    lines.push("CORRECTIVE HEIGHT: The stone went too high, or the upper wall decoration was lost. Cut the stone back so it stops at mantel height, about 4.5 feet above the floor, with a clean straight horizontal top edge. Put back the wall above that line exactly as in the original photograph, including any plaster arch, moulding or ornament. Do not leave that upper wall as plain paint if the original photograph shows plaster decoration there.");
+  }
+  if (input?.setting === "indoor" && has(/^Stone too wide:/)) {
+    lines.push("CORRECTIVE WIDTH: The stone spread sideways onto the adjacent walls. Keep the stone strictly on the existing fireplace surround and chimney breast. Remove stone from the painted walls beside the fireplace, and put those side walls back exactly as in the original photograph. The left and right edges of the stone must match the left and right edges of the existing fireplace surround.");
+  }
+  if (input?.setting === "indoor" && has(/^Shelves wrong:/)) {
+    lines.push("CORRECTIVE SHELVES: Remove every extra shelf. Draw exactly two short horizontal floating timber shelves, never three, stacked one directly above the other and centred over the middle of the fireplace on the open painted wall above the stone. Keep both shelves below the curve of the plaster arch and clear of the plaster ornament, centre finial and moulding, stacked in the open painted gap above the finial tip, and fully inside the photograph. Do not split either shelf into two boards.");
+  }
+  if (input?.setting === "indoor" && has(/^Shelves cropped:/)) {
+    lines.push("CORRECTIVE SHELVES: Draw exactly two short horizontal floating timber shelves, never three, stacked one directly above the other and centred over the middle of the fireplace on the open painted wall above the stone. Keep both shelves fully inside the photograph, with a wide margin of wall between each shelf and the left and right edges. Keep both shelves below the curve of the plaster arch and clear of the plaster ornament, centre finial and moulding. Do not split either shelf into two boards. Do not cut either shelf off at the edge.");
+  }
   if (input?.setting === "indoor" && has(/shelf|nook|mantel|timber/i)) {
     const shelves = input.timberAccents.includes("timber_shelves");
     const nooks = input.timberAccents.includes("timber_nooks");
@@ -276,7 +294,7 @@ function correctionFor(problems: string[], input?: ConceptPromptInput): string {
     if (shelves || nooks || mantel) {
       const draw = [
         mantel ? "one timber mantel on the fireplace" : "",
-        shelves ? "a pair of floating timber shelves beside the fireplace" : "",
+        shelves ? "a pair of floating timber shelves (exactly two short horizontal shelves, never three, stacked one above the other, centred on the open wall above the stone and over the fireplace, fully inside the frame, and clear of any plaster arch or ornament)" : "",
         nooks ? "small built-in wood nooks in the stone" : "",
       ].filter(Boolean);
       const leave = [
@@ -381,6 +399,24 @@ export function readCritique(text: string, allowOmitSteps = false, notes = "", i
       named.push(`Size: ${note}`);
     }
     if (parsed.firePitIsMetal === true) named.push("The fire pit is a metal bowl, not stone-built.");
+    if (input?.setting === "indoor") {
+      if (parsed.hearthUnchanged === true && orderedIndoorHearth(input) && input.hearthKind !== "none") {
+        named.push("Hearth: the ordered hearth slab is missing; the original hearth is still on the floor.");
+      }
+      const coverage = input.coverage || "half";
+      if (parsed.stoneTooTall === true && !["surround", "s", "full", "l", "custom"].includes(coverage)) {
+        named.push("Stone too tall: the half-wall stone runs well above mantel height.");
+      }
+      if (parsed.shelvesCropped === true && input.timberAccents.includes("timber_shelves")) {
+        named.push("Shelves cropped: a floating shelf is cut off by the edge of the photo.");
+      }
+      if (parsed.shelvesWrong === true && input.timberAccents.includes("timber_shelves")) {
+        named.push("Shelves wrong: the shelves are not exactly two short stacked shelves centred above the stone and clear of the plaster.");
+      }
+      if (parsed.stoneTooWide === true && !["surround", "s", "full", "l", "custom"].includes(coverage)) {
+        named.push("Stone too wide: the half-wall stone spreads sideways onto the adjacent walls.");
+      }
+    }
     if (parsed.fireboxChanged === true && keepsExistingFirebox(input)) {
       named.push("Firebox: the insert, stove, doors or fender was replaced or added.");
     }
@@ -631,12 +667,23 @@ export async function runTransform(
   let verdict = await critiqueImage(generated);
   for (let attempt = 0; attempt < CHECK_RETRIES && !verdict.passed && verdict.readable; attempt += 1) {
     if (remaining() < 30_000) break;
-    const corrected = await generate(`${engineeredPrompt}\n\n${correctionFor(verdict.problems, promptInput)}`, 0.2);
+    let corrected = await generate(`${engineeredPrompt}\n\n${correctionFor(verdict.problems, promptInput)}`, 0.2);
+    if (!corrected && remaining() >= 30_000) {
+      corrected = await generate(`${engineeredPrompt}\n\n${correctionFor(verdict.problems, promptInput)}`, 0.2);
+    }
     verification.retries = attempt + 1;
     if (!corrected) break;
+    const previous = generated;
+    const previousVerdict = verdict;
     generated = corrected;
     verification.regenerated = true;
     verdict = await critiqueImage(generated);
+    // An unchecked redraw can be worse than the image it replaced. Keep the earlier image when the redraw cannot be checked.
+    if (!verdict.readable) {
+      generated = previous;
+      verdict = previousVerdict;
+      verification.regenerated = false;
+    }
   }
   verification.checked = verdict.readable;
   verification.passed = verdict.readable && verdict.passed;

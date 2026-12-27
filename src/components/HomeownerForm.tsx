@@ -156,8 +156,8 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
       </nav>
 
       <div className="text-center pb-1">
-        <h2 className="font-serif text-3xl font-semibold text-stone-50 leading-tight">Interested in Stone & Timber?</h2>
-        <p className="mx-auto mt-3 max-w-md text-base leading-relaxed text-stone-200">Snap a photo of your space, pick your stone or stone with wood accents, and see your free design.</p>
+        <h2 className="font-serif text-3xl font-semibold text-stone-50 leading-tight">Snap a photo of your space</h2>
+        <p className="mx-auto mt-3 max-w-md text-base leading-relaxed text-stone-200">Pick your stone or stone with wood accents, and see your free design.</p>
         <p className="mx-auto mt-3 flex w-full max-w-md items-start gap-2 rounded-2xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-left text-sm font-medium leading-snug text-amber-100 sm:w-fit sm:items-center">
           <ShieldCheck size={18} className="mt-0.5 shrink-0 text-amber-400 sm:mt-0" aria-hidden="true" />
           <span className="text-pretty">Our Vancouver Island masons and woodworkers, with over 10 years of experience.</span>
@@ -210,6 +210,10 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
         {photoError && <p className="text-xs text-red-300 leading-relaxed">{photoError}</p>}
         {photoWarning && <p className="text-xs text-amber-200 leading-relaxed">{photoWarning}</p>}
         <FinishLater />
+        <p data-testid="plan-in-mind-note" className="text-[11px] text-stone-400 leading-relaxed">
+          Already have a plan in mind? Email your measurements and specs to{' '}
+          <a href={`mailto:${RENDER_TIP_EMAIL}`} className="text-amber-300 underline underline-offset-2">{RENDER_TIP_EMAIL}</a> and our team will get back to you.
+        </p>
       </Section>
 
       <Section title="Stone &amp; wood accents" icon={<Hammer size={14} className="text-amber-500" />}>

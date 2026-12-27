@@ -589,6 +589,17 @@ function familyFromPalette(palette: string | undefined, fallback: string): strin
   return fallback;
 }
 
+/** The hearth the homeowner picked as its own piece (indoor_hearth). Its stone and colour must reach the prompt. */
+export function orderedIndoorHearth(input: ConceptPromptInput, pieces: PromptPiece[] = piecesOf(input)): PromptPiece | undefined {
+  if (input.setting !== "indoor") return undefined;
+  return pieces.find((piece) => piece.job === "indoor_hearth" || /^stone hearth$/i.test(piece.label.trim()));
+}
+
+function indoorHalfWall(input: ConceptPromptInput): boolean {
+  const coverage = input.coverage || "half";
+  return !["surround", "s", "full", "l", "custom"].includes(coverage);
+}
+
 function buildIndoorConceptPrompt(input: ConceptPromptInput): string {
   const pieces = piecesOf(input);
   const surrounds = pieces.filter((piece) => !/hearth/i.test(piece.label));
@@ -603,7 +614,7 @@ function buildIndoorConceptPrompt(input: ConceptPromptInput): string {
       ? `Stone the full chimney breast from the floor to the ${input.ceiling || "9 ft"} ceiling. Do not continue onto the side walls.`
       : coverage === "custom"
         ? "Stone only the square footage named below."
-        : "Take the stone from the hearth up to mantel height. Do not run it to the ceiling.";
+        : "HALF WALL: take the stone from the hearth up to mantel height only, about 4.5 feet above the floor, and finish it with a clean, straight horizontal top edge at that height. Leave the wall above that line exactly as photographed, including any plaster arch, moulding, ornament or painted wall. Do not erase, move, paint over or redesign that upper wall decoration; it stays in place, and do not replace it with plain painted wall. Below that line, the new stone covers the existing fireplace surround and mantelpiece, including any decorative plaster, carving or old mantel shelf there, so the fireplace front reads as stone up to mantel height. Do not run the stone above mantel height, and do not run it to the ceiling. Keep the new stone strictly on the existing fireplace surround and chimney breast. The left and right edges of the stone must stay at the left and right edges of the existing fireplace surround. Do not spread the stone sideways onto the adjacent painted walls beside the fireplace, and do not make the stone wider than the existing fireplace. The stone ends at the outer left edge and the outer right edge of the existing fireplace surround. The painted wall beyond those edges, including the lamps and tables beside the fireplace, stays exactly as photographed and is not covered with stone. The square footage is only an estimate of that fireplace face. Do not widen the stone to use up the square footage. The width of the stone is the width of the existing fireplace surround, and the stone stops at the outer edges of that surround.";
   const styleText = input.indoorStyle === "fieldstone"
     ? "The stone is irregular natural fieldstone."
     : input.indoorStyle === "ashlar"
@@ -618,7 +629,11 @@ function buildIndoorConceptPrompt(input: ConceptPromptInput): string {
     const material = look?.override && (input.palette ?? "").trim().toLowerCase() === "coastal" ? "mixed coastal stone" : piece.stoneLabel;
     return `- Reface the fireplace at the same size and position, about ${sqft} square feet, in ${material}. ${coverageText} ${styleText} Colour: ${colour}.`;
   });
-  if (input.hearthKind === "flush") stoneLines.push("- Set a flush hearth slab level with the floor. Do not build a bench.");
+  const orderedHearth = orderedIndoorHearth(input, pieces);
+  if (input.hearthKind === "flush" && orderedHearth) {
+    const hearthColour = look?.override ? look.colour : resolveStoneColour(orderedHearth.stoneLabel, orderedHearth.colour).prompt;
+    stoneLines.push(`- HEARTH: Replace the existing hearth on the floor in front of the firebox with a new flush ${orderedHearth.stoneLabel}, one flat sawn slab level with the floor, about ${Math.max(1, Math.round(orderedHearth.sqft || 0))} square feet. Colour: ${hearthColour}. Remove the old hearth completely; the new slab must be clearly visible and must not keep the old hearth's colour or veining. The floor slab directly in front of the firebox must be the new ordered hearth, visibly different from the original hearth. Do not leave the original hearth in place. Do not build a bench.`);
+  } else if (input.hearthKind === "flush") stoneLines.push("- Set a flush hearth slab level with the floor. Do not build a bench.");
   if (input.hearthKind === "raised") stoneLines.push("- Build a raised stone hearth bench in front of the fireplace.");
   if (!input.hearthKind || input.hearthKind === "none") stoneLines.push("- Do not add a new hearth slab.");
   const mantelWords = input.mantelStyle === "rustic"
@@ -634,7 +649,7 @@ function buildIndoorConceptPrompt(input: ConceptPromptInput): string {
   const timber = mantel
     ? `TIMBER: Add one timber mantel, ${mantelWords}, in ${wood}, on the existing fireplace. ${extras || "Do not add other timber."}`
     : extras
-      ? `TIMBER: Do not add a mantel. ${extras} Make them clearly visible. Do not add any other timber.`
+      ? `TIMBER: Do not add a mantel. ${extras} Make them clearly visible.${shelves ? " SHELF RULE, follow it on this first drawing. Draw exactly TWO short horizontal floating shelves in the whole picture. Count the wooden boards on the wall above the fireplace: there must be exactly two, never three, never one, and never four. Each shelf is one continuous horizontal board. Do not split the lower shelf into a left board and a right board on either side of the centre plaster finial, because those two pieces plus the upper shelf make three shelves. Do not draw one shelf high inside the arch and two lower shelves beside the finial or beside the side pinnacles. Both shelves stay together, one above the other, entirely above the finial tip. Stack the two shelves one directly above the other, the same length and lined up with each other, both centred on the vertical centre line of the fireplace, on the plain painted wall above the top of the stone. Do not put the two shelves side by side, and do not put one shelf on the left of the ornament and another on the right. Place both shelves BELOW the curve of the plaster arch and CLEAR of the plaster ornament: hang them in the open painted gap that is above the tip of the tall centre plaster finial and below the plaster arch. The bottom of the lower shelf stays above the finial tip, with a visible band of plain painted wall between that shelf and the finial. The top of the upper shelf stays below the arch moulding, with plain painted wall between that shelf and the arch. Neither shelf may touch, cross, overlap, sit on, or cover the plaster arch, the centre finial, either side pinnacle, the carved plaster ornament, or any plaster moulding. Keep the plaster arch, the tall centre finial, both side pinnacles and the carved plaster ornament exactly as photographed. Do not erase, shorten, flatten, move, crop or paint over any of that plaster to make room for the shelves. Make each shelf short, about 2 to 3 feet long, so both of its ends are fully visible, with a wide stretch of clear wall between each shelf end and the left and right edges of the photograph. Never let a shelf run into or past the edge, and do not crop or cut off either shelf. If a shelf would reach an edge, shorten it instead. FINAL SHELF CHECK: the finished picture has exactly two short stacked shelves, both centred above the stone, both below the plaster arch and above the centre finial, neither overlapping plaster, and neither cut off by an edge." : ""} Do not add any other timber.`
       : "TIMBER: Do not add a mantel, shelf, or any other timber. This fireplace is stone only.";
   const buildOut = input.existingFire === false
     ? "There is no fireplace yet. Place the new stone where the fireplace will be built, and keep the camera unchanged."
@@ -661,7 +676,9 @@ function buildIndoorConceptPrompt(input: ConceptPromptInput): string {
     input.firebox ? `The current firebox is ${input.firebox}. Do not replace the insert itself.` : "",
     ...(preserveFirebox ? [preserveFirebox] : []),
     ...stoneLines,
-    "Keep the room, furniture, floors, walls, lighting, and camera exactly as photographed.",
+    input.hearthKind === "flush" && orderedHearth
+      ? "Keep the room, furniture, floors, walls, lighting, and camera exactly as photographed, except for the new hearth slab on the floor in front of the firebox."
+      : "Keep the room, furniture, floors, walls, lighting, and camera exactly as photographed.",
     "Do not add grass, plants, outdoor paving, or any feature that was not requested.",
     "",
     timber,
@@ -808,7 +825,7 @@ function indoorTimberCheck(input: ConceptPromptInput): string {
   const nooks = input.timberAccents.includes("timber_nooks");
   const required: string[] = [];
   if (mantel) required.push("a timber mantel on the fireplace");
-  if (shelves) required.push("a pair of floating timber shelves beside the fireplace");
+  if (shelves) required.push("a pair of floating timber shelves beside the fireplace or on the wall above it (exactly two short shelves stacked one above the other, centred on the open wall above the stone and clear of any plaster arch or ornament, count as present; three shelves, side-by-side shelves, or a shelf overlapping plaster do not)");
   if (nooks) required.push("small built-in wood nooks in the stone");
   if (required.length === 0) {
     return "No mantel or other timber should be added. If a mantel, shelf, nook, or other timber appears, set passed to false and list it in extraFeatures.";
@@ -818,7 +835,7 @@ function indoorTimberCheck(input: ConceptPromptInput): string {
   if (!shelves) forbidden.push("floating shelves");
   if (!nooks) forbidden.push("built-in nooks");
   const forbid = forbidden.length > 0
-    ? `Do not add ${forbidden.join(" or ")}. If one of those was added, set passed to false and list it in extraFeatures.`
+    ? `Do not add ${forbidden.join(" or ")}. If one of those was added, set passed to false and list it in extraFeatures.${!mantel ? " The existing mantel shelf or ledge already in the original photograph, even if the stone refacing recolours it, is part of the fireplace and is not a newly added timber mantel. Do not list that existing shelf as an extra mantel." : ""}`
     : "Do not add any other timber.";
   return `REQUIRED TIMBER — each of these was ordered and must be clearly visible: ${required.join("; ")}. If any ordered timber feature is missing, set passed to false and list that feature in missingAccents. Do not describe an ordered timber feature as extra or not requested. ${forbid}`;
 }
@@ -833,17 +850,44 @@ export function buildScopeCritiquePrompt(input: ConceptPromptInput): string {
       : "";
     const passExtra = keepFirebox ? ", and the firebox still matches the original photo" : "";
     const failExtra = keepFirebox ? ", or if the insert, stove, doors or fender was replaced or added" : "";
+    const shelves = input.timberAccents.includes("timber_shelves");
+    const half = indoorHalfWall(input);
+    const hearth = orderedIndoorHearth(input, pieces);
+    const hearthCheck = hearth && input.hearthKind !== "none"
+      ? `HEARTH: A new ${input.hearthKind === "raised" ? "raised" : "flush"} hearth was ordered: ${hearth.stoneLabel}, ${resolveStoneColour(hearth.stoneLabel, hearth.colour).prompt}. Compare the hearth on the floor in front of the firebox with the original photo. Set hearthUnchanged to true if the original hearth is still there, or if the floor hearth does not look like that new slab. Set hearthUnchanged to false only when a new hearth slab of the ordered stone is clearly visible.`
+      : "";
+    const heightCheck = half
+      ? "HEIGHT: Half-wall coverage was ordered, so the stone stops at mantel height, about 4.5 feet above the floor. Set stoneTooTall to true if the stone runs well above mantel height, covers the upper wall, or covers a plaster arch, moulding or ornament above the fireplace. Also set stoneTooTall to true if the original photo shows a plaster arch, moulding or ornament above the fireplace and that decoration is missing, erased or painted over in the design, even when the stone itself stops low. Set stoneTooTall to false only when the stone stops at about mantel height and the wall above, including any plaster arch or ornament, stays as in the original photo. WIDTH: The half-wall stone must stay on the existing fireplace surround and chimney breast. Set stoneTooWide to true if the stone spreads sideways onto the adjacent painted walls beyond the left or right edge of the existing fireplace surround, or if the stone band is clearly wider than the existing fireplace. Set stoneTooWide to false when the stone stays within the width of the existing fireplace surround."
+      : "";
+    const frameCheck = shelves
+      ? "SHELVES: Exactly two short horizontal floating shelves must be drawn, stacked one directly above the other and centred over the middle of the fireplace on the open wall above the stone. Set shelvesCropped to true if either shelf is cut off by the left or right edge of the photo. Set shelvesCropped to false when both shelves are entirely inside the frame. Set shelvesWrong to true if there are three or more shelves, including a lower shelf split into a left board and a right board, only one shelf, shelves side by side, or if a shelf touches, crosses, overlaps or covers a plaster arch, plaster ornament, centre finial or plaster moulding. Shelves that sit below the arch and above the tip of the centre finial, with painted wall between the shelf and the plaster, are clear of the plaster. Set shelvesWrong to false only when there are exactly two stacked shelves, centred above the stone, fully clear of the plaster decoration."
+      : "";
+    const extraFlags = [hearthCheck ? '"hearthUnchanged":false' : "", half ? '"stoneTooTall":false' : "", half ? '"stoneTooWide":false' : "", shelves ? '"shelvesCropped":false' : "", shelves ? '"shelvesWrong":false' : ""].filter(Boolean);
+    const flagTail = extraFlags.length ? "," + extraFlags.join(",") : "";
     const json = keepFirebox
-      ? '{"passed":false,"critique":"one sentence","missingAccents":[],"extraFeatures":[],"fireboxChanged":false}'
-      : '{"passed":false,"critique":"one sentence","missingAccents":[],"extraFeatures":[]}';
+      ? '{"passed":false,"critique":"one sentence","missingAccents":[],"extraFeatures":[],"fireboxChanged":false' + flagTail + '}'
+      : '{"passed":false,"critique":"one sentence","missingAccents":[],"extraFeatures":[]' + flagTail + '}';
+    const failMore = [
+      hearthCheck ? "if the ordered hearth was not replaced with the new slab" : "",
+      half ? "if the half-wall stone runs well above mantel height" : "",
+      half ? "if the half-wall stone spreads sideways onto the adjacent walls" : "",
+      shelves ? "if a floating shelf is cut off by the edge of the photo" : "",
+      shelves ? "if there are not exactly two stacked shelves, or if a shelf overlaps plaster decoration" : "",
+    ].filter(Boolean);
+    const failTail = failMore.length ? ", " + failMore.join(", ") : "";
     return [
       "You are checking an indoor fireplace concept against the original photo.",
       `The concept was supposed to reface only the existing fireplace, same size and position: ${areas}.`,
       indoorTimberCheck(input),
       fireboxCheck,
-      "The room, furniture, floors, walls, lighting, and camera should still match the original photo.",
+      hearthCheck,
+      heightCheck,
+      frameCheck,
+      hearth && input.hearthKind !== "none"
+        ? "The room, furniture, floors, walls, lighting, and camera should still match the original photo, except for the new hearth slab."
+        : "The room, furniture, floors, walls, lighting, and camera should still match the original photo.",
       `Pass only if the fireplace stone matches that area and colour, and the timber rule above is met${passExtra}.`,
-      `Fail if the fireplace moved or grew into a new wall, if the room, furniture, floors, walls, lighting, or camera changed, if grass, plants, or outdoor paving appeared, if the stone colour is clearly wrong, or if ordered timber is missing or unordered timber was added${failExtra}.`,
+      `Fail if the fireplace moved or grew into a new wall, if the room, furniture, floors, walls, lighting, or camera changed, if grass, plants, or outdoor paving appeared, if the stone colour is clearly wrong, or if ordered timber is missing or unordered timber was added${failExtra}${failTail}.`,
       "Return JSON only:",
       json,
     ].filter(Boolean).join("\n");
