@@ -600,6 +600,23 @@ function indoorHalfWall(input: ConceptPromptInput): boolean {
   return !["surround", "s", "full", "l", "custom"].includes(coverage);
 }
 
+/** Surround-only coverage stones the frame around the opening. Other indoor jobs keep that inner frame. */
+function indoorSurroundOnly(input: ConceptPromptInput): boolean {
+  const coverage = input.coverage || "half";
+  return coverage === "surround" || coverage === "s";
+}
+
+/** Existing indoor fireboxes keep the photographed inner frame unless surround-only coverage was ordered. */
+export function keepsInnerFireboxFrame(input: ConceptPromptInput): boolean {
+  return input.setting === "indoor" && input.existingFire !== false && !indoorSurroundOnly(input);
+}
+
+const INNER_FRAME_RULE =
+  "Preserve the inner frame immediately around the firebox opening in its original material and colour. Do not cover, recolour, or replace that inner frame with the new stone.";
+
+const NOOKS_RULE =
+  "Add exactly two clearly visible rectangular built-in wood nooks in the stone, one on the left and one on the right of the firebox, set in the stone beside the upper half of the firebox opening. Do not draw tiny slots near the floor.";
+
 function buildIndoorConceptPrompt(input: ConceptPromptInput): string {
   const pieces = piecesOf(input);
   const surrounds = pieces.filter((piece) => !/hearth/i.test(piece.label));
@@ -614,7 +631,7 @@ function buildIndoorConceptPrompt(input: ConceptPromptInput): string {
       ? `Stone the full chimney breast from the floor to the ${input.ceiling || "9 ft"} ceiling. Do not continue onto the side walls.`
       : coverage === "custom"
         ? "Stone only the square footage named below."
-        : "HALF WALL: take the stone from the hearth up to mantel height only, about 4.5 feet above the floor, and finish it with a clean, straight horizontal top edge at that height. Leave the wall above that line exactly as photographed, including any plaster arch, moulding, ornament or painted wall. Do not erase, move, paint over or redesign that upper wall decoration; it stays in place, and do not replace it with plain painted wall. Below that line, the new stone covers the existing fireplace surround and mantelpiece, including any decorative plaster, carving or old mantel shelf there, so the fireplace front reads as stone up to mantel height. Do not run the stone above mantel height, and do not run it to the ceiling. Keep the new stone strictly on the existing fireplace surround and chimney breast. The left and right edges of the stone must stay at the left and right edges of the existing fireplace surround. Do not spread the stone sideways onto the adjacent painted walls beside the fireplace, and do not make the stone wider than the existing fireplace. The stone ends at the outer left edge and the outer right edge of the existing fireplace surround. The painted wall beyond those edges, including the lamps and tables beside the fireplace, stays exactly as photographed and is not covered with stone. The square footage is only an estimate of that fireplace face. Do not widen the stone to use up the square footage. The width of the stone is the width of the existing fireplace surround, and the stone stops at the outer edges of that surround.";
+        : `HALF WALL: take the stone from the hearth up to mantel height only, about 4.5 feet above the floor, and finish it with a clean, straight horizontal top edge at that height. Leave the wall above that line exactly as photographed, including any plaster arch, moulding, ornament or painted wall. Do not erase, move, paint over or redesign that upper wall decoration; it stays in place, and do not replace it with plain painted wall. Below that line, the new stone covers the outer fireplace face and mantelpiece, including any decorative plaster, carving or old mantel shelf there, so the fireplace front reads as stone up to mantel height. The old mantel shelf may darken with the stone reface; that is acceptable. ${INNER_FRAME_RULE} Do not run the stone above mantel height, and do not run it to the ceiling. Keep the new stone strictly on the existing fireplace surround and chimney breast. The left and right edges of the stone must stay at the left and right edges of the existing fireplace surround. Do not spread the stone sideways onto the adjacent painted walls beside the fireplace, and do not make the stone wider than the existing fireplace. The stone ends at the outer left edge and the outer right edge of the existing fireplace surround. The painted wall beyond those edges, including the lamps and tables beside the fireplace, stays exactly as photographed and is not covered with stone. The square footage is only an estimate of that fireplace face. Do not widen the stone to use up the square footage. The width of the stone is the width of the existing fireplace surround, and the stone stops at the outer edges of that surround.`;
   const styleText = input.indoorStyle === "fieldstone"
     ? "The stone is irregular natural fieldstone."
     : input.indoorStyle === "ashlar"
@@ -643,7 +660,7 @@ function buildIndoorConceptPrompt(input: ConceptPromptInput): string {
       : "a live-edge timber mantel";
   const extras = [
     shelves ? "Add a pair of floating timber shelves beside the fireplace." : "",
-    nooks ? "Add small built-in wood nooks in the stone." : "",
+    nooks ? NOOKS_RULE : "",
   ].filter(Boolean).join(" ");
   // Shelves and nooks are still timber when no mantel was selected. The stone-only line is only for a fireplace with none of them.
   const timber = mantel
@@ -655,9 +672,12 @@ function buildIndoorConceptPrompt(input: ConceptPromptInput): string {
     ? "There is no fireplace yet. Place the new stone where the fireplace will be built, and keep the camera unchanged."
     : "Keep the firebox opening where it already is.";
   // An existing opening must stay the photographed unit. A new build has nothing there to keep.
+  const keepInnerFrame = keepsInnerFireboxFrame(input);
   const preserveFirebox = input.existingFire === false
     ? ""
-    : "Keep the existing firebox and insert exactly as photographed, including its opening, interior, surround, doors, grate, screen, fender and any stove already there. Do not add, remove or swap a wood stove, insert, gas unit, doors or fender, and do not change an open fireplace into a stove or the reverse. The new stone face goes on the wall around that firebox and does not replace it.";
+    : keepInnerFrame
+      ? `Keep the existing firebox and insert exactly as photographed, including its opening, interior, the inner frame immediately around the firebox opening, doors, grate, screen, fender and any stove already there. ${INNER_FRAME_RULE} Do not add, remove or swap a wood stove, insert, gas unit, doors or fender, and do not change an open fireplace into a stove or the reverse. The new stone face goes on the outer fireplace face around that inner frame and does not replace the firebox.`
+      : "Keep the existing firebox and insert exactly as photographed, including its opening, interior, surround, doors, grate, screen, fender and any stove already there. Do not add, remove or swap a wood stove, insert, gas unit, doors or fender, and do not change an open fireplace into a stove or the reverse. The new stone face goes on the wall around that firebox and does not replace it.";
   const notes = input.notes.trim()
     ? `HOMEOWNER NOTES — follow these where they fit the fireplace: ${input.notes.trim()}`
     : "HOMEOWNER NOTES: none.";
@@ -826,7 +846,7 @@ function indoorTimberCheck(input: ConceptPromptInput): string {
   const required: string[] = [];
   if (mantel) required.push("a timber mantel on the fireplace");
   if (shelves) required.push("a pair of floating timber shelves beside the fireplace or on the wall above it (exactly two short shelves stacked one above the other, centred on the open wall above the stone and clear of any plaster arch or ornament, count as present; three shelves, side-by-side shelves, or a shelf overlapping plaster do not)");
-  if (nooks) required.push("small built-in wood nooks in the stone");
+  if (nooks) required.push("built-in wood nooks in the stone (two clearly visible nooks, one on each side of the firebox, count as present; do not fail a render merely because a nook sits a little lower or is a little smaller than ideal)");
   if (required.length === 0) {
     return "No mantel or other timber should be added. If a mantel, shelf, nook, or other timber appears, set passed to false and list it in extraFeatures.";
   }
@@ -845,11 +865,23 @@ export function buildScopeCritiquePrompt(input: ConceptPromptInput): string {
     const pieces = piecesOf(input);
     const areas = pieces.map((piece) => `${piece.label} about ${Math.round(piece.sqft)} sq ft in ${piece.stoneLabel}`).join(", ");
     const keepFirebox = input.existingFire !== false;
+    const keepInnerFrame = keepsInnerFireboxFrame(input);
     const fireboxCheck = keepFirebox
       ? "FIREBOX: Compare the firebox in the edited design with the original photo. Set fireboxChanged to true if the insert, stove, doors or fender was replaced or added, or if an open fireplace was changed into a stove or the reverse. A new stone face on the wall around the firebox is expected and is not a firebox change. Set fireboxChanged to false when the firebox matches the original photo."
       : "";
-    const passExtra = keepFirebox ? ", and the firebox still matches the original photo" : "";
-    const failExtra = keepFirebox ? ", or if the insert, stove, doors or fender was replaced or added" : "";
+    const surroundCheck = keepInnerFrame
+      ? "SURROUND: Compare the inner frame immediately around the firebox opening with the original photo. Set surroundChanged to true only if that inner frame is covered, recoloured, or replaced by the new stone. A new stone face on the outer fireplace wall around that inner frame is expected and is not a surround change. Darkening or recolouring the old mantel shelf is expected and is not a surround change. Set surroundChanged to false when the inner frame still matches the original photo."
+      : "";
+    const passExtra = keepFirebox
+      ? keepInnerFrame
+        ? ", the firebox still matches the original photo, and the inner frame around the firebox opening still matches the original photo"
+        : ", and the firebox still matches the original photo"
+      : "";
+    const failExtra = keepFirebox
+      ? keepInnerFrame
+        ? ", or if the insert, stove, doors or fender was replaced or added, or if the inner frame around the firebox opening was covered, recoloured, or replaced by the new stone"
+        : ", or if the insert, stove, doors or fender was replaced or added"
+      : "";
     const shelves = input.timberAccents.includes("timber_shelves");
     const half = indoorHalfWall(input);
     const hearth = orderedIndoorHearth(input, pieces);
@@ -862,7 +894,7 @@ export function buildScopeCritiquePrompt(input: ConceptPromptInput): string {
     const frameCheck = shelves
       ? "SHELVES: Exactly two short horizontal floating shelves must be drawn, stacked one directly above the other and centred over the middle of the fireplace on the open wall above the stone. Set shelvesCropped to true if either shelf is cut off by the left or right edge of the photo. Set shelvesCropped to false when both shelves are entirely inside the frame. Set shelvesWrong to true if there are three or more shelves, including a lower shelf split into a left board and a right board, only one shelf, shelves side by side, or if a shelf touches, crosses, overlaps or covers a plaster arch, plaster ornament, centre finial or plaster moulding. Shelves that sit below the arch and above the tip of the centre finial, with painted wall between the shelf and the plaster, are clear of the plaster. Set shelvesWrong to false only when there are exactly two stacked shelves, centred above the stone, fully clear of the plaster decoration."
       : "";
-    const extraFlags = [hearthCheck ? '"hearthUnchanged":false' : "", half ? '"stoneTooTall":false' : "", half ? '"stoneTooWide":false' : "", shelves ? '"shelvesCropped":false' : "", shelves ? '"shelvesWrong":false' : ""].filter(Boolean);
+    const extraFlags = [keepInnerFrame ? '"surroundChanged":false' : "", hearthCheck ? '"hearthUnchanged":false' : "", half ? '"stoneTooTall":false' : "", half ? '"stoneTooWide":false' : "", shelves ? '"shelvesCropped":false' : "", shelves ? '"shelvesWrong":false' : ""].filter(Boolean);
     const flagTail = extraFlags.length ? "," + extraFlags.join(",") : "";
     const json = keepFirebox
       ? '{"passed":false,"critique":"one sentence","missingAccents":[],"extraFeatures":[],"fireboxChanged":false' + flagTail + '}'
@@ -880,6 +912,7 @@ export function buildScopeCritiquePrompt(input: ConceptPromptInput): string {
       `The concept was supposed to reface only the existing fireplace, same size and position: ${areas}.`,
       indoorTimberCheck(input),
       fireboxCheck,
+      surroundCheck,
       hearthCheck,
       heightCheck,
       frameCheck,

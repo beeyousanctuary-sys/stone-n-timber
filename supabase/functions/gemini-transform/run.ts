@@ -3,6 +3,7 @@ import {
   buildScopeCritiquePrompt,
   expectedStepCount,
   firePitShape,
+  keepsInnerFireboxFrame,
   kindOf,
   notesAskPathTowardFenceOrGate,
   notesSpecifyPathLayout,
@@ -21,6 +22,9 @@ const CHECK_RETRIES = 2;
 export const TRANSFORM_DEADLINE_MS = 110_000;
 const IMAGE_FETCH_MS = 45_000;
 const CRITIC_FETCH_MS = 20_000;
+/** One extra checker try after the JSON and non-JSON attempts, only when this much time remains. */
+export const CRITIC_EXTRA_RETRY_MIN_MS = 8_000;
+const CRITIC_EXTRA_BACKOFF_MS = 2_000;
 
 async function timedFetch(
   fetchImpl: typeof fetch,
@@ -245,7 +249,7 @@ function correctionFor(problems: string[], input?: ConceptPromptInput): string {
   if (has(/stray|stub|fragment/i)) {
     lines.push("CORRECTIVE STONE: Remove every stray stone stub or fragment, including any small pad beside the porch steps. Place the patio out in the yard or clearly connected to the house, deck, or porch, not hugging the porch steps. The path meets that edge. Do not add a second scrap of stone.");
   }
-  if (has(/colour|color/i)) {
+  if (has(/colour|color/i) && !has(/^Surround:/)) {
     lines.push("CORRECTIVE COLOUR: The stone colour is wrong. Repaint every listed piece to its COLOUR LOCK. For the warm buff palette use warm golden buff and tan with mica sparkle and no charcoal. For the mixed coastal palette show buff or tan flagstone, rounded river-rock and charcoal pieces mixed together in the same surface. For heritage grey use soft light grey-beige andesite.");
   }
   if (has(/\btiles?\b|\bgrid\b|\bpavers?\b/i)) {
@@ -271,6 +275,9 @@ function correctionFor(problems: string[], input?: ConceptPromptInput): string {
   if (input?.setting === "indoor" && input.existingFire !== false && has(/^Firebox:/)) {
     lines.push("CORRECTIVE FIREBOX: Put back the firebox and insert from the original photograph, including its opening, interior, surround, doors, grate, screen, fender and any stove already there. Do not add, remove or swap a wood stove, insert, gas unit, doors or fender, and do not change an open fireplace into a stove or the reverse. Keep the new stone face on the wall around that firebox.");
   }
+  if (input && keepsInnerFireboxFrame(input) && has(/^Surround:/)) {
+    lines.push("CORRECTIVE SURROUND: Restore the inner frame immediately around the firebox opening to its original material and colour from the photograph. Do not cover, recolour, or replace that inner frame with the new stone. Keep the new stone on the outer fireplace face. Darkening the old mantel shelf is acceptable.");
+  }
   if (input?.setting === "indoor" && has(/^Hearth:/)) {
     const hearth = orderedIndoorHearth(input);
     if (hearth) lines.push(`CORRECTIVE HEARTH: Remove the original hearth on the floor in front of the firebox and lay the new flush ${hearth.stoneLabel} slab, level with the floor, in ${resolveStoneColour(hearth.stoneLabel, hearth.colour).prompt}. The new slab must be clearly visible.`);
@@ -295,7 +302,7 @@ function correctionFor(problems: string[], input?: ConceptPromptInput): string {
       const draw = [
         mantel ? "one timber mantel on the fireplace" : "",
         shelves ? "a pair of floating timber shelves (exactly two short horizontal shelves, never three, stacked one above the other, centred on the open wall above the stone and over the fireplace, fully inside the frame, and clear of any plaster arch or ornament)" : "",
-        nooks ? "small built-in wood nooks in the stone" : "",
+        nooks ? "exactly two clearly visible rectangular built-in wood nooks in the stone, one on the left and one on the right of the firebox, set beside the upper half of the firebox opening, not tiny slots near the floor" : "",
       ].filter(Boolean);
       const leave = [
         mantel ? "" : "Do not add a mantel.",
@@ -419,6 +426,9 @@ export function readCritique(text: string, allowOmitSteps = false, notes = "", i
     }
     if (parsed.fireboxChanged === true && keepsExistingFirebox(input)) {
       named.push("Firebox: the insert, stove, doors or fender was replaced or added.");
+    }
+    if (parsed.surroundChanged === true && keepsExistingFirebox(input) && (!input || keepsInnerFireboxFrame(input))) {
+      named.push("Surround: the inner frame around the firebox opening was covered, recoloured, or replaced by the new stone.");
     }
     const stepsOnPatio = parsed.stepsOnPatio === true
       || /steps? (sit|sits|are|were|stacked|placed|put) (right )?(on top of|on|in the middle of) (the )?(patio|paving)/i.test(critiqueText);
@@ -646,19 +656,29 @@ export async function runTransform(
         return null;
       }
     };
+    const readCritic = async (response: Response | null): Promise<Critique | null> => {
+      if (!response?.ok) return null;
+      const verdict = readCritique(textOf(await response.json()), allowOmitSteps, promptInput.notes, promptInput);
+      return verdict.readable ? verdict : null;
+    };
     // First try, then one retry (after a short pause when the first was refused).
     let response = await criticCall(true);
-    if (response?.ok) {
-      const first = readCritique(textOf(await response.json()), allowOmitSteps, promptInput.notes, promptInput);
-      if (first.readable) return first;
-    } else if (response && isRefusalStatus(response.status)) {
+    const first = await readCritic(response);
+    if (first) return first;
+    if (response && isRefusalStatus(response.status)) {
       const pause = Math.min(2_000, remaining() - 10_000);
       if (pause > 0) await wait(pause);
     }
     response = await criticCall(false);
-    if (response?.ok) {
-      const second = readCritique(textOf(await response.json()), allowOmitSteps, promptInput.notes, promptInput);
-      if (second.readable) return second;
+    const second = await readCritic(response);
+    if (second) return second;
+    // Transient 503s and timeouts can burn both first attempts. Retry once more when the deadline still has room.
+    if (remaining() > CRITIC_EXTRA_RETRY_MIN_MS) {
+      const pause = Math.min(CRITIC_EXTRA_BACKOFF_MS, remaining() - CRITIC_EXTRA_RETRY_MIN_MS);
+      if (pause > 0) await wait(pause);
+      response = await criticCall(true);
+      const third = await readCritic(response);
+      if (third) return third;
     }
     console.log(JSON.stringify({ event: "design-check-unavailable" }));
     return notChecked;
