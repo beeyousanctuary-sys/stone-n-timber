@@ -1294,6 +1294,22 @@ const formSource = readFileSync(join(repoRoot, 'src/components/HomeownerForm.tsx
 if (!formSource.includes('VENEER_PHOTO_NOTE') || !formSource.includes("project.band === 'custom'")) {
   throw new Error('the veneer photo note and the custom-size review flag must be on the form');
 }
+const veneerPrepNote = 'Stone cladding only—if your wall needs prep (siding removal, moisture barrier, concrete board/lath, or flashing), expect the final price to be higher than the range shown.';
+const veneerSource = readFileSync(join(repoRoot, 'src/lib/houseVeneer.ts'), 'utf8');
+const pricingSource = readFileSync(join(repoRoot, 'src/lib/pricing.ts'), 'utf8');
+if (!veneerSource.includes(veneerPrepNote) || !formSource.includes('VENEER_WALL_PREP_NOTE')) {
+  throw new Error('the veneer wall-prep note must be on the form with the exact homeowner wording');
+}
+if (!pricingSource.includes('VENEER_WALL_PREP_NOTE')) {
+  throw new Error('the house veneer estimate line must include the wall-prep note');
+}
+if (!appSource.includes('VENEER_WALL_PREP_NOTE')) {
+  throw new Error('the veneer wall-prep note must sit next to the displayed estimate range');
+}
+const veneerLine = veneerEstimate.lineItems.find((item) => /house stone veneer/i.test(item.label));
+if (!veneerLine?.detail.includes(veneerPrepNote)) {
+  throw new Error(`house veneer estimate detail missing the wall-prep note: ${veneerLine?.detail ?? 'no veneer line'}`);
+}
 if (!appSource.includes("project.job === 'house_veneer' && project.band === 'custom'")) {
   throw new Error('a custom veneer size must set the review flag on the lead');
 }

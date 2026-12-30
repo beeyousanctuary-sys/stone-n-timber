@@ -16,6 +16,7 @@ import {
   type TimberItemId,
   type TimberSizeChoice,
 } from './timberSizes.ts';
+import { VENEER_WALL_PREP_NOTE } from './houseVeneer.ts';
 
 function catalogueColour(id: string): string {
   const found = STONE_COLOURS[id];
@@ -1055,7 +1056,7 @@ function scopeLines(scope: ProjectScope, input: EstimateInput): RangeLine[] {
     const custom = scope.band === 'custom' ? ' Custom — discuss with our team.' : '';
     lines.push({
       label: `${rate.id} house stone veneer`,
-      detail: `${sqft} sq ft, ${area}.${custom}`,
+      detail: `${sqft} sq ft, ${area}.${custom} ${VENEER_WALL_PREP_NOTE}`,
       low,
       high,
       trade: 'stone',

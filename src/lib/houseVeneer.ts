@@ -19,6 +19,8 @@ export const VENEER_PHOTO_NOTE = 'For stone veneer, photograph only the section 
 
 export const VENEER_SEPARATE_QUOTE_NOTE = 'For the best result and a cleaner budget, request stone veneer as its own separate quote.';
 
+export const VENEER_WALL_PREP_NOTE = 'Stone cladding only—if your wall needs prep (siding removal, moisture barrier, concrete board/lath, or flashing), expect the final price to be higher than the range shown.';
+
 export function veneerAreaLabel(area: string | undefined | null): string {
   return VENEER_AREAS.find((item) => item.id === area)?.label ?? VENEER_AREAS[0].label;
 }

@@ -119,6 +119,7 @@ import {
   craftModeToCraft,
 } from '@/lib/pricing';
 import { BUILDER_CONFIRMS_PRICE, HIGHER_COST_NOTE, ROUGH_CONCEPT_NOTE, notesNeedCustomReview } from '@/lib/customReview';
+import { VENEER_WALL_PREP_NOTE } from '@/lib/houseVeneer';
 import { ConceptDisclaimer } from './ConceptDisclaimer';
 import { FeedbackPrompt } from './FeedbackPrompt';
 import { defaultTimberSize, displayOutdoorTimber, isTimberItem, timberSizeSummary, type TimberItemId, type TimberSizeChoice } from '@/lib/timberSizes';
@@ -1409,6 +1410,7 @@ const ConceptReveal: React.FC<ConceptRevealProps> = ({
         <h3 className="font-serif text-2xl font-bold text-amber-300">{formatClientEstimateRange(estimate)}</h3>
         <p className="text-xs text-stone-400 leading-relaxed">{ESTIMATE_RANGE_NOTE}</p>
         {projects.some((project) => project.job === 'outdoor_kitchen') && <p className="text-xs text-stone-300 leading-relaxed">{KITCHEN_INSERTS_NOTE}</p>}
+        {projects.some((project) => project.job === 'house_veneer') && <p className="text-xs text-amber-200 leading-relaxed">{VENEER_WALL_PREP_NOTE}</p>}
         {customReview && <HigherCostNote />}
         {overBudget && <p className="text-[11px] text-amber-200 leading-relaxed">This estimate is above your {comfortBudgetLabel(comfortBudget)} budget. Everything you chose is still in your design.</p>}
         {setting === 'indoor' && (
@@ -1532,6 +1534,7 @@ const SubmittedStatusCard: React.FC<{ lead: Lead; onAccept: () => void; onNewPro
       <SpecRow label="Stone" value={lead.stoneStyle} />
       <SpecRow label="Estimate" value={lead.estimate?.low ? formatClientEstimateRange(lead.estimate) : budgetTierLabel(lead.budget)} />
       <p className="text-[11px] text-stone-500 leading-relaxed">{lead.estimate?.low ? ESTIMATE_RANGE_NOTE : BUILDER_CONFIRMS_PRICE}</p>
+      {(lead.projects ?? []).some((project) => project.job === 'house_veneer') || lead.projectType === 'house_veneer' ? <p className="text-[11px] text-amber-200 leading-relaxed">{VENEER_WALL_PREP_NOTE}</p> : null}
       {lead.needsCustomReview && <HigherCostNote />}
       {lead.stepsOmitted && <p className="text-xs text-amber-200 leading-relaxed">{STEPS_OMITTED_TRADES_NOTE}</p>}
       <SpecRow label="Location" value={lead.location} />
