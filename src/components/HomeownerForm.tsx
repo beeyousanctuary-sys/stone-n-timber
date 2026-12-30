@@ -27,7 +27,7 @@ import {
   type TimberItemId, type TimberSizeBand, type TimberSizeChoice,
 } from '@/lib/timberSizes';
 import { HIGHER_COST_NOTE, SPECIAL_MATERIAL_NOTE, NOTES_HELPER, NOTES_LABEL, notesNeedCustomReview } from '@/lib/customReview';
-import { VENEER_AREAS, VENEER_PHOTO_NOTE, VENEER_SEPARATE_QUOTE_NOTE } from '@/lib/houseVeneer';
+import { VENEER_AREAS, VENEER_PHOTO_NOTE, VENEER_SEPARATE_QUOTE_NOTE, VENEER_WALL_PREP_NOTE } from '@/lib/houseVeneer';
 import {
   featureCountLabel, featureLimitState, stoneCapHint, timberCapHint, FEATURE_LIMIT_MESSAGE, RENDER_TIP_EMAIL,
 } from '@/lib/featureLimits';
@@ -207,6 +207,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
         )}
         <p className="text-[11px] text-stone-400 leading-relaxed">Any photo of the area works, even one already on your phone.</p>
         {projects.some((project) => project.job === 'house_veneer') && <p className="text-[11px] text-amber-200 leading-relaxed">{VENEER_PHOTO_NOTE}</p>}
+        {projects.some((project) => project.job === 'house_veneer') && <p className="text-[11px] text-amber-200 leading-relaxed">{VENEER_WALL_PREP_NOTE}</p>}
         {photoError && <p className="text-xs text-red-300 leading-relaxed">{photoError}</p>}
         {photoWarning && <p className="text-xs text-amber-200 leading-relaxed">{photoWarning}</p>}
         <FinishLater />
@@ -407,6 +408,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
       <Section title={NOTES_LABEL} icon={<Hammer size={14} className="text-amber-500" />}>
         <p className="text-[11px] text-stone-400 leading-relaxed -mt-1">{NOTES_HELPER}</p>
         {projects.some((project) => project.job === 'house_veneer') && <p className="text-[11px] text-amber-200 leading-relaxed">{VENEER_PHOTO_NOTE}</p>}
+        {projects.some((project) => project.job === 'house_veneer') && <p className="text-[11px] text-amber-200 leading-relaxed">{VENEER_WALL_PREP_NOTE}</p>}
         {veneerMixed && <p className="text-[11px] text-amber-200 leading-relaxed">{VENEER_SEPARATE_QUOTE_NOTE}</p>}
         <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3}
           className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none resize-y"
@@ -475,6 +477,7 @@ const ProjectSizeCard: React.FC<{
               {area.label}
             </button>
           ))}
+          <p className="text-[11px] text-amber-200 leading-relaxed">{VENEER_WALL_PREP_NOTE}</p>
         </div>
       )}
       <SizeBandPicker options={options} selected={project.band} onSelect={chooseBand} />
