@@ -211,8 +211,11 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
         {photoWarning && <p className="text-xs text-amber-200 leading-relaxed">{photoWarning}</p>}
         <FinishLater />
         <p data-testid="plan-in-mind-note" className="text-[11px] text-stone-400 leading-relaxed">
-          Already have a plan in mind? Email your measurements and specs to{' '}
-          <a href={`mailto:${RENDER_TIP_EMAIL}`} className="text-amber-300 underline underline-offset-2">{RENDER_TIP_EMAIL}</a> and our team will get back to you.
+          Already have a plan in mind? You don&apos;t need to use the design tool to request work—just call or text{' '}
+          <a href="tel:+17786790781" className="text-amber-300 underline underline-offset-2">(778) 679-0781</a>
+          {' '}or email{' '}
+          <a href={`mailto:${RENDER_TIP_EMAIL}`} className="text-amber-300 underline underline-offset-2">{RENDER_TIP_EMAIL}</a>
+          {' '}with your specs and measurements, and our team will get it sorted for you.
         </p>
       </Section>
 
