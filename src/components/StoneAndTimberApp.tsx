@@ -155,8 +155,10 @@ const LOCATION_OPTIONS = [
   'Victoria / Oak Bay',
   'Saanich / Peninsula',
   'Westshore / Langford',
+  'Sooke',
   'Cowichan / Duncan',
   'Nanaimo',
+  'Other Vancouver Island',
 ];
 
 const MASON = {
