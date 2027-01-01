@@ -153,19 +153,11 @@ Deno.serve(async (req: Request) => {
     if (!/^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$/.test(email)) {
       return json({ error: "Please enter a valid email address." }, 400);
     }
-    if (!beforeImageBase64) {
-      return json({ error: "A photo of your space is required." }, 400);
-    }
     if (jobs.length < 1) return json({ error: "Select at least one job." }, 400);
 
     const leadId = crypto.randomUUID();
-    const before = stripDataUrl(beforeImageBase64);
-    if (before.bytes.byteLength < 100 || before.bytes.byteLength > 10_000_000) {
-      return json({ error: "The space photo could not be read. Try a smaller JPG or PNG." }, 400);
-    }
-
-    const beforePath = `${leadId}/before.${extFor(before.contentType)}`;
-    const photoPaths = [beforePath];
+    const photoPaths: string[] = [];
+    let beforePath: string | null = null;
     let conceptPath: string | null = null;
 
     const upload = async (path: string, bytes: Uint8Array, contentType: string) => {
@@ -185,7 +177,15 @@ Deno.serve(async (req: Request) => {
       }
     };
 
-    await upload(beforePath, before.bytes, before.contentType);
+    if (beforeImageBase64) {
+      const before = stripDataUrl(beforeImageBase64);
+      if (before.bytes.byteLength < 100 || before.bytes.byteLength > 10_000_000) {
+        return json({ error: "The space photo could not be read. Try a smaller JPG or PNG." }, 400);
+      }
+      beforePath = `${leadId}/before.${extFor(before.contentType)}`;
+      photoPaths.push(beforePath);
+      await upload(beforePath, before.bytes, before.contentType);
+    }
 
     if (conceptImageBase64) {
       const concept = stripDataUrl(conceptImageBase64);
@@ -280,7 +280,7 @@ Deno.serve(async (req: Request) => {
       return signed.startsWith("http") ? signed : `${supabaseUrl}/storage/v1${signed}`;
     };
 
-    const beforeUrl = await signPath(beforePath);
+    const beforeUrl = beforePath ? await signPath(beforePath) : null;
     const conceptUrl = conceptPath ? await signPath(conceptPath) : null;
 
     const notifyEmail = Deno.env.get("LEAD_NOTIFY_EMAIL") || "rockstarmasonryltd@gmail.com";
@@ -306,7 +306,7 @@ Deno.serve(async (req: Request) => {
 
     const html = `
       <h2>New Stone &amp; Timber lead</h2>
-      <p>A homeowner submitted a design brief. The original space photo is the reference — keep it with the file.</p>
+      <p>${beforeUrl ? "A homeowner submitted a design brief. The original space photo is the reference — keep it with the file." : "A homeowner requested a free site walkthrough. No space photo was uploaded."}</p>
       <ul>
         <li><strong>Name:</strong> ${escapeHtml(shownName)}</li>
         <li><strong>Email:</strong> ${escapeHtml(email)}</li>
@@ -324,7 +324,7 @@ Deno.serve(async (req: Request) => {
       ${prefRows ? `<p><strong>Material preferences</strong></p><ul>${prefRows}</ul>` : ""}
       <p>
         <strong>Before photo (homeowner's space — reference):</strong>
-        ${beforeUrl ? `<a href="${beforeUrl}">Open signed link (7 days)</a>` : "stored, link unavailable"}
+        ${beforeUrl ? `<a href="${beforeUrl}">Open signed link (7 days)</a>` : "not provided"}
       </p>
       <p>
         <strong>Design concept:</strong>

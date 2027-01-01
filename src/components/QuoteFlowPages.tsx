@@ -241,6 +241,9 @@ function PhotoSlot({ src, alt }: { src?: string; alt: string }) {
 }
 
 function Photos({ lead }: { lead: LeadCard }) {
+  if (!lead.beforeUrl && !lead.conceptUrl) {
+    return <p className="text-sm text-stone-300">No space photo yet. This homeowner asked for a site walkthrough.</p>;
+  }
   return (
     <div className="grid grid-cols-2 gap-2">
       <PhotoSlot src={lead.beforeUrl} alt="Before" />

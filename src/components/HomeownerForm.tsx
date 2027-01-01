@@ -9,16 +9,17 @@ import { currentBriefSource } from '@/lib/recordAdVisit';
 import { commitCustomMeasure } from '@/lib/customSize';
 import {
   Upload, X, Image as ImageIcon, Hammer, Mountain, TreePine, Palette, Ruler,
-  ArrowRight, AlertCircle, Check, ShieldCheck,
+  ArrowRight, AlertCircle, Check, ShieldCheck, Calculator,
 } from 'lucide-react';
 import {
   type CraftMode, type StoneJob, type TimberAccent, type StoneType, type ProjectScope,
   type SizeBand, type PaletteId, type ComfortBudget, type MantelType, type HearthType,
   type TimberType, type TimberTone, type KitchenLayout, type CountertopType, type ProjectSetting,
   type CeilingHeight, type IndoorStoneStyle, type HearthKind, type FireboxKind, type MantelStyle,
+  type Estimate,
   STONE_JOBS, TIMBER_ACCENTS, INDOOR_TIMBER_ACCENTS, SIZE_OPTIONS, PALETTES, OFFERED_CRAFT_MODES,
   KITCHEN_INSERTS_NOTE, stonesForJob, stonesForIndoorStyle, stoneRate, scopeFromBand, ceilingSqft, sqftForSteps, sqftForWall, sqftForBeds, sqftForKitchen, kitchenLayoutLabel,
-  comfortBudgetsFor, INDOOR_SCOPE_NOTE,
+  comfortBudgetsFor, INDOOR_SCOPE_NOTE, formatClientEstimateRange, ESTIMATE_RANGE_NOTE,
   INDOOR_STONE_STYLES, HEARTH_KINDS, MANTEL_STYLES, FIREBOX_KINDS, CEILING_HEIGHTS,
   MANTEL_OPTIONS, HEARTH_OPTIONS, COUNTERTOP_OPTIONS, TIMBER_OPTIONS,
 } from '@/lib/pricing';
@@ -96,9 +97,11 @@ export interface HomeownerFormProps {
   missingForDesign: string | null;
   genError: string | null;
   sharedVisit: boolean;
+  estimate: Estimate;
+  onWalkthrough: () => void;
 }
 
-const STEPS = ['Photo', 'Project', 'Colour', 'Design'];
+const STEPS = ['Project', 'Colour', 'Photo', 'Design'];
 
 export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
   const {
@@ -107,7 +110,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
     countertopType, setCountertopType, timberType, setTimberType, timberTone, setTimberTone,
     photo, setPhoto, photoError, photoWarning, fitNote, onKeepSelections, onFitToBudget, fileInputRef, handlePhotoSelect, handleDrop, notes, setNotes, ceiling, setCeiling, stoneStyle, setStoneStyle, hearthKind, setHearthKind,
     firebox, setFirebox, existingFire, setExistingFire, mantelStyle, setMantelStyle,
-    onGenerate, canGenerate, missingForDesign, genError, sharedVisit,
+    onGenerate, canGenerate, missingForDesign, genError, sharedVisit, estimate, onWalkthrough,
   } = props;
   const [showStones, setShowStones] = useState(false);
   const veneerMixed = projects.some((project) => project.job === 'house_veneer') && projects.length > 1;
@@ -116,8 +119,8 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
   const accentChoices = indoor ? INDOOR_TIMBER_ACCENTS : TIMBER_ACCENTS;
   const budgets = comfortBudgetsFor(setting);
   const featureLimits = featureLimitState(projects.length, craftMode === 'harmony' ? timberAccents.length : 0);
-  // Later steps only light up once a photo is in, so the bar never runs ahead of the client.
-  const done = [Boolean(photo), Boolean(photo) && projects.length > 0, Boolean(photo) && projects.length > 0, canGenerate];
+  // Steps light in funnel order: project, colour, photo, then the design.
+  const done = [projects.length > 0, projects.length > 0 && Boolean(palette), Boolean(photo), canGenerate];
 
   useEffect(() => {
     const nodes = document.querySelectorAll<HTMLElement>('[data-brief-step="photo"]');
@@ -136,7 +139,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
     <>
       {sharedVisit && (
         <div className="rounded-2xl border border-amber-500/30 bg-amber-950/30 px-4 py-3 text-sm text-amber-100">
-          Someone shared a Stone &amp; Timber design. Upload your own yard and design yours.
+          Someone shared a Stone &amp; Timber design. Pick your project and design yours.
         </div>
       )}
 
@@ -145,21 +148,21 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
           {STEPS.map((label, index) => {
             const ready = done[index];
             return (
-              <li key={label} className="flex min-w-0 flex-col items-center gap-2 text-center">
-                <span className={`flex h-12 w-12 items-center justify-center rounded-full border-2 text-base font-semibold ${ready ? 'border-amber-400 bg-amber-500/15 text-amber-100' : 'border-white/20 bg-[#1C1F25] text-stone-100'}`}>{index + 1}</span>
+              <li key={label} className="flex min-w-0 flex-col items-center gap-1.5 text-center">
+                <span className={`flex h-10 w-10 items-center justify-center rounded-full border-2 text-sm font-semibold ${ready ? 'border-amber-400 bg-amber-500/15 text-amber-100' : 'border-white/20 bg-[#1C1F25] text-stone-100'}`}>{index + 1}</span>
                 <span className={`h-1.5 w-full rounded-full ${ready ? 'bg-amber-500' : 'bg-white/15'}`} />
-                <span className={`text-base font-semibold leading-tight ${ready ? 'text-amber-100' : 'text-stone-100'}`}>{label}</span>
+                <span className={`text-sm font-semibold leading-tight ${ready ? 'text-amber-100' : 'text-stone-100'}`}>{label}</span>
               </li>
             );
           })}
         </ol>
       </nav>
 
-      <div className="text-center pb-1">
-        <h2 className="font-serif text-3xl font-semibold text-stone-50 leading-tight">Snap a photo of your space</h2>
-        <p className="mx-auto mt-3 max-w-md text-base leading-relaxed text-stone-200">Pick your stone or stone with wood accents, and see your free design.</p>
-        <p className="mx-auto mt-3 flex w-full max-w-md items-start gap-2 rounded-2xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-left text-sm font-medium leading-snug text-amber-100 sm:w-fit sm:items-center">
-          <ShieldCheck size={18} className="mt-0.5 shrink-0 text-amber-400 sm:mt-0" aria-hidden="true" />
+      <div className="text-center pb-0">
+        <h2 className="font-serif text-3xl font-semibold text-stone-50 leading-tight">Pick your project</h2>
+        <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-stone-200">Choose the space and size. Your ballpark range updates as you go.</p>
+        <p className="mx-auto mt-2 flex w-full max-w-md items-center gap-2 rounded-2xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-left text-sm font-medium leading-snug text-amber-100 sm:w-fit">
+          <ShieldCheck size={18} className="shrink-0 text-amber-400" aria-hidden="true" />
           <span className="text-pretty">Our Vancouver Island masons and woodworkers, with over 10 years of experience.</span>
         </p>
       </div>
@@ -174,71 +177,13 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
         </div>
       )}
 
-      <Section step="photo" title="Upload your space" icon={<Upload size={14} className="text-amber-500" />}>
-        <input ref={fileInputRef} type="file" accept="image/*" className="hidden"
-          onChange={(e) => { const file = e.target.files?.[0]; if (file) handlePhotoSelect(file); }} />
-        {!photo ? (
-          <div className="space-y-2">
-            <div className="grid grid-cols-2 gap-2">
-              <ExampleShot src={EXAMPLE_YARD} label="Before" alt="A homeowner's backyard photo before the design" />
-              <ExampleShot src={EXAMPLE_DESIGN} label="Design" alt="The same backyard with a flagstone patio and stone fire pit" />
-            </div>
-            <div className="flex items-stretch gap-2">
-              <button type="button" onClick={() => fileInputRef.current?.click()} onDragOver={(e) => e.preventDefault()} onDrop={handleDrop}
-                className="flex min-h-[7.25rem] min-w-0 flex-1 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-white/15 bg-[#1C1F25] px-3 py-3 text-stone-400 transition hover:border-amber-500/40 hover:text-amber-300">
-                <Upload size={20} />
-                <span className="text-center text-sm font-semibold leading-snug">Tap to upload or drag a photo here</span>
-                <span className="text-center text-[10px] text-stone-500">JPG or PNG</span>
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="relative rounded-2xl overflow-hidden border border-white/10">
-            <img src={photo} alt="Your space" className="w-full max-h-72 object-contain bg-[#0B0C0E]" />
-            <button type="button" onClick={() => setPhoto(null)} aria-label="Remove photo"
-              className="absolute top-2 right-2 w-10 h-10 rounded-lg bg-black/70 backdrop-blur-md flex items-center justify-center text-stone-300 hover:text-white transition">
-              <X size={16} />
-            </button>
-            <div className="absolute bottom-2 left-2 bg-black/70 backdrop-blur-md px-2.5 py-1 rounded-lg flex items-center gap-1.5">
-              <ImageIcon size={12} className="text-amber-400" />
-              <span className="text-[10px] text-stone-200 font-medium">Your uploaded photo</span>
-            </div>
-          </div>
-        )}
-        <p className="text-[11px] text-stone-400 leading-relaxed">Any photo of the area works, even one already on your phone.</p>
-        {projects.some((project) => project.job === 'house_veneer') && <p className="text-[11px] text-amber-200 leading-relaxed">{VENEER_PHOTO_NOTE}</p>}
-        {projects.some((project) => project.job === 'house_veneer') && <p className="text-[11px] text-amber-200 leading-relaxed">{VENEER_WALL_PREP_NOTE}</p>}
-        {photoError && <p className="text-xs text-red-300 leading-relaxed">{photoError}</p>}
-        {photoWarning && <p className="text-xs text-amber-200 leading-relaxed">{photoWarning}</p>}
-        <FinishLater />
-        <p data-testid="plan-in-mind-note" className="text-[11px] text-stone-400 leading-relaxed">
-          Already have a plan in mind? You don&apos;t need to use the design tool to request work—just call or text{' '}
-          <a href="tel:+17786790781" className="text-amber-300 underline underline-offset-2">(778) 679-0781</a>
-          {' '}or email{' '}
-          <a href={`mailto:${RENDER_TIP_EMAIL}`} className="text-amber-300 underline underline-offset-2">{RENDER_TIP_EMAIL}</a>
-          {' '}with your specs and measurements, and our team will get it sorted for you.
-        </p>
-      </Section>
-
-      <Section title="Stone &amp; wood accents" icon={<Hammer size={14} className="text-amber-500" />}>
-        <div className="grid grid-cols-2 gap-2">
-          {OFFERED_CRAFT_MODES.map((mode) => (
-            <button key={mode.id} type="button" onClick={() => setCraftMode(mode.id)}
-              className={`min-h-12 py-3 px-3 rounded-2xl border text-left ${craftMode === mode.id ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-200'}`}>
-              <span className="block text-base font-semibold">{mode.label}</span>
-              <span className="block text-sm mt-1 leading-snug text-stone-300">{mode.blurb}</span>
-            </button>
-          ))}
-        </div>
-      </Section>
-
       <Section title={indoor ? 'Indoor fireplace' : 'Stone projects'} icon={<Mountain size={14} className="text-amber-500" />} aside={<FeatureCounter count={featureCountLabel(featureLimits)} />}>
         <div className="grid grid-cols-2 gap-2">
           {(['outdoor', 'indoor'] as const).map((place) => (
             <button key={place} type="button" onClick={() => setSetting(place)}
-              className={`min-h-12 py-3 px-3 rounded-2xl border text-left ${setting === place ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-200'}`}>
+              className={`min-h-12 py-2.5 px-3 rounded-2xl border text-left ${setting === place ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-200'}`}>
               <span className="block text-base font-semibold">{place === 'indoor' ? 'Indoor' : 'Outdoor'}</span>
-              <span className="block text-sm mt-1 leading-snug text-stone-300">{place === 'indoor' ? 'An existing fireplace' : 'The backyard'}</span>
+              <span className="block text-sm mt-0.5 leading-snug text-stone-300">{place === 'indoor' ? 'An existing fireplace' : 'The backyard'}</span>
             </button>
           ))}
         </div>
@@ -288,6 +233,18 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
           <p className="text-[11px] text-stone-400 leading-relaxed">{stoneCapHint(featureLimits.maxStone)}</p>
         )}
         {indoor && <p className="text-[11px] text-stone-400 leading-relaxed">{INDOOR_SCOPE_NOTE}</p>}
+      </Section>
+
+      <Section title="Stone &amp; wood accents" icon={<Hammer size={14} className="text-amber-500" />}>
+        <div className="grid grid-cols-2 gap-2">
+          {OFFERED_CRAFT_MODES.map((mode) => (
+            <button key={mode.id} type="button" onClick={() => setCraftMode(mode.id)}
+              className={`min-h-12 py-3 px-3 rounded-2xl border text-left ${craftMode === mode.id ? 'bg-amber-600/20 border-amber-500 text-amber-300' : 'bg-[#21252D] border-white/5 text-stone-200'}`}>
+              <span className="block text-base font-semibold">{mode.label}</span>
+              <span className="block text-sm mt-1 leading-snug text-stone-300">{mode.blurb}</span>
+            </button>
+          ))}
+        </div>
       </Section>
 
       {craftMode === 'harmony' && (
@@ -394,7 +351,7 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
       </Section>
 
       <Section title="Comfortable budget" icon={<Ruler size={14} className="text-amber-500" />}>
-        <p className="text-[11px] text-stone-500 leading-relaxed -mt-1">This chooses a standard or a premium local stone. The range is shown with your design.</p>
+        <p className="text-[11px] text-stone-500 leading-relaxed -mt-1">This chooses a standard or a premium local stone. The ballpark range updates as you choose.</p>
         <div className="grid grid-cols-2 gap-2">
           {budgets.map((item) => (
             <button key={item.id} type="button" onClick={() => setComfortBudget(item.id)}
@@ -404,6 +361,20 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
           ))}
         </div>
       </Section>
+
+      {projects.length > 0 && (
+        <div data-testid="ballpark-range" className="bg-[#121316] rounded-3xl p-5 border border-amber-500/25 space-y-3">
+          <div className="flex items-center gap-2">
+            <Calculator size={18} className="text-amber-400" />
+            <span className="text-[10px] bg-amber-500/15 text-amber-200 font-bold uppercase tracking-wider px-2.5 py-1 rounded-full">Ballpark</span>
+          </div>
+          <h3 className="font-serif text-2xl font-bold text-amber-300">{formatClientEstimateRange(estimate)}</h3>
+          <p className="text-xs text-stone-400 leading-relaxed">{ESTIMATE_RANGE_NOTE}</p>
+          {projects.some((project) => project.job === 'outdoor_kitchen') && <p className="text-xs text-stone-300 leading-relaxed">{KITCHEN_INSERTS_NOTE}</p>}
+          {projects.some((project) => project.job === 'house_veneer') && <p className="text-xs text-amber-200 leading-relaxed">{VENEER_WALL_PREP_NOTE}</p>}
+          {setting === 'indoor' && <p className="text-xs text-stone-300 leading-relaxed">{INDOOR_SCOPE_NOTE}</p>}
+        </div>
+      )}
 
       <Section title={NOTES_LABEL} icon={<Hammer size={14} className="text-amber-500" />}>
         <p className="text-[11px] text-stone-400 leading-relaxed -mt-1">{NOTES_HELPER}</p>
@@ -430,21 +401,69 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
         </div>
       )}
 
-      <div>
+      <Section step="photo" title="Upload your space" icon={<Upload size={14} className="text-amber-500" />}>
+        <p className="text-base leading-snug text-stone-200 -mt-1">Add a photo to see your free custom design preview.</p>
+        <input ref={fileInputRef} type="file" accept="image/*" className="hidden"
+          onChange={(e) => { const file = e.target.files?.[0]; if (file) handlePhotoSelect(file); }} />
+        {!photo ? (
+          <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-2">
+              <ExampleShot src={EXAMPLE_YARD} label="Before" alt="A homeowner's backyard photo before the design" />
+              <ExampleShot src={EXAMPLE_DESIGN} label="Design" alt="The same backyard with a flagstone patio and stone fire pit" />
+            </div>
+            <div className="flex items-stretch gap-2">
+              <button type="button" onClick={() => fileInputRef.current?.click()} onDragOver={(e) => e.preventDefault()} onDrop={handleDrop}
+                className="flex min-h-[7.25rem] min-w-0 flex-1 flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-white/15 bg-[#1C1F25] px-3 py-3 text-stone-400 transition hover:border-amber-500/40 hover:text-amber-300">
+                <Upload size={20} />
+                <span className="text-center text-sm font-semibold leading-snug">Tap to upload or drag a photo here</span>
+                <span className="text-center text-[10px] text-stone-500">JPG or PNG</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="relative rounded-2xl overflow-hidden border border-white/10">
+            <img src={photo} alt="Your space" className="w-full max-h-72 object-contain bg-[#0B0C0E]" />
+            <button type="button" onClick={() => setPhoto(null)} aria-label="Remove photo"
+              className="absolute top-2 right-2 w-10 h-10 rounded-lg bg-black/70 backdrop-blur-md flex items-center justify-center text-stone-300 hover:text-white transition">
+              <X size={16} />
+            </button>
+            <div className="absolute bottom-2 left-2 bg-black/70 backdrop-blur-md px-2.5 py-1 rounded-lg flex items-center gap-1.5">
+              <ImageIcon size={12} className="text-amber-400" />
+              <span className="text-[10px] text-stone-200 font-medium">Your uploaded photo</span>
+            </div>
+          </div>
+        )}
+        <p className="text-[11px] text-stone-400 leading-relaxed">Any photo of the area works, even one already on your phone.</p>
+        {projects.some((project) => project.job === 'house_veneer') && <p className="text-[11px] text-amber-200 leading-relaxed">{VENEER_PHOTO_NOTE}</p>}
+        {projects.some((project) => project.job === 'house_veneer') && <p className="text-[11px] text-amber-200 leading-relaxed">{VENEER_WALL_PREP_NOTE}</p>}
+        {photoError && <p className="text-xs text-red-300 leading-relaxed">{photoError}</p>}
+        {photoWarning && <p className="text-xs text-amber-200 leading-relaxed">{photoWarning}</p>}
         <button type="button" onClick={onGenerate} disabled={!canGenerate}
           className={`w-full min-h-12 py-4 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 shadow-lg ${canGenerate ? 'bg-amber-600 text-white hover:bg-amber-500 shadow-amber-600/20' : 'bg-[#21252D] text-stone-500 border border-white/5'}`}>
           See my design <ArrowRight size={16} />
         </button>
         {missingForDesign && (
-          <p data-testid="design-missing" className="mt-3 text-center text-sm font-medium leading-relaxed text-stone-100">
+          <p data-testid="design-missing" className="mt-1 text-center text-sm font-medium leading-relaxed text-stone-100">
             {missingForDesign}
           </p>
         )}
-        <p data-testid="render-tip" className="mt-3 text-[11px] text-stone-500 leading-relaxed">
+        <button type="button" data-testid="walkthrough-request" onClick={onWalkthrough} disabled={projects.length === 0}
+          className="w-full min-h-12 py-4 rounded-2xl border border-amber-500/40 bg-amber-950/30 text-amber-100 font-semibold text-sm disabled:opacity-40">
+          No photo handy? Request a free site walkthrough
+        </button>
+        <FinishLater />
+        <p data-testid="plan-in-mind-note" className="text-[11px] text-stone-400 leading-relaxed">
+          Already have a plan in mind? You don&apos;t need to use the design tool to request work—just call or text{' '}
+          <a href="tel:+17786790781" className="text-amber-300 underline underline-offset-2">(778) 679-0781</a>
+          {' '}or email{' '}
+          <a href={`mailto:${RENDER_TIP_EMAIL}`} className="text-amber-300 underline underline-offset-2">{RENDER_TIP_EMAIL}</a>
+          {' '}with your specs and measurements, and our team will get it sorted for you.
+        </p>
+        <p data-testid="render-tip" className="text-[11px] text-stone-500 leading-relaxed">
           Need help or can&apos;t quite get the design you want? Email{' '}
           <a href={`mailto:${RENDER_TIP_EMAIL}`} className="text-amber-300 underline underline-offset-2">{RENDER_TIP_EMAIL}</a> and we&apos;ll prepare a custom concept for you.
         </p>
-      </div>
+      </Section>
     </>
   );
 };
@@ -756,8 +775,9 @@ const FinishLater: React.FC = () => {
   return (
     <div data-testid="finish-later" className="space-y-2">
       {!open && !sent && (
-        <button type="button" onClick={() => setOpen(true)} className="text-left text-sm text-stone-300 underline underline-offset-2 decoration-white/30">
-          Not at home right now? Get a link to finish later.
+        <button type="button" onClick={() => setOpen(true)}
+          className="w-full min-h-12 py-4 rounded-2xl border border-white/15 bg-[#1C1F25] text-stone-100 font-semibold text-sm">
+          Not at home? Send me a link to finish later
         </button>
       )}
       {open && !sent && (
@@ -790,7 +810,7 @@ const ExampleShot: React.FC<{ src: string; label: string; alt: string }> = ({ sr
 );
 
 const Section: React.FC<{ title: string; icon: React.ReactNode; children: React.ReactNode; aside?: React.ReactNode; step?: string }> = ({ title, icon, children, aside, step }) => (
-  <div data-brief-step={step} className="bg-[#121316] rounded-3xl p-6 border border-white/10 space-y-4">
+  <div data-brief-step={step} className="bg-[#121316] rounded-3xl p-4 sm:p-6 border border-white/10 space-y-3 sm:space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
       <h3 className="text-lg font-semibold text-stone-100 flex items-center gap-2">{icon}{title}</h3>
       {aside}
