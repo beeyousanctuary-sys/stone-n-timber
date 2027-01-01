@@ -167,7 +167,7 @@ export const AdminSourcesPage: React.FC<{ email: string | null; role: string | n
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <h2 className="font-serif text-xl font-bold">Funnel</h2>
-                  <p className="text-base text-stone-300 mt-1">Visits, who saw the upload box, and who took each action. Each percent is of visits in this window. No names or answers.</p>
+                  <p className="text-base text-stone-300 mt-1">Visits, who picked a project and colour, who saw the upload box, and who took each action. Each percent is of visits in this window. No names or answers.</p>
                 </div>
                 <label className="text-base text-stone-200">
                   Source

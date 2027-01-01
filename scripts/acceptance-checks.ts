@@ -1001,7 +1001,21 @@ if (CONCEPT_EMAIL !== 'stoneandtimbermarketplace@gmail.com') throw new Error('co
   const formSource = readFileSync(join(repoRoot, 'src/components/HomeownerForm.tsx'), 'utf8');
   if (formSource.includes('Victoria & Vancouver') || !formSource.includes('Vancouver Island')) throw new Error('the location badge must match the location list');
   if (formSource.includes('KITCHEN_LAYOUT_OPTIONS.map')) throw new Error('the kitchen layout must follow the kitchen size, not a second picker');
-  if (!/const done = \[Boolean\(photo\), Boolean\(photo\) &&/.test(formSource)) throw new Error('the progress bar must not run ahead of the photo');
+  if (!/const done = \[projects\.length > 0, projects\.length > 0 && Boolean\(palette\), Boolean\(photo\), canGenerate\]/.test(formSource)) {
+    throw new Error('the progress bar must follow project, colour, photo, then design');
+  }
+  const projectAt = formSource.indexOf('Pick your project');
+  const colourAt = formSource.indexOf('title="Colour"');
+  const photoAt = formSource.indexOf('title="Upload your space"');
+  if (projectAt < 0 || colourAt < 0 || photoAt < 0 || !(projectAt < colourAt && colourAt < photoAt)) {
+    throw new Error('the form must ask for the project and colour before the photo');
+  }
+  if (!formSource.includes('data-testid="ballpark-range"') || !formSource.includes('formatClientEstimateRange(estimate)')) {
+    throw new Error('the form must show the live ballpark from the existing estimate formatter');
+  }
+  if (!formSource.includes('No photo handy? Request a free site walkthrough') || !formSource.includes('Not at home? Send me a link to finish later')) {
+    throw new Error('the photo step must offer a walkthrough and a finish-later button');
+  }
 }
 const pagesSource = readFileSync(join(repoRoot, 'src/components/QuoteFlowPages.tsx'), 'utf8');
 const projectSource = pagesSource.slice(pagesSource.indexOf('export const ProjectPage'), pagesSource.indexOf('export const ConnectPage'));
@@ -1770,7 +1784,7 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
   const empty = summarizeBriefFunnel([], now, 7, null, 0);
   if (empty.find((row) => row.key === 'visits')?.percent !== null) throw new Error('a window with no visits has no percent');
   const labels = funnel.map((row) => row.label);
-  if (labels.join(' | ') !== 'Visits | Saw upload box | Photo uploaded | Project picked | Colour picked | Design created | Quote requested') {
+  if (labels.join(' | ') !== 'Visits | Project picked | Colour picked | Saw upload box | Photo uploaded | Design created | Quote requested') {
     throw new Error(`funnel labels drifted: ${labels.join(' | ')}`);
   }
   const formTracking = readFileSync(join(repoRoot, 'src/components/HomeownerForm.tsx'), 'utf8');
@@ -1818,6 +1832,21 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
   }
   if (!app.includes('Send this design to our team for a free quote') || !app.includes("recordBriefStep('quote_requested')") || !app.includes("recordBriefStep('design_created')")) {
     throw new Error('the reveal screen must collect the quote after the design, and that quote is an action');
+  }
+  if (!app.includes('Request a free site walkthrough') || !app.includes("step === 'walkthrough'")) {
+    throw new Error('a visitor without a photo must still be able to request a walkthrough');
+  }
+  const walkthroughCard = app.slice(app.indexOf('const WalkthroughRequest'), app.indexOf('interface ConceptRevealProps'));
+  if (!walkthroughCard.includes('{paletteLabel(palette)}') || walkthroughCard.includes('comfortBudgetLabel')) {
+    throw new Error('the walkthrough ballpark card must show the stone colour without a second budget range');
+  }
+  const submitLeadPhoto = readFileSync(join(repoRoot, 'supabase/functions/submit-lead/index.ts'), 'utf8');
+  if (submitLeadPhoto.includes('A photo of your space is required.')) {
+    throw new Error('submit-lead must accept a walkthrough request without a photo');
+  }
+  const photoMigration = readFileSync(join(repoRoot, 'supabase/migrations/20270101220000_optional_lead_photo.sql'), 'utf8');
+  if (!photoMigration.includes('drop constraint if exists leads_before_photo_required') || photoMigration.includes('A photo of your space is required.')) {
+    throw new Error('the lead photo constraint must allow a walkthrough without a photo');
   }
   if (app.includes('data-brief-step="send"') || app.includes("recordBriefStep('send')") || app.includes("recordBriefStep('design')")) {
     throw new Error('scrolling the quote form or opening the concept must not be counted as an action');

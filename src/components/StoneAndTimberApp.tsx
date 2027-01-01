@@ -214,7 +214,7 @@ function jobIcon(job: JobType): React.ReactNode {
   }
 }
 
-type HomeownerStep = 'form' | 'generating' | 'concept' | 'submitted';
+type HomeownerStep = 'form' | 'generating' | 'concept' | 'walkthrough' | 'submitted';
 
 export const StoneAndTimberApp: React.FC = () => {
   const [activePortal, setActivePortal] = useState<'homeowner' | 'mason'>('homeowner');
@@ -509,6 +509,7 @@ export const StoneAndTimberApp: React.FC = () => {
 
   const updateProject = (job: StoneJob, patch: Partial<ProjectScope>) => {
     setHoldSelections(false);
+    recordBriefStep('project_picked');
     setProjects((prev) => prev.map((project) => project.job === job ? { ...project, ...patch } : project));
   };
 
@@ -768,12 +769,19 @@ export const StoneAndTimberApp: React.FC = () => {
       setSubmitError('Please shorten your name to 120 characters.');
       return;
     }
-    if (!photo) {
+    const walkthroughOnly = step === 'walkthrough' && !photo;
+    if (!photo && !walkthroughOnly) {
       setSubmitError('A photo of your space is required as the reference for this brief.');
       return;
     }
     const picked = designs.find((item) => item.id === activeDesignId);
-    const base = picked ? picked.snapshot : makeLead(photo, transformedImage ?? '', verification, designEstimate);
+    const walkthroughNote = 'Requested a free site walkthrough. No space photo yet.';
+    const leadNotes = walkthroughOnly && !notes.includes(walkthroughNote)
+      ? [notes.trim(), walkthroughNote].filter(Boolean).join('\n')
+      : notes;
+    const base = picked
+      ? picked.snapshot
+      : { ...makeLead(photo ?? '', transformedImage ?? '', verification, designEstimate), notes: leadNotes };
     const newLead: Lead = {
       ...base,
       id: `ST-${Date.now().toString().slice(-6)}`,
@@ -790,7 +798,7 @@ export const StoneAndTimberApp: React.FC = () => {
       if (revisionToken) {
         await quoteWorkflow('revise', {
           token: revisionToken,
-          notes,
+          notes: leadNotes,
           design: { projects: base.projects, timberAccents: base.timberAccents, palette: base.palette, comfortBudget: base.comfortBudget, setting: base.setting, notes: base.notes },
         });
         markBriefDraftSubmitted();
@@ -804,7 +812,7 @@ export const StoneAndTimberApp: React.FC = () => {
         clientEmail: clientEmail.trim(),
         estimateLowCents: base.estimate.low * 100,
         estimateHighCents: base.estimate.high * 100,
-        beforeImageBase64: base.photo ?? photo,
+        beforeImageBase64: base.photo || photo || '',
         conceptImageBase64: base.transformedImageBase64 ?? '',
       });
       markBriefDraftSubmitted();
@@ -1013,7 +1021,7 @@ export const StoneAndTimberApp: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#0B0C0E] text-stone-100 font-sans pb-16">
+    <div className="min-h-screen bg-[#0B0C0E] text-stone-100 font-sans pb-28">
       <header className="sticky top-0 z-50 bg-[#0B0C0E] border-b border-white/10 px-4 py-3 sm:py-6">
         <div className="mx-auto flex max-w-xl flex-col items-center gap-3">
           <BrandLogo prominent centered header />
@@ -1060,7 +1068,7 @@ export const StoneAndTimberApp: React.FC = () => {
       )}
 
       {activePortal === 'homeowner' && path !== '/trades' && (
-        <main className="max-w-xl mx-auto px-4 pt-6 space-y-5">
+        <main className="max-w-xl mx-auto px-4 pt-3 space-y-3 pb-28">
           {step === 'form' && (
             <>
             {designs.length > 0 && (
@@ -1124,6 +1132,14 @@ export const StoneAndTimberApp: React.FC = () => {
               onGenerate={handleGenerate}
               canGenerate={missingForDesign === null}
               missingForDesign={missingForDesign}
+              estimate={designEstimate}
+              onWalkthrough={() => {
+                if (projects.length === 0) return;
+                setSubmitError(null);
+                void recordBriefStart();
+                setStep('walkthrough');
+                window.scrollTo(0, 0);
+              }}
               fitNote={fitNote}
               onFitToBudget={designEstimate.high > cap && clientEstimateHigh(designEstimate) > cap && !holdSelections && !revisionCap && fitDeltas.length > 0 ? () => {
                 setProjects(fit.projects);
@@ -1138,6 +1154,31 @@ export const StoneAndTimberApp: React.FC = () => {
             </>
           )}
           {step === 'generating' && <GeneratingLoader messageIndex={loaderMsgIndex} messages={loaderMessages} />}
+          {step === 'walkthrough' && (
+            <WalkthroughRequest
+              estimate={designEstimate}
+              setting={setting}
+              projects={designProjects}
+              timberAccents={designAccents}
+              palette={palette}
+              clientName={clientName}
+              setClientName={setClientName}
+              clientEmail={clientEmail}
+              setClientEmail={setClientEmail}
+              phone={phone}
+              setPhone={setPhone}
+              location={location}
+              setLocation={setLocation}
+              locations={LOCATION_OPTIONS}
+              notes={notes}
+              setNotes={setNotes}
+              onSubmit={handleSubmit}
+              canSubmit={isContactReady(clientEmail)}
+              submitBusy={submitBusy}
+              submitError={submitError}
+              onBack={() => { setStep('form'); setSubmitError(null); window.scrollTo(0, 0); }}
+            />
+          )}
           {step === 'concept' && (
             <ConceptReveal
               photo={viewDesign?.snapshot.photo ?? photo}
@@ -1289,6 +1330,92 @@ async function shareConcept(imageUrl: string, setNote: (note: string | null) => 
     setNote(url);
   }
 }
+
+const WalkthroughRequest: React.FC<{
+  estimate: Estimate;
+  setting: ProjectSetting;
+  projects: ProjectScope[];
+  timberAccents: TimberAccent[];
+  palette: PaletteId;
+  clientName: string;
+  setClientName: (name: string) => void;
+  clientEmail: string;
+  setClientEmail: (email: string) => void;
+  phone: string;
+  setPhone: (phone: string) => void;
+  location: string;
+  setLocation: (location: string) => void;
+  locations: string[];
+  notes: string;
+  setNotes: (notes: string) => void;
+  onSubmit: () => void;
+  canSubmit: boolean;
+  submitBusy: boolean;
+  submitError: string | null;
+  onBack: () => void;
+}> = ({
+  estimate, setting, projects, timberAccents, palette,
+  clientName, setClientName, clientEmail, setClientEmail, phone, setPhone,
+  location, setLocation, locations, notes, setNotes, onSubmit, canSubmit, submitBusy, submitError, onBack,
+}) => (
+  <>
+    <div className="text-center pt-2">
+      <h2 className="font-serif text-3xl font-semibold text-stone-50">Request a free site walkthrough</h2>
+      <p className="mx-auto mt-3 max-w-md text-base leading-relaxed text-stone-200">Send your project, colour, and ballpark range. Our team will follow up to book a visit.</p>
+    </div>
+    <div className="bg-[#121316] rounded-3xl p-5 border border-white/10 space-y-3">
+      <div className="flex items-center gap-2">
+        <Calculator size={18} className="text-amber-400" />
+        <span className="text-[10px] bg-amber-500/15 text-amber-200 font-bold uppercase tracking-wider px-2.5 py-1 rounded-full">Ballpark</span>
+      </div>
+      <h3 className="font-serif text-2xl font-bold text-amber-300">{formatClientEstimateRange(estimate)}</h3>
+      <p className="text-xs text-stone-400 leading-relaxed">{ESTIMATE_RANGE_NOTE}</p>
+      <p className="text-sm text-stone-200">{projects.map((project) => projectTypeLabel(project.job)).join(', ')}{timberAccents.length ? ` · ${timberAccents.map((accent) => jobTypeLabel(accent)).join(', ')}` : ''}</p>
+      <p className="text-sm text-stone-300">{paletteLabel(palette)}</p>
+      {setting === 'indoor' && <p className="text-xs text-stone-300 leading-relaxed">{INDOOR_SCOPE_NOTE}</p>}
+    </div>
+    <div className="bg-gradient-to-br from-amber-950/30 to-[#121316] rounded-3xl p-5 border border-amber-500/20 space-y-3">
+      <h3 className="text-base font-semibold text-stone-100">Send this request to our team</h3>
+      <div className="relative">
+        <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-500 pointer-events-none" />
+        <select value={location} onChange={(e) => setLocation(e.target.value)}
+          className="w-full bg-[#21252D] border border-white/10 rounded-xl pl-9 pr-3 py-3 text-sm appearance-none">
+          {locations.map((loc) => <option key={loc}>{loc}</option>)}
+        </select>
+        <ChevronRight size={14} className="absolute right-3 top-1/2 -translate-y-1/2 rotate-90 text-stone-500 pointer-events-none" />
+      </div>
+      <input value={clientName} onChange={(e) => setClientName(e.target.value)} placeholder="Your name (optional)" autoComplete="name"
+        className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none" />
+      <input value={clientEmail} onChange={(e) => setClientEmail(e.target.value)} type="email" autoComplete="email" placeholder="Email"
+        className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none" />
+      <input value={phone} onChange={(e) => setPhone(e.target.value)} type="tel" autoComplete="tel" placeholder="Phone (optional)"
+        className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-3 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none" />
+      <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3}
+        className="w-full bg-[#21252D] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-stone-100 focus:border-amber-500/50 focus:outline-none resize-y"
+        placeholder="Anything our team should know (optional)" />
+      {submitError && (
+        <div className="bg-red-950/40 border border-red-600/30 rounded-xl p-3">
+          <p className="text-xs text-red-200">{submitError}</p>
+        </div>
+      )}
+      <button type="button" onClick={onSubmit} disabled={!canSubmit || submitBusy}
+        className={`w-full py-4 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 transition shadow-lg shadow-amber-600/20 ${canSubmit && !submitBusy ? 'bg-amber-600 text-white hover:bg-amber-500' : 'bg-[#21252D] text-stone-500 cursor-not-allowed border border-white/5'}`}>
+        {submitBusy ? <Loader2 size={18} className="animate-spin" /> : <Rocket size={18} />}
+        {submitBusy ? 'Sending your request…' : submitError ? 'Try again' : 'Request a free site walkthrough'}
+        {!submitBusy && <ArrowRight size={16} />}
+      </button>
+      {!canSubmit && (
+        <p className="text-center text-sm leading-relaxed text-stone-200">
+          {clientEmail.trim() && !isValidEmail(clientEmail) ? 'Enter a valid email to send this request.' : 'Enter your email to send this request.'}
+        </p>
+      )}
+    </div>
+    <button type="button" onClick={onBack}
+      className="w-full py-3 rounded-2xl bg-[#21252D] border border-white/10 text-stone-200 font-medium text-sm hover:text-white transition">
+      Back to photo upload
+    </button>
+  </>
+);
 
 interface ConceptRevealProps {
   designs: DesignEntry[];
@@ -1497,8 +1624,8 @@ const SubmittedStatusCard: React.FC<{ lead: Lead; onAccept: () => void; onNewPro
       {lead.status === 'pending_mason' ? <Clock className="text-amber-400 shrink-0 mt-0.5" size={22} /> : <ShieldCheck className="text-emerald-400 shrink-0 mt-0.5" size={22} />}
       <div className="flex-1">
         {lead.status === 'pending_mason' && (<>
-          <span className="text-[10px] bg-amber-500/20 text-amber-300 font-bold uppercase tracking-wider px-2 py-0.5 rounded-full">Design received</span>
-          <h4 className="text-sm font-semibold text-amber-200 mt-2">Your design is with our Stone & Timber team</h4>
+          <span className="text-[10px] bg-amber-500/20 text-amber-300 font-bold uppercase tracking-wider px-2 py-0.5 rounded-full">{lead.photo ? 'Design received' : 'Walkthrough requested'}</span>
+          <h4 className="text-sm font-semibold text-amber-200 mt-2">{lead.photo ? 'Your design is with our Stone & Timber team' : 'Your walkthrough request is with our Stone & Timber team'}</h4>
           <p className="text-xs text-stone-300 mt-1 leading-relaxed">We'll email you within 1–4 business days.</p>
         </>)}
         {lead.status === 'approved_by_mason' && (<>

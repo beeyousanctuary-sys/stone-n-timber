@@ -16,10 +16,10 @@ export const BRIEF_STEPS = [
 
 /** Admin funnel. `photo` is the upload box on screen. The rest are actions. */
 export const FUNNEL_STEPS = [
-  { key: 'photo', label: 'Saw upload box' },
-  { key: 'photo_uploaded', label: 'Photo uploaded' },
   { key: 'project_picked', label: 'Project picked' },
   { key: 'colour_picked', label: 'Colour picked' },
+  { key: 'photo', label: 'Saw upload box' },
+  { key: 'photo_uploaded', label: 'Photo uploaded' },
   { key: 'design_created', label: 'Design created' },
   { key: 'quote_requested', label: 'Quote requested' },
 ] as const;

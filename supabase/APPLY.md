@@ -121,6 +121,10 @@ Stone-only jobs stay one mason quote. On a harmonized job, the mason says whethe
 
 Redeploy `gemini-transform` only. The function now draws a pathway as its own walk, checks that every scoped piece is present, and redraws up to twice when the check names what is wrong. No new migration. `submit-lead`, `lead-workflow`, and `stripe-webhook` do not need another deploy.
 
+## Walkthrough requests without a photo
+
+Apply `supabase/migrations/20270101220000_optional_lead_photo.sql` in the SQL editor. It drops the before-photo requirement so a homeowner can request a site walkthrough after picking a project and colour. Then redeploy `submit-lead`. Design briefs that include a photo still store that photo. `gemini-transform` does not need another deploy.
+
 ## Builder profiles (Rockstar Masonry)
 
 Apply `supabase/migrations/20261209120000_builders.sql` in the SQL editor first. It adds `public.builders` (public profile fields), `public.builder_private` (phone and email, admin only) and `leads.builder_id`. Both tables have RLS forced, no policies and no grants to `anon` or `authenticated`. Only the `lead-workflow` edge function reads them, with the service role. The migration seeds only the public fields of the first builder.
