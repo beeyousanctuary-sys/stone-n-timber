@@ -1836,6 +1836,10 @@ console.log(`pricing+prompt: 250 sq ft basalt patio ${patio.low}-${patio.high}; 
   if (!app.includes('Request a free site walkthrough') || !app.includes("step === 'walkthrough'")) {
     throw new Error('a visitor without a photo must still be able to request a walkthrough');
   }
+  const walkthroughCard = app.slice(app.indexOf('const WalkthroughRequest'), app.indexOf('interface ConceptRevealProps'));
+  if (!walkthroughCard.includes('{paletteLabel(palette)}') || walkthroughCard.includes('comfortBudgetLabel')) {
+    throw new Error('the walkthrough ballpark card must show the stone colour without a second budget range');
+  }
   const submitLeadPhoto = readFileSync(join(repoRoot, 'supabase/functions/submit-lead/index.ts'), 'utf8');
   if (submitLeadPhoto.includes('A photo of your space is required.')) {
     throw new Error('submit-lead must accept a walkthrough request without a photo');

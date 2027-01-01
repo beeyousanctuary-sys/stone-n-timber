@@ -1161,7 +1161,6 @@ export const StoneAndTimberApp: React.FC = () => {
               projects={designProjects}
               timberAccents={designAccents}
               palette={palette}
-              comfortBudget={comfortBudget}
               clientName={clientName}
               setClientName={setClientName}
               clientEmail={clientEmail}
@@ -1338,7 +1337,6 @@ const WalkthroughRequest: React.FC<{
   projects: ProjectScope[];
   timberAccents: TimberAccent[];
   palette: PaletteId;
-  comfortBudget: ComfortBudget;
   clientName: string;
   setClientName: (name: string) => void;
   clientEmail: string;
@@ -1356,7 +1354,7 @@ const WalkthroughRequest: React.FC<{
   submitError: string | null;
   onBack: () => void;
 }> = ({
-  estimate, setting, projects, timberAccents, palette, comfortBudget,
+  estimate, setting, projects, timberAccents, palette,
   clientName, setClientName, clientEmail, setClientEmail, phone, setPhone,
   location, setLocation, locations, notes, setNotes, onSubmit, canSubmit, submitBusy, submitError, onBack,
 }) => (
@@ -1373,7 +1371,7 @@ const WalkthroughRequest: React.FC<{
       <h3 className="font-serif text-2xl font-bold text-amber-300">{formatClientEstimateRange(estimate)}</h3>
       <p className="text-xs text-stone-400 leading-relaxed">{ESTIMATE_RANGE_NOTE}</p>
       <p className="text-sm text-stone-200">{projects.map((project) => projectTypeLabel(project.job)).join(', ')}{timberAccents.length ? ` · ${timberAccents.map((accent) => jobTypeLabel(accent)).join(', ')}` : ''}</p>
-      <p className="text-sm text-stone-300">{paletteLabel(palette)} · {comfortBudgetLabel(comfortBudget)}</p>
+      <p className="text-sm text-stone-300">{paletteLabel(palette)}</p>
       {setting === 'indoor' && <p className="text-xs text-stone-300 leading-relaxed">{INDOOR_SCOPE_NOTE}</p>}
     </div>
     <div className="bg-gradient-to-br from-amber-950/30 to-[#121316] rounded-3xl p-5 border border-amber-500/20 space-y-3">
