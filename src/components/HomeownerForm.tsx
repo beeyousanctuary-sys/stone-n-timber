@@ -165,6 +165,23 @@ export const HomeownerForm: React.FC<HomeownerFormProps> = (props) => {
           <ShieldCheck size={18} className="shrink-0 text-amber-400" aria-hidden="true" />
           <span className="text-pretty">Our Vancouver Island masons and woodworkers, with over 10 years of experience.</span>
         </p>
+        <p data-testid="ready-design-contact" className="mx-auto max-w-md text-center text-[12px] leading-[1.15] text-amber-100/75">
+          Already have a design ready? Projects typically start at $5k+ — email{' '}
+          <a
+            href="mailto:stoneandtimbermarketplace@gmail.com?subject=Stone%20%26%20Timber%20%E2%80%94%20Free%20Site%20Walkthrough"
+            className="text-amber-300 underline decoration-amber-400/45 underline-offset-2 hover:text-amber-200 hover:decoration-amber-300"
+          >
+            stoneandtimbermarketplace@gmail.com
+          </a>
+          {' '}(or call{' '}
+          <a
+            href="tel:+17786790781"
+            className="whitespace-nowrap text-amber-300 underline decoration-amber-400/45 underline-offset-2 hover:text-amber-200 hover:decoration-amber-300"
+          >
+            (778) 679-0781
+          </a>
+          ) to book a free site walkthrough.
+        </p>
       </div>
 
       {genError && (
